@@ -19,17 +19,7 @@ import { spawnSync } from 'node:child_process'
 
 // id: GHSA id exactly as npm audit reports it (via[].url).
 // expires: last UTC day the entry is valid (inclusive).
-const ALLOWLIST = [
-  {
-    id: 'GHSA-gcqx-w48m-w2h4',
-    expires: '2027-01-30',
-    reason:
-      'deepmerge prototype poisoning — every release >= 4.2.0 affected, no patched version exists. ' +
-      'Reached only through @sveltejs/vite-plugin-svelte, which merges this vite config at build time; ' +
-      'no attacker-controlled input. Delete once deepmerge ships a fix the plugin picks up, ' +
-      'or the plugin drops deepmerge entirely.',
-  },
-]
+const ALLOWLIST = []
 
 const WARN_DAYS = 14
 const DAY_MS = 24 * 60 * 60 * 1000
