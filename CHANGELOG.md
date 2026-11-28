@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The favorites list fades in on launch**, its rows following one by
   one from the top.
 
+### Fixed
+
+- **Dependencies refreshed** (notably the tauri log and notification
+  plugins, the mpv engine binding, the Rust web crates updated past new
+  security advisories, and the Vite and ESLint tooling).
+
 ## [1.1.0] - 2026-11-11
 
 ### Added
