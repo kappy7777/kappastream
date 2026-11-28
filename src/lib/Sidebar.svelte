@@ -597,6 +597,11 @@
     box-sizing: border-box;
     min-height: 0;
   }
+  /* Gradient and animated themes: see-through over the theme backdrop
+     (theme-fx.css). */
+  :global(:root[data-gradient]) .sidebar {
+    background: var(--rail-image), var(--glass-panel);
+  }
 
   .sidebar--icons {
     flex: 0 0 56px;
@@ -692,9 +697,14 @@
     font-weight: 600;
     cursor: pointer;
   }
+  :global(:root[data-gradient]) .add-fav-submit {
+    background: var(--fx-button);
+    animation: var(--fx-button-motion, none);
+  }
   .add-fav-submit:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+    animation: none;
   }
   .add-fav-error {
     font-size: 11px;

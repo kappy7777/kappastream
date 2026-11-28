@@ -25,9 +25,16 @@ import { THEMES } from './settings.svelte'
 
 const css = readFileSync(join(process.cwd(), 'src', 'app.css'), 'utf8')
 const themePanels: { theme: string; bg: string }[] = []
-for (const m of css.matchAll(/:root\[data-theme='([a-z0-9-]+)'\]\s*\{([^}]*)\}/g)) {
+// A block's selector may list several ids (an animated theme shares its
+// gradient twin's palette); each listed id gets that block's panel colour.
+for (const m of css.matchAll(
+  /((?::root\[data-theme='[a-z0-9-]+'\]\s*,\s*)*:root\[data-theme='[a-z0-9-]+'\])\s*\{([^}]*)\}/g,
+)) {
   const prop = /--bg-panel:\s*([^;]+);/.exec(m[2]!)
-  if (prop) themePanels.push({ theme: m[1]!, bg: prop[1]!.trim() })
+  if (!prop) continue
+  for (const id of m[1]!.matchAll(/data-theme='([a-z0-9-]+)'/g)) {
+    themePanels.push({ theme: id[1]!, bg: prop[1]!.trim() })
+  }
 }
 
 describe('defaultNameColor', () => {

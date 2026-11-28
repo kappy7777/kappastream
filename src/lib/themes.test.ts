@@ -6,23 +6,30 @@ import { CUSTOM_THEME_PROPS, DERIVED_THEME_PROPS } from './custom-themes.svelte'
 
 /*
  * Built-in theme contract, cross-checked against the compile-time source of
- * truth (src/app.css): every theme block defines EXACTLY the 20 stored
+ * truth (src/app.css): every solid theme block defines EXACTLY the 20 stored
  * properties plus the two derived ink tokens (a missing one would inherit
- * from whatever was set last — a broken theme), the CSS blocks and the THEMES
- * array list the same ids, and the five saturated themes (v1.1:
+ * from whatever was set last — a broken theme), every gradient palette those
+ * plus its four recipe colours, the CSS blocks and the THEMES array list the
+ * same ids, and the five saturated themes (v1.1:
  * Riptide/Toxin/Redline/Hazard/Blacklight) keep genuinely coloured
  * backgrounds (real chroma, not near-neutral tints).
  */
 
 const css = readFileSync('src/app.css', 'utf8')
+const fxCss = readFileSync('src/theme-fx.css', 'utf8')
 
+/** The recipe colours every gradient palette adds (theme-fx.css reads them). */
+const GRADIENT_PROPS = ['--accent-2', '--glow-1', '--glow-2', '--glow-deep']
+
+/** Theme id -> the properties its block declares. A block's selector may
+ *  list several ids (an animated theme shares its gradient twin's palette),
+ *  and each listed id maps to that one body. */
 function parseThemeBlocks(): Map<string, string[]> {
   const blocks = new Map<string, string[]>()
-  const re = /:root\[data-theme='([\w-]+)'\]\s*\{([^}]*)\}/g
+  const re = /((?::root\[data-theme='[\w-]+'\]\s*,\s*)*:root\[data-theme='[\w-]+'\])\s*\{([^}]*)\}/g
   for (const m of css.matchAll(re)) {
-    const id = m[1]!
     const props = [...m[2]!.matchAll(/(--[\w-]+)\s*:/g)].map((p) => p[1]!)
-    blocks.set(id, props)
+    for (const id of m[1]!.matchAll(/data-theme='([\w-]+)'/g)) blocks.set(id[1]!, props)
   }
   return blocks
 }
@@ -37,10 +44,12 @@ function channelSpread(hex: string): number {
 describe('built-in themes (app.css ↔ THEMES parity)', () => {
   const blocks = parseThemeBlocks()
 
-  it('every theme block defines EXACTLY the 20 stored + 2 derived properties', () => {
+  it('every theme block defines EXACTLY the 20 stored + 2 derived properties (+4 recipe colours if gradient)', () => {
     expect(blocks.size).toBeGreaterThanOrEqual(34)
     for (const [id, props] of blocks) {
-      expect(props.sort(), `theme ${id}`).toEqual([...CUSTOM_THEME_PROPS, ...DERIVED_THEME_PROPS].sort())
+      const group = THEMES.find((t) => t.id === id)?.group
+      const extra = group === 'solid' ? [] : GRADIENT_PROPS
+      expect([...props].sort(), `theme ${id}`).toEqual([...CUSTOM_THEME_PROPS, ...DERIVED_THEME_PROPS, ...extra].sort())
     }
   })
 
@@ -55,6 +64,61 @@ describe('built-in themes (app.css ↔ THEMES parity)', () => {
       expect(t.label.length).toBeGreaterThan(0)
       expect(t.swatch).toMatch(/^#[0-9a-fA-F]{6}$/)
     }
+  })
+})
+
+describe('gradient and animated themes', () => {
+  const blocks = parseThemeBlocks()
+  const byGroup = (g: string) => THEMES.filter((t) => t.group === g)
+
+  it('keeps the 34 solid themes and adds 11 gradient + 12 animated ones', () => {
+    expect(byGroup('solid')).toHaveLength(34)
+    expect(byGroup('gradient')).toHaveLength(11)
+    expect(byGroup('animated')).toHaveLength(12)
+  })
+
+  it('solid themes carry no preview or motion; the others a gradient preview', () => {
+    for (const t of byGroup('solid')) {
+      expect(t.preview, t.id).toBeUndefined()
+      expect(t.motion, t.id).toBeUndefined()
+    }
+    for (const t of [...byGroup('gradient'), ...byGroup('animated')]) {
+      expect(t.preview, t.id).toMatch(/^linear-gradient\(/)
+    }
+    for (const t of byGroup('gradient')) expect(t.motion, t.id).toBeUndefined()
+    for (const t of byGroup('animated')) expect(t.motion, t.id).toBeDefined()
+  })
+
+  it('each animated theme but Christmas shares its palette block with a gradient twin', () => {
+    const gradientBodies = byGroup('gradient').map((g) => blocks.get(g.id))
+    for (const t of byGroup('animated')) {
+      const own = blocks.get(t.id)
+      expect(own, t.id).toBeDefined()
+      if (t.id === 'christmas') expect(gradientBodies).not.toContain(own)
+      else expect(gradientBodies, t.id).toContain(own)
+    }
+  })
+
+  it('Christmas is animated only, falling snow', () => {
+    const christmas = THEMES.filter((t) => /christmas/i.test(t.id + t.label))
+    expect(christmas).toHaveLength(1)
+    expect(christmas[0]!.group).toBe('animated')
+    expect(christmas[0]!.motion).toBe('snow')
+  })
+
+  it('every motion has a backdrop block in theme-fx.css, and every block a theme', () => {
+    const cssMotions = new Set([...fxCss.matchAll(/\[data-motion='([\w-]+)'\]/g)].map((m) => m[1]!))
+    const themeMotions = new Set(byGroup('animated').map((t) => t.motion!))
+    expect([...cssMotions].sort()).toEqual([...themeMotions].sort())
+  })
+
+  it('theme-fx.css sizes the backdrop in container units, never viewport units', () => {
+    // WKWebView scales the UI-zoomed tree's paint without rescaling viewport
+    // units (lib/ui-zoom.ts), so a vw/vh term would misplace the motion on
+    // macOS; container units resolve against the layer's own box.
+    const code = fxCss.replace(/\/\*[\s\S]*?\*\//g, ' ')
+    expect(code).not.toMatch(/\d(?:dvh|dvw|lvh|lvw|svh|svw|vh|vw|vmin|vmax)\b/)
+    expect(code).toMatch(/container-type:\s*size/)
   })
 })
 

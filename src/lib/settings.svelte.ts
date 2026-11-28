@@ -1,4 +1,5 @@
-export type BuiltInThemeId =
+/** The solid (flat-colour) built-in themes. */
+export type SolidThemeId =
   | 'ayu-mirage'
   | 'blacklight'
   | 'catppuccin'
@@ -34,6 +35,39 @@ export type BuiltInThemeId =
   | 'toxin'
   | 'amethyst'
 
+/** The gradient built-in themes: a glow-lit backdrop under see-through panels
+ *  (palettes in app.css, the recipe in theme-fx.css). */
+export type GradientThemeId =
+  | 'abyss'
+  | 'acid'
+  | 'aurora'
+  | 'bloodmoon'
+  | 'ember'
+  | 'gilded'
+  | 'graphite'
+  | 'nebula'
+  | 'orchid'
+  | 'sapphire'
+  | 'synthwave-night'
+
+/** The animated built-in themes: each wears a gradient palette and adds a
+ *  backdrop motion. Christmas is the one without a gradient twin. */
+export type AnimatedThemeId =
+  | 'abyss-current'
+  | 'acid-plasma'
+  | 'aurora-curtains'
+  | 'bloodmoon-eclipse'
+  | 'christmas'
+  | 'ember-rise'
+  | 'gilded-sheen'
+  | 'graphite-fog'
+  | 'nebula-drift'
+  | 'orchid-bloom'
+  | 'sapphire-night'
+  | 'synthwave-grid'
+
+export type BuiltInThemeId = SolidThemeId | GradientThemeId | AnimatedThemeId
+
 /**
  * Runtime custom themes live in localStorage under `custom-…` ids (see
  * custom-themes.svelte.ts) — namespaced so they can never collide with a
@@ -50,16 +84,42 @@ import {
   type CustomThemeId,
 } from './custom-themes.svelte'
 import { STORAGE_KEYS, type StorageKey, type StorageKeyArg } from './storage-keys'
+import { applyThemeFx } from './theme-fx'
 
 export type SortMode = 'auto' | 'manual'
+
+/** The picker group a built-in theme lists under (Settings → Appearance). */
+export type ThemeGroup = 'solid' | 'gradient' | 'animated'
+
+/** An animated theme's backdrop motion: names a `[data-motion]` block of the
+ *  backdrop layer in theme-fx.css. */
+export type ThemeMotion =
+  | 'drift'
+  | 'current'
+  | 'rise'
+  | 'eclipse'
+  | 'curtains'
+  | 'night'
+  | 'bloom'
+  | 'sheen'
+  | 'grid'
+  | 'plasma'
+  | 'fog'
+  | 'snow'
 
 export interface ThemeMeta {
   id: BuiltInThemeId
   label: string
+  /** The accent as #rrggbb (the custom-theme editor's base list shows it). */
   swatch: string
+  group: ThemeGroup
+  /** Gradient and animated themes: the picker swatch's CSS background. */
+  preview?: string
+  /** Animated themes: the backdrop motion. */
+  motion?: ThemeMotion
 }
 
-export const THEMES: ReadonlyArray<ThemeMeta> = [
+const SOLID_THEMES: ReadonlyArray<{ id: SolidThemeId; label: string; swatch: string }> = [
   { id: 'ayu-mirage', label: 'Ayu Mirage', swatch: '#FFCC66' },
   { id: 'blacklight', label: 'Blacklight', swatch: '#B388FF' },
   { id: 'catppuccin', label: 'Catppuccin', swatch: '#CBA6F7' },
@@ -94,6 +154,85 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
   { id: 'tokyo-night', label: 'Tokyo Night', swatch: '#7AA2F7' },
   { id: 'toxin', label: 'Toxin', swatch: '#46E08A' },
   { id: 'amethyst', label: 'Amethyst', swatch: '#6D5DD3' },
+]
+
+/** The colours a gradient swatch previews: the accent running into its
+ *  companion over the backdrop's deep base. */
+interface GradientSwatch {
+  accent: string
+  accent2: string
+  deep: string
+}
+
+function gradientPreview(c: GradientSwatch): string {
+  return `linear-gradient(135deg, ${c.accent2} 0%, ${c.accent} 45%, ${c.deep} 100%)`
+}
+
+const GRADIENT_PALETTES: ReadonlyArray<{ id: GradientThemeId; label: string } & GradientSwatch> = [
+  { id: 'abyss', label: 'Abyss', accent: '#22D3EE', accent2: '#67E8F9', deep: '#062229' },
+  { id: 'acid', label: 'Acid', accent: '#A3E635', accent2: '#D9F99D', deep: '#16240A' },
+  { id: 'aurora', label: 'Aurora', accent: '#34D399', accent2: '#5EEAD4', deep: '#06241A' },
+  { id: 'bloodmoon', label: 'Bloodmoon', accent: '#FF4D6A', accent2: '#FF8095', deep: '#2A0610' },
+  { id: 'ember', label: 'Ember', accent: '#FF8A3D', accent2: '#FFB066', deep: '#2A1006' },
+  { id: 'gilded', label: 'Gilded', accent: '#F5C542', accent2: '#FFE08A', deep: '#261A06' },
+  { id: 'graphite', label: 'Graphite', accent: '#D4D8E0', accent2: '#FFFFFF', deep: '#1A1B1F' },
+  { id: 'nebula', label: 'Nebula', accent: '#A066FF', accent2: '#D08BFF', deep: '#12082A' },
+  { id: 'orchid', label: 'Orchid', accent: '#FF5CC8', accent2: '#FF99DE', deep: '#2A0620' },
+  { id: 'sapphire', label: 'Sapphire', accent: '#4F8BFF', accent2: '#7FB0FF', deep: '#081530' },
+  { id: 'synthwave-night', label: 'Synthwave Night', accent: '#FF4FD8', accent2: '#5AB8FF', deep: '#1A0A33' },
+]
+
+/** Each animated theme: its id, label, motion, and the gradient palette it
+ *  wears (app.css lists the id in that palette's selector). Christmas has a
+ *  palette of its own and no gradient twin. */
+const ANIMATED_SPECS: ReadonlyArray<{
+  id: AnimatedThemeId
+  label: string
+  motion: ThemeMotion
+  palette: GradientThemeId | GradientSwatch
+}> = [
+  { id: 'abyss-current', label: 'Abyss Current', motion: 'current', palette: 'abyss' },
+  { id: 'acid-plasma', label: 'Acid Plasma', motion: 'plasma', palette: 'acid' },
+  { id: 'aurora-curtains', label: 'Aurora Curtains', motion: 'curtains', palette: 'aurora' },
+  { id: 'bloodmoon-eclipse', label: 'Bloodmoon Eclipse', motion: 'eclipse', palette: 'bloodmoon' },
+  {
+    id: 'christmas',
+    label: 'Christmas',
+    motion: 'snow',
+    palette: { accent: '#FF4D5E', accent2: '#FFC4CB', deep: '#2E0610' },
+  },
+  { id: 'ember-rise', label: 'Ember Rise', motion: 'rise', palette: 'ember' },
+  { id: 'gilded-sheen', label: 'Gilded Sheen', motion: 'sheen', palette: 'gilded' },
+  { id: 'graphite-fog', label: 'Graphite Fog', motion: 'fog', palette: 'graphite' },
+  { id: 'nebula-drift', label: 'Nebula Drift', motion: 'drift', palette: 'nebula' },
+  { id: 'orchid-bloom', label: 'Orchid Bloom', motion: 'bloom', palette: 'orchid' },
+  { id: 'sapphire-night', label: 'Sapphire Night', motion: 'night', palette: 'sapphire' },
+  { id: 'synthwave-grid', label: 'Synthwave Grid', motion: 'grid', palette: 'synthwave-night' },
+]
+
+function animatedTheme(spec: (typeof ANIMATED_SPECS)[number]): ThemeMeta {
+  const c = typeof spec.palette === 'string' ? GRADIENT_PALETTES.find((g) => g.id === spec.palette) : spec.palette
+  if (!c) throw new Error(`animated theme ${spec.id} names no gradient palette`)
+  return {
+    id: spec.id,
+    label: spec.label,
+    swatch: c.accent,
+    group: 'animated',
+    preview: gradientPreview(c),
+    motion: spec.motion,
+  }
+}
+
+export const THEMES: ReadonlyArray<ThemeMeta> = [
+  ...SOLID_THEMES.map((t): ThemeMeta => ({ ...t, group: 'solid' })),
+  ...GRADIENT_PALETTES.map((g): ThemeMeta => ({
+    id: g.id,
+    label: g.label,
+    swatch: g.accent,
+    group: 'gradient',
+    preview: gradientPreview(g),
+  })),
+  ...ANIMATED_SPECS.map(animatedTheme),
 ]
 
 // Every persistence key lives in ./storage-keys — the single registry; see
@@ -394,10 +533,12 @@ class SettingsStore {
 
   /**
    * Apply a theme id: sets data-theme (built-ins match their compile-time CSS
-   * block; a custom id matches none, so the `:root` defaults hold underneath)
-   * and — for a custom theme ONLY — writes the 20 validated properties onto
-   * the document root as inline style. Switching to any built-in removes
-   * every inline property again, so built-in themes stay byte-identical.
+   * block; a custom id matches none, so the `:root` defaults hold underneath),
+   * the gradient/motion effect attributes (theme-fx.ts — set only for
+   * gradient and animated built-ins) and — for a custom theme ONLY — writes
+   * the 20 validated properties onto the document root as inline style.
+   * Switching to any built-in removes every inline property again, so
+   * built-in themes stay byte-identical.
    */
   private applyTheme(id: ThemeId): void {
     // Every application bumps the revision, even when the id (and with it
@@ -405,6 +546,7 @@ class SettingsStore {
     this.themeRev++
     if (typeof document === 'undefined') return
     document.documentElement.dataset.theme = id
+    applyThemeFx(THEMES.find((t) => t.id === id))
     if (id.startsWith('custom-')) {
       const theme = getCustomTheme(id)
       if (theme) applyThemeProperties(theme.values)

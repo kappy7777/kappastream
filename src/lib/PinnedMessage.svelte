@@ -3,7 +3,7 @@
   // the full message, dismissable (keyed to the pin id, persisted — see
   // pinned-chat.svelte). Sits at the top of the chat pane in BOTH the
   // single-stream view and the multi-view chat column; themed purely through
-  // the existing CSS custom properties, so all 34 built-in themes + custom
+  // the existing CSS custom properties, so every built-in theme + custom
   // themes apply with no extra work, and px/em sizing keeps it correct at
   // every uiScale (no viewport units → no --ui-zoom compensation needed).
   //

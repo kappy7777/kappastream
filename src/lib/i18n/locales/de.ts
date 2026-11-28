@@ -405,7 +405,7 @@ export const de: Record<TKey, string> = {
   welcome_feat3: 'Favoriten speichern und benachrichtigt werden, wenn sie live gehen',
   welcome_feat4: 'Stöbern und suchen, um neue Kanäle zu entdecken',
   welcome_feat5: 'Bis zu vier Streams gleichzeitig, Bild im Bild, Übergabe an mpv',
-  welcome_feat6: '34 Designs',
+  welcome_feat6: '{n} Designs',
   welcome_privacy: 'Privatsphäre',
   welcome_privacyBody:
     'Kein Konto, kein Tracking, keine Analytics, kein Server, den das Projekt betreibt. Der Chat verbindet sich anonym — nichts wird mit deiner Identität verknüpft. Welche Dienste kappastream kontaktiert, steht unter „Über“.',
@@ -428,6 +428,9 @@ export const de: Record<TKey, string> = {
   settings_sectionChangelog: 'Changelog',
 
   // ---- Benutzerdefinierte Designs (Settings + CustomThemeEditor) -----------
+  settings_themeSolid: 'Einfarbig',
+  settings_themeGradient: 'Verlauf',
+  settings_themeAnimated: 'Animiert',
   settings_customThemes: 'Eigene Designs',
   settings_ctNew: 'Neues Design',
   settings_ctImport: 'Design importieren',

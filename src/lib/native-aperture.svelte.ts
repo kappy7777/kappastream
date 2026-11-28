@@ -155,3 +155,20 @@ export function backdropRects(box: ApertureRect, openHoles: readonly ApertureRec
   }
   return rects
 }
+
+/**
+ * The same painted region as a CSS `clip-path` value: one closed rectangle
+ * subpath per backdrop rect (they never overlap, so the default nonzero fill
+ * is their plain union). The theme backdrop layer (theme-fx.css) paints the
+ * whole window; clipped by this it covers exactly what the native backdrop
+ * paints and nothing of a hole. `fmt` maps a visual-px value into the
+ * layer's own px — App's zoom-probe division, the same one the backdrop
+ * rects' inline styles use. An empty list clips everything away.
+ */
+export function backdropClipPath(rects: readonly BackdropRect[], fmt: (v: number) => string): string {
+  if (rects.length === 0) return 'inset(50%)'
+  const d = rects
+    .map((r) => `M${fmt(r.left)} ${fmt(r.top)}H${fmt(r.left + r.width)}V${fmt(r.top + r.height)}H${fmt(r.left)}Z`)
+    .join('')
+  return `path('${d}')`
+}

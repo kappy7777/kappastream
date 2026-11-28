@@ -454,3 +454,57 @@ describe('theme revision (re-saving the active custom theme)', () => {
     expect(S.settings.themeRev).toBe(rev0 + 1)
   })
 })
+
+describe('gradient and animated theme effects (document attributes)', () => {
+  const root = () => document.documentElement
+
+  it('a fresh store keeps the Amethyst default with no effects', () => {
+    expect(S.settings.theme).toBe('amethyst')
+    expect(root().dataset.theme).toBe('amethyst')
+    expect(root().dataset.gradient).toBeUndefined()
+    expect(root().dataset.motion).toBeUndefined()
+  })
+
+  it('a gradient theme sets data-gradient only; an animated one adds its motion', () => {
+    S.settings.setTheme('nebula')
+    expect(root().dataset.theme).toBe('nebula')
+    expect(root().dataset.gradient).toBe('')
+    expect(root().dataset.motion).toBeUndefined()
+
+    S.settings.setTheme('nebula-drift')
+    expect(root().dataset.theme).toBe('nebula-drift')
+    expect(root().dataset.gradient).toBe('')
+    expect(root().dataset.motion).toBe('drift')
+
+    S.settings.setTheme('christmas')
+    expect(root().dataset.motion).toBe('snow')
+  })
+
+  it('switching back to a solid theme clears both attributes', () => {
+    S.settings.setTheme('aurora-curtains')
+    S.settings.setTheme('nord')
+    expect(root().dataset.gradient).toBeUndefined()
+    expect(root().dataset.motion).toBeUndefined()
+  })
+
+  it('a stored animated id survives a reload and re-applies its effects', async () => {
+    S.settings.setTheme('synthwave-grid')
+    delete root().dataset.gradient
+    delete root().dataset.motion
+    vi.resetModules()
+    S = await import('./settings.svelte')
+    expect(S.settings.theme).toBe('synthwave-grid')
+    expect(root().dataset.gradient).toBe('')
+    expect(root().dataset.motion).toBe('grid')
+  })
+
+  it('reapplyTheme restores effects a preview dropped', async () => {
+    const fx = await import('./theme-fx')
+    S.settings.setTheme('ember-rise')
+    fx.clearThemeFx()
+    expect(root().dataset.gradient).toBeUndefined()
+    S.settings.reapplyTheme()
+    expect(root().dataset.gradient).toBe('')
+    expect(root().dataset.motion).toBe('rise')
+  })
+})

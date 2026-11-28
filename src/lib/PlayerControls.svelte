@@ -976,6 +976,12 @@
   .progress-played {
     background: var(--accent);
   }
+  /* Gradient themes fill the played span with the accent pair; animated
+     ones let it flow toward the head (theme-fx.css). */
+  :global(:root[data-gradient]) .progress-played {
+    background: var(--fx-progress);
+    animation: var(--fx-progress-motion, none);
+  }
 
   .progress-muted {
     position: absolute;
@@ -1158,6 +1164,21 @@
     height: calc(5px * var(--ctrl-scale));
     border-radius: 50%;
     background: var(--live);
+  }
+  /* Animated themes: the dot's glow pulses (theme-fx.css). */
+  :global(:root[data-motion]) .live-indicator .live-dot {
+    position: relative;
+  }
+  :global(:root[data-motion]) .live-indicator .live-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 calc(6px * var(--ctrl-scale)) calc(1px * var(--ctrl-scale))
+      color-mix(in srgb, var(--live) 75%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    animation: var(--fx-live-pulse);
   }
 
   .spacer {

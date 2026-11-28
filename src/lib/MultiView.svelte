@@ -30,6 +30,7 @@
   import { pinnedChat } from './pinned-chat.svelte'
   import { activeRoomModes } from './irc'
   import { apertureHoles, backdropRects, type ApertureRect } from './native-aperture.svelte'
+  import { setThemeFocus } from './theme-focus.svelte'
   import ChatModesPill from './ChatModesPill.svelte'
   import {
     singleChatEntries,
@@ -277,6 +278,38 @@
       ro.disconnect()
     }
   })
+  // The animated themes frame the grid in multi-view
+  // (lib/theme-focus.svelte.ts) — measured on both engines, unlike
+  // mvGridBox, which only the native backdrop needs.
+  $effect(() => {
+    const grid = gridEl
+    if (!grid) {
+      setThemeFocus('grid', null)
+      return
+    }
+    void zoomK // a zoom change moves the grid in visual px without resizing it
+    let frame = 0
+    const measure = (): void => {
+      frame = 0
+      if (!grid.isConnected) return
+      const r = grid.getBoundingClientRect()
+      setThemeFocus('grid', { x: r.left, y: r.top, w: r.width, h: r.height })
+    }
+    const schedule = (): void => {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    const ro = new ResizeObserver(schedule)
+    ro.observe(grid)
+    ro.observe(document.documentElement)
+    schedule()
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      ro.disconnect()
+    }
+  })
+  // Cleared on unmount only: clearing on every re-run (a zoom change) would
+  // blink the motions to their centred default for a frame.
+  $effect(() => () => setThemeFocus('grid', null))
   const mvBackdropRects = $derived.by(() => {
     const box = mvGridBox
     if (!box) return []
@@ -1299,6 +1332,9 @@
     text-align: center;
     background: var(--bg-app);
   }
+  :global(:root[data-gradient]) .mv-empty {
+    background: transparent;
+  }
   .mv-grid {
     flex: 1 1 auto;
     min-height: 0;
@@ -1468,6 +1504,26 @@
     border-left-color: var(--accent);
     background: var(--bg-hover-faint);
   }
+  /* Gradient and animated themes: the status bar, the chat column and its
+     tab strip turn see-through over the theme backdrop (theme-fx.css); the
+     rows drop their own base so the bar's glass is the only layer. The grid
+     itself keeps its #000. */
+  :global(:root[data-gradient]) .mv-stage {
+    background: transparent;
+  }
+  :global(:root[data-gradient]) .mv-statusbar,
+  :global(:root[data-gradient]) .mv-statusbar-hoverzone {
+    background: var(--glass-app);
+  }
+  :global(:root[data-gradient]) .mv-status-row:not(:hover):not(.mv-status-row--active) {
+    background: transparent;
+  }
+  :global(:root[data-gradient]) .mv-chat {
+    background: var(--panel-image), var(--glass-panel);
+  }
+  :global(:root[data-gradient]) .mv-chat-tabs-row {
+    background: var(--glass-strip);
+  }
   .mv-status-avatar {
     width: 22px;
     height: 22px;
@@ -1501,6 +1557,21 @@
     height: 7px;
     border-radius: 50%;
     background: var(--live);
+  }
+  /* Animated themes: the live dots' glow pulses (theme-fx.css). */
+  :global(:root[data-motion]) .mv-status-dot {
+    position: relative;
+  }
+  :global(:root[data-motion]) .mv-status-dot::after,
+  :global(:root[data-motion]) .mv-tab-live-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 6px 1px color-mix(in srgb, var(--live) 75%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    animation: var(--fx-live-pulse);
   }
   .mv-status-title {
     overflow: hidden;

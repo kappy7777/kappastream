@@ -431,7 +431,7 @@ export const en = {
   welcome_feat3: 'Save favorites and get notified when they go live',
   welcome_feat4: 'Browse and search to discover new channels',
   welcome_feat5: 'Up to four streams at once, picture-in-picture, handoff to mpv',
-  welcome_feat6: '34 themes',
+  welcome_feat6: '{n} themes',
   welcome_privacy: 'Privacy',
   welcome_privacyBody:
     'No account, no tracking, no analytics, no server run by the project. Chat connects anonymously — nothing is tied to your identity. The services kappastream contacts are listed in the About dialog.',
@@ -454,6 +454,9 @@ export const en = {
   settings_sectionChangelog: 'Changelog',
 
   // ---- Custom themes (Settings theme section + CustomThemeEditor) ---------
+  settings_themeSolid: 'Solid',
+  settings_themeGradient: 'Gradient',
+  settings_themeAnimated: 'Animated',
   settings_customThemes: 'Custom themes',
   settings_ctNew: 'New theme',
   settings_ctImport: 'Import theme',

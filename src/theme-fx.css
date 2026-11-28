@@ -1,0 +1,1120 @@
+/* Gradient and animated themes.
+
+   Gradient and animated built-ins set [data-gradient] on the document root,
+   animated ones also [data-motion] (lib/theme-fx.ts). Solid and custom themes
+   set neither, so nothing here reaches them and their output stays exactly
+   as before.
+
+   The look: one full-window backdrop layer (.theme-backdrop, App.svelte)
+   paints the palette's glow-lit gradient at the very bottom of the page;
+   the app chrome (title bar, sidebar, chat, status bars) turns see-through
+   over it, and the content areas (video pane, letterbox, channel content)
+   let it show fully. Animated themes move three children of that layer.
+
+   Motion cost: every moving piece animates transform and opacity only, over
+   gradients painted once, so the compositor moves finished textures and
+   nothing repaints per frame. The two exceptions are small: the button
+   shimmer and the flowing seek bar move a background position inside their
+   own box.
+
+   Sizes inside the backdrop use container units (cqw/cqh/cqmin/cqmax)
+   against the layer itself rather than viewport units: WKWebView scales the
+   UI-zoomed tree's paint without rescaling viewport units (see
+   lib/ui-zoom.ts), while the layer's own box is always exactly the
+   window. */
+
+:root[data-gradient] {
+  /* The backdrop: the bright glow in the top-right corner, the panel tone
+     in the bottom-left, over the deep base running into black. */
+  --theme-backdrop:
+    radial-gradient(70% 65% at 100% 0%, color-mix(in srgb, var(--glow-1) 30%, transparent), transparent 70%),
+    radial-gradient(55% 50% at 0% 100%, color-mix(in srgb, var(--glow-2) 30%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--glow-deep) 0%, var(--bg-app) 55%, color-mix(in srgb, var(--bg-app) 50%, #000) 100%);
+
+  /* See-through chrome: the panel colours at 70 %, with a glow layer that
+     fades in from the panel's leading edge. */
+  --glass-panel: color-mix(in srgb, var(--bg-panel) 70%, transparent);
+  --glass-app: color-mix(in srgb, var(--bg-app) 70%, transparent);
+  --glass-strip: color-mix(in srgb, var(--bg-app) 45%, transparent);
+  --rail-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--glow-2) 40%, transparent) 0%,
+    color-mix(in srgb, var(--glow-2) 8%, transparent) 45%,
+    transparent 100%
+  );
+  --panel-image: linear-gradient(170deg, color-mix(in srgb, var(--glow-2) 26%, transparent) 0%, transparent 62%);
+  --bar-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--glow-2) 40%, transparent) 0%,
+    color-mix(in srgb, var(--glow-2) 8%, transparent) 55%,
+    transparent 100%
+  );
+
+  /* Accent fills: the accent running into its lighter companion. --fx-button
+     and --fx-progress are whole `background` values; the animated themes
+     extend them below. */
+  --accent-fill: linear-gradient(135deg, var(--accent-2) 0%, var(--accent) 100%);
+  --progress-fill: linear-gradient(90deg, var(--accent), var(--accent-2));
+  --fx-button: var(--accent-fill);
+  --fx-progress: var(--progress-fill);
+}
+
+/* Animated themes add the extras: a light sweep across primary buttons every
+   few seconds, the accent pair flowing along the seek bar, and a soft glow
+   pulsing around LIVE badges. Each site reads its animation from here, so a
+   gradient theme keeps the static fill and a solid one none of it. */
+:root[data-motion] {
+  --fx-button:
+    linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 24%) 50%, transparent 65%) 160% 0 / 250% 100% no-repeat,
+    var(--accent-fill);
+  --fx-button-motion: fx-shimmer 6.5s ease-in-out 1.2s infinite;
+  --fx-progress: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent)) 0 0 / 200% 100% repeat-x;
+  --fx-progress-motion: fx-flow-fill 5s linear infinite;
+  --fx-live-pulse: fx-live-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes fx-shimmer {
+  0% {
+    background-position:
+      160% 0,
+      0 0;
+  }
+
+  30%,
+  100% {
+    background-position:
+      -60% 0,
+      0 0;
+  }
+}
+
+@keyframes fx-flow-fill {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* The pulse is a pseudo-element glow whose opacity alone changes. */
+@keyframes fx-live-pulse {
+  50% {
+    opacity: 1;
+  }
+}
+
+/* The backdrop layer ------------------------------------------------------ */
+
+/* It stays mounted under every theme (App.svelte) and shows only for the
+   gradient and animated ones. Its z-index sits just above the native-video
+   backdrop (App.svelte), and in native-video mode App clips it to the same
+   region that backdrop paints, so it never covers an aperture hole. */
+.theme-backdrop {
+  display: none;
+}
+
+:root[data-gradient] .theme-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -2147483646;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  container-type: size;
+  background: var(--theme-backdrop);
+
+  /* The framed rect (lib/theme-focus.svelte.ts): App sets these inline in
+     the layer's px from the video picture or the multi-view grid; until a
+     surface publishes one they describe a centred default. The derived
+     terms reach the motions as unresolved tokens, so a container unit in
+     them resolves against this layer at the motion element. */
+  --focus-x: 22cqw;
+  --focus-y: 22cqh;
+  --focus-w: 56cqw;
+  --focus-h: 56cqh;
+  --focus-cx: calc(var(--focus-x) + var(--focus-w) / 2);
+  --focus-cy: calc(var(--focus-y) + var(--focus-h) / 2);
+  --focus-bottom: calc(var(--focus-y) + var(--focus-h));
+  --focus-span: max(var(--focus-w), var(--focus-h));
+}
+
+/* The static gradient themes (no motion) add a soft glow framed on the
+   video (--focus-*): the corner glows above sit under the chat and the
+   sidebar, so without it the bands around the picture stay near-black.
+   Animated themes bring their own light there instead. */
+:root[data-gradient]:not([data-motion]) .theme-backdrop::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--focus-cx) - var(--focus-w) * 0.8);
+  top: calc(var(--focus-cy) - var(--focus-h) * 1);
+  width: calc(var(--focus-w) * 1.6);
+  height: calc(var(--focus-h) * 2);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--glow-1) 34%, transparent) 0%,
+    color-mix(in srgb, var(--glow-1) 24%, transparent) 45%,
+    color-mix(in srgb, var(--glow-2) 16%, transparent) 70%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.theme-backdrop > i {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+
+:root[data-motion] .theme-backdrop > i {
+  display: block;
+  will-change: transform;
+}
+
+/* Drift: the two glows orbit the window, a softer third crosses them. */
+:root[data-motion='drift'] .theme-backdrop > i {
+  border-radius: 50%;
+}
+
+:root[data-motion='drift'] .theme-backdrop > i:nth-child(1) {
+  top: -32cqmax;
+  right: -26cqmax;
+  width: 86cqmax;
+  height: 86cqmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 48%, transparent), transparent);
+  animation: amb-orbit-a 72s ease-in-out infinite;
+}
+
+:root[data-motion='drift'] .theme-backdrop > i:nth-child(2) {
+  bottom: -30cqmax;
+  left: -24cqmax;
+  width: 76cqmax;
+  height: 76cqmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-2) 55%, transparent), transparent);
+  animation: amb-orbit-b 90s ease-in-out infinite;
+}
+
+:root[data-motion='drift'] .theme-backdrop > i:nth-child(3) {
+  top: 20cqh;
+  left: 30cqw;
+  width: 48cqmax;
+  height: 48cqmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-2) 16%, transparent), transparent);
+  animation: amb-orbit-c 56s ease-in-out infinite alternate;
+}
+
+@keyframes amb-orbit-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  25% {
+    transform: translate(-22cqw, 14cqh) scale(1.1);
+  }
+
+  50% {
+    transform: translate(-34cqw, 40cqh) scale(0.92);
+  }
+
+  75% {
+    transform: translate(-8cqw, 30cqh) scale(1.05);
+  }
+}
+
+@keyframes amb-orbit-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  25% {
+    transform: translate(18cqw, -10cqh) scale(0.94);
+  }
+
+  50% {
+    transform: translate(36cqw, -30cqh) scale(1.12);
+  }
+
+  75% {
+    transform: translate(10cqw, -26cqh) scale(1);
+  }
+}
+
+@keyframes amb-orbit-c {
+  from {
+    transform: translate(-18cqw, 12cqh) scale(0.9);
+  }
+
+  to {
+    transform: translate(22cqw, -14cqh) scale(1.15);
+  }
+}
+
+/* Current: two lattices of soft light slide past each other, the way
+   caustics shimmer on a sea floor; a deep glow breathes above them. */
+:root[data-motion='current'] .theme-backdrop > i:nth-child(-n + 2) {
+  --amb-c: color-mix(in srgb, var(--accent) 13%, transparent);
+  background-image:
+    radial-gradient(ellipse 34% 15% at 30% 35%, var(--amb-c), transparent 70%),
+    radial-gradient(ellipse 24% 12% at 72% 72%, var(--amb-c), transparent 70%),
+    radial-gradient(ellipse 18% 10% at 78% 18%, var(--amb-c), transparent 70%);
+}
+
+:root[data-motion='current'] .theme-backdrop > i:nth-child(1) {
+  top: -260px;
+  left: -360px;
+  right: 0;
+  bottom: 0;
+  background-size: 360px 260px;
+  animation: amb-current-a 40s linear infinite;
+}
+
+:root[data-motion='current'] .theme-backdrop > i:nth-child(2) {
+  --amb-c: color-mix(in srgb, var(--accent-2) 10%, transparent);
+  top: 0;
+  left: 0;
+  right: -430px;
+  bottom: -340px;
+  background-size: 430px 340px;
+  animation: amb-current-b 56s linear infinite;
+}
+
+:root[data-motion='current'] .theme-backdrop > i:nth-child(3) {
+  top: -30cqh;
+  left: 10cqw;
+  width: 80cqw;
+  height: 70cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 40%, transparent), transparent);
+  animation: amb-breathe 12s ease-in-out infinite alternate;
+}
+
+@keyframes amb-current-a {
+  to {
+    transform: translate(360px, 260px);
+  }
+}
+
+@keyframes amb-current-b {
+  to {
+    transform: translate(-430px, -340px);
+  }
+}
+
+@keyframes amb-breathe {
+  from {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* Rise: a coal glow flickers along the bottom edge while embers drift
+   up and fade. The embers' layer holds the fade mask still and moves
+   two ember lattices inside it at different speeds. */
+:root[data-motion='rise'] .theme-backdrop > i:nth-child(1) {
+  left: -20cqw;
+  right: -20cqw;
+  bottom: -38cqh;
+  height: 82cqh;
+  border-radius: 50%;
+  transform-origin: 50% 100%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 62%, transparent), transparent);
+  animation: amb-flicker 7s ease-in-out infinite alternate;
+}
+
+:root[data-motion='rise'] .theme-backdrop > i:nth-child(2) {
+  inset: 0;
+  will-change: auto;
+  -webkit-mask: linear-gradient(0deg, #000 0%, #000 20%, transparent 85%);
+  mask: linear-gradient(0deg, #000 0%, #000 20%, transparent 85%);
+}
+
+:root[data-motion='rise'] .theme-backdrop > i:nth-child(2)::before,
+:root[data-motion='rise'] .theme-backdrop > i:nth-child(2)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  will-change: transform;
+}
+
+:root[data-motion='rise'] .theme-backdrop > i:nth-child(2)::before {
+  bottom: -240px;
+  background-image:
+    radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--accent-2) 85%, transparent) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 70% 76%, color-mix(in srgb, var(--accent) 75%, transparent) 0 1px, transparent 2px);
+  background-size: 210px 240px;
+  animation: amb-rise-a 15s linear infinite;
+}
+
+:root[data-motion='rise'] .theme-backdrop > i:nth-child(2)::after {
+  bottom: -310px;
+  background-image:
+    radial-gradient(circle at 48% 20%, color-mix(in srgb, var(--accent) 65%, transparent) 0 1px, transparent 2px),
+    radial-gradient(circle at 85% 62%, color-mix(in srgb, var(--accent-2) 55%, transparent) 0 1px, transparent 2px);
+  background-size: 290px 310px;
+  animation: amb-rise-b 24s linear infinite;
+}
+
+:root[data-motion='rise'] .theme-backdrop > i:nth-child(3) {
+  top: -25cqh;
+  right: -15cqw;
+  width: 60cqw;
+  height: 60cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-2) 40%, transparent), transparent);
+  animation: amb-breathe 14s ease-in-out infinite alternate;
+}
+
+@keyframes amb-flicker {
+  0% {
+    opacity: 0.72;
+    transform: scaleY(1);
+  }
+
+  22% {
+    opacity: 1;
+    transform: scaleY(1.08);
+  }
+
+  40% {
+    opacity: 0.84;
+    transform: scaleY(1.02);
+  }
+
+  63% {
+    opacity: 0.98;
+    transform: scaleY(1.12);
+  }
+
+  81% {
+    opacity: 0.8;
+    transform: scaleY(1.04);
+  }
+
+  100% {
+    opacity: 0.92;
+    transform: scaleY(1.09);
+  }
+}
+
+@keyframes amb-rise-a {
+  to {
+    transform: translateY(-240px);
+  }
+}
+
+@keyframes amb-rise-b {
+  to {
+    transform: translateY(-310px);
+  }
+}
+
+/* Eclipse: a blood moon hangs behind the video, taller than it, so its rim
+   shows above and below the picture while the shadow slides across its
+   face and back; a corona of soft rays turns slowly around it, and a wide
+   halo breathes behind both. All three are centred on the framed rect
+   (--focus-*), so the moon stays behind the player in any layout. */
+:root[data-motion='eclipse'] .theme-backdrop > i:nth-child(1) {
+  /* --cap: how far the moon's rim rises above (and sinks below) the
+     picture, held inside the band above it (--focus-y counts the title
+     bar, hence the 0.7); the moon stays narrower than the picture. */
+  --cap: min(calc(var(--focus-h) * 0.25), calc(var(--focus-y) * 0.7));
+  --moon: min(calc(var(--focus-h) + var(--cap) * 2), calc(var(--focus-w) * 0.95));
+  left: var(--focus-cx);
+  top: var(--focus-cy);
+  width: var(--moon);
+  height: var(--moon);
+  margin: calc(var(--moon) / -2) 0 0 calc(var(--moon) / -2);
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 42% 36%,
+    color-mix(in srgb, var(--accent-2) 40%, transparent),
+    color-mix(in srgb, var(--glow-1) 62%, transparent) 55%,
+    color-mix(in srgb, var(--glow-1) 30%, transparent) 70.7%
+  );
+  box-shadow: 0 0 8cqmin 1cqmin color-mix(in srgb, var(--glow-1) 34%, transparent);
+  animation: amb-moon-glow 16s ease-in-out infinite alternate;
+}
+
+:root[data-motion='eclipse'] .theme-backdrop > i:nth-child(1)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--bg-app) 82%, transparent) 62%, transparent 71%);
+  will-change: transform;
+  animation: amb-shadow 64s ease-in-out infinite alternate;
+}
+
+:root[data-motion='eclipse'] .theme-backdrop > i:nth-child(2) {
+  --corona: calc(
+    min(
+        calc(var(--focus-h) + min(calc(var(--focus-h) * 0.25), calc(var(--focus-y) * 0.7)) * 2),
+        calc(var(--focus-w) * 0.95)
+      ) *
+      1.45
+  );
+  left: var(--focus-cx);
+  top: var(--focus-cy);
+  width: var(--corona);
+  height: var(--corona);
+  margin: calc(var(--corona) / -2) 0 0 calc(var(--corona) / -2);
+  border-radius: 50%;
+  /* One ray pair per 12deg: the period divides 360, so no seam. */
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--glow-1) 34%, transparent) 0deg 1.5deg,
+    transparent 3deg 6.5deg,
+    color-mix(in srgb, var(--accent) 20%, transparent) 7.5deg 8.5deg,
+    transparent 9.5deg 12deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 64%, #000 71%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 64%, #000 71%, transparent 100%);
+  animation: amb-corona 240s linear infinite;
+}
+
+:root[data-motion='eclipse'] .theme-backdrop > i:nth-child(3) {
+  --halo: calc(var(--focus-span) * 1.9);
+  left: var(--focus-cx);
+  top: var(--focus-cy);
+  width: var(--halo);
+  height: var(--halo);
+  margin: calc(var(--halo) / -2) 0 0 calc(var(--halo) / -2);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-2) 46%, transparent), transparent);
+  animation: amb-breathe 11s ease-in-out infinite alternate;
+}
+
+@keyframes amb-moon-glow {
+  from {
+    opacity: 0.78;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes amb-shadow {
+  from {
+    transform: translateX(-118%);
+  }
+
+  to {
+    transform: translateX(46%);
+  }
+}
+
+@keyframes amb-corona {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Curtains: three tall bands of light hang from the top edge and sway,
+   skewing as they go. They spread across the framed rect (--focus-*) and
+   reach halfway down it, so their bright upper parts fill the band above
+   the video rather than sitting under the side panels. */
+:root[data-motion='curtains'] .theme-backdrop > i {
+  top: 0;
+  width: calc(var(--focus-w) * 0.62);
+  height: calc(var(--focus-y) + var(--focus-h) * 0.55);
+  transform-origin: 50% 0;
+}
+
+:root[data-motion='curtains'] .theme-backdrop > i:nth-child(1) {
+  left: calc(var(--focus-x) - var(--focus-w) * 0.2);
+  background: radial-gradient(
+    ellipse 50% 100% at 50% 0%,
+    color-mix(in srgb, var(--accent) 38%, transparent),
+    transparent 76%
+  );
+  animation: amb-sway-a 26s ease-in-out infinite alternate;
+}
+
+:root[data-motion='curtains'] .theme-backdrop > i:nth-child(2) {
+  left: calc(var(--focus-x) + var(--focus-w) * 0.2);
+  background: radial-gradient(
+    ellipse 50% 100% at 50% 0%,
+    color-mix(in srgb, var(--accent-2) 34%, transparent),
+    transparent 76%
+  );
+  animation: amb-sway-b 34s ease-in-out -9s infinite alternate;
+}
+
+:root[data-motion='curtains'] .theme-backdrop > i:nth-child(3) {
+  left: calc(var(--focus-x) + var(--focus-w) * 0.58);
+  background: radial-gradient(
+    ellipse 50% 100% at 50% 0%,
+    color-mix(in srgb, color-mix(in srgb, var(--glow-1) 55%, #8b5cf6) 48%, transparent),
+    transparent 76%
+  );
+  animation: amb-sway-a 30s ease-in-out -17s infinite alternate-reverse;
+}
+
+@keyframes amb-sway-a {
+  0% {
+    opacity: 0.7;
+    transform: translateX(-6cqw) skewX(-14deg) scaleY(0.9);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateX(7cqw) skewX(10deg) scaleY(1.12);
+  }
+
+  100% {
+    opacity: 0.8;
+    transform: translateX(-1cqw) skewX(-5deg) scaleY(1);
+  }
+}
+
+@keyframes amb-sway-b {
+  0% {
+    opacity: 0.85;
+    transform: translateX(5cqw) skewX(12deg) scaleY(1.05);
+  }
+
+  50% {
+    opacity: 0.6;
+    transform: translateX(-8cqw) skewX(-9deg) scaleY(0.92);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(3cqw) skewX(6deg) scaleY(1.14);
+  }
+}
+
+/* Night: two star fields drift at different depths, the nearer one
+   twinkling, under a slow haze. */
+:root[data-motion='night'] .theme-backdrop > i:nth-child(1) {
+  top: 0;
+  left: 0;
+  right: -260px;
+  bottom: -200px;
+  background-image:
+    radial-gradient(circle at 12% 22%, rgb(255 255 255 / 70%) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 46% 64%, rgb(255 255 255 / 55%) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 78% 30%, color-mix(in srgb, var(--accent-2) 70%, transparent) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 64% 88%, rgb(255 255 255 / 45%) 0 0.8px, transparent 1.4px);
+  background-size: 260px 200px;
+  animation: amb-stars-a 120s linear infinite;
+}
+
+:root[data-motion='night'] .theme-backdrop > i:nth-child(2) {
+  top: 0;
+  left: 0;
+  right: -380px;
+  bottom: -300px;
+  background-image:
+    radial-gradient(circle at 30% 40%, rgb(255 255 255 / 85%) 0 1.3px, transparent 2.2px),
+    radial-gradient(circle at 82% 76%, color-mix(in srgb, var(--accent) 80%, transparent) 0 1.2px, transparent 2px);
+  background-size: 380px 300px;
+  animation:
+    amb-stars-b 74s linear infinite,
+    amb-twinkle 4.6s ease-in-out infinite alternate;
+}
+
+:root[data-motion='night'] .theme-backdrop > i:nth-child(3) {
+  top: -30cqh;
+  right: -20cqw;
+  width: 80cqw;
+  height: 80cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 42%, transparent), transparent);
+  animation: amb-orbit-c 84s ease-in-out infinite alternate;
+}
+
+@keyframes amb-stars-a {
+  to {
+    transform: translate(-260px, -200px);
+  }
+}
+
+@keyframes amb-stars-b {
+  to {
+    transform: translate(-380px, -300px);
+  }
+}
+
+@keyframes amb-twinkle {
+  from {
+    opacity: 0.45;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Bloom: two petal rings turn against each other around the video, wider
+   than it so the petals unfold past every edge, opening and closing as they
+   turn over a breathing core. Centred on the framed rect (--focus-*). */
+:root[data-motion='bloom'] .theme-backdrop > i {
+  left: var(--focus-cx);
+  top: var(--focus-cy);
+  width: var(--ring);
+  height: var(--ring);
+  margin: calc(var(--ring) / -2) 0 0 calc(var(--ring) / -2);
+  border-radius: 50%;
+}
+
+:root[data-motion='bloom'] .theme-backdrop > i:nth-child(1) {
+  --ring: calc(var(--focus-span) * 1.75);
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--accent) 24%, transparent) 0deg,
+    transparent 15deg,
+    color-mix(in srgb, var(--accent) 24%, transparent) 30deg
+  );
+  -webkit-mask: radial-gradient(closest-side, #000 30%, transparent 100%);
+  mask: radial-gradient(closest-side, #000 30%, transparent 100%);
+  animation: amb-bloom-a 120s linear infinite;
+}
+
+:root[data-motion='bloom'] .theme-backdrop > i:nth-child(2) {
+  --ring: calc(var(--focus-span) * 1.3);
+  background: repeating-conic-gradient(
+    from 11deg,
+    color-mix(in srgb, var(--accent-2) 22%, transparent) 0deg,
+    transparent 11.25deg,
+    color-mix(in srgb, var(--accent-2) 22%, transparent) 22.5deg
+  );
+  -webkit-mask: radial-gradient(closest-side, #000 30%, transparent 100%);
+  mask: radial-gradient(closest-side, #000 30%, transparent 100%);
+  animation: amb-bloom-b 90s linear infinite;
+}
+
+:root[data-motion='bloom'] .theme-backdrop > i:nth-child(3) {
+  --ring: calc(var(--focus-span) * 1.05);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 55%, transparent), transparent);
+  animation: amb-breathe 10s ease-in-out infinite alternate;
+}
+
+@keyframes amb-bloom-a {
+  0% {
+    transform: rotate(0deg) scale(0.94);
+  }
+
+  50% {
+    transform: rotate(180deg) scale(1.06);
+  }
+
+  100% {
+    transform: rotate(360deg) scale(0.94);
+  }
+}
+
+@keyframes amb-bloom-b {
+  0% {
+    transform: rotate(360deg) scale(1.05);
+  }
+
+  50% {
+    transform: rotate(180deg) scale(0.94);
+  }
+
+  100% {
+    transform: rotate(0deg) scale(1.05);
+  }
+}
+
+/* Sheen: a band of gold light glides across the window every so often,
+   between two warm glows that breathe out of step. */
+:root[data-motion='sheen'] .theme-backdrop > i:nth-child(1) {
+  top: -50cqh;
+  bottom: -50cqh;
+  left: 0;
+  width: 34cqw;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 9%, transparent) 32%,
+    color-mix(in srgb, var(--accent-2) 17%, transparent) 50%,
+    color-mix(in srgb, var(--accent) 9%, transparent) 68%,
+    transparent
+  );
+  transform: translateX(-60cqw) rotate(18deg);
+  animation: amb-sheen 24s ease-in-out infinite;
+}
+
+:root[data-motion='sheen'] .theme-backdrop > i:nth-child(2) {
+  top: -30cqh;
+  right: -18cqw;
+  width: 72cqw;
+  height: 76cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 50%, transparent), transparent);
+  animation: amb-breathe 13s ease-in-out infinite alternate;
+}
+
+:root[data-motion='sheen'] .theme-backdrop > i:nth-child(3) {
+  bottom: -30cqh;
+  left: -18cqw;
+  width: 64cqw;
+  height: 70cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-2) 45%, transparent), transparent);
+  animation: amb-breathe 17s ease-in-out -6s infinite alternate-reverse;
+}
+
+@keyframes amb-sheen {
+  0% {
+    transform: translateX(-60cqw) rotate(18deg);
+  }
+
+  34%,
+  100% {
+    transform: translateX(150cqw) rotate(18deg);
+  }
+}
+
+/* Grid: the video's bottom edge is the horizon. A neon floor grid scrolls
+   toward the viewer below it, and a striped sun sets behind the video with
+   its upper arc, stripes included, above the picture; a glow breathes
+   along the horizon. The floor's layer holds the horizon fade and the
+   perspective still; its plane moves inside it. The plane stays short of
+   the camera: tilted 72deg under a 500px perspective, a point more than
+   about 550px down the plane would sit behind the viewer, and 450px plus
+   one 72px cell of scroll already reaches past the bottom of a 4K
+   window. */
+:root[data-motion='grid'] .theme-backdrop > i:nth-child(1) {
+  /* --peek: how far the sun rises above the picture — a fifth of its
+     height, held inside the band above it (--focus-y counts the title bar,
+     hence the 0.7). The stripes are laid out in that peek, so the visible
+     arc always carries them; the sun stays narrower than the picture, so
+     its sides never show. */
+  --peek: min(calc(var(--focus-h) * 0.2), calc(var(--focus-y) * 0.7));
+  --sun: min(calc(var(--focus-h) + var(--peek)), calc(var(--focus-w) * 0.85));
+  left: var(--focus-cx);
+  top: calc(var(--focus-bottom) - var(--sun));
+  width: var(--sun);
+  height: var(--sun);
+  margin-left: calc(var(--sun) / -2);
+  border-radius: 50%;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 45%, #ffd36b) 0,
+    var(--accent) calc(var(--peek) * 0.9),
+    var(--glow-1) calc(var(--peek) * 2)
+  );
+  -webkit-mask: linear-gradient(
+    180deg,
+    #000 0 calc(var(--peek) * 0.42),
+    transparent calc(var(--peek) * 0.42) calc(var(--peek) * 0.48),
+    #000 calc(var(--peek) * 0.48) calc(var(--peek) * 0.6),
+    transparent calc(var(--peek) * 0.6) calc(var(--peek) * 0.68),
+    #000 calc(var(--peek) * 0.68) calc(var(--peek) * 0.78),
+    transparent calc(var(--peek) * 0.78) calc(var(--peek) * 0.88),
+    #000 calc(var(--peek) * 0.88) calc(var(--peek) * 0.95),
+    transparent calc(var(--peek) * 0.95) calc(var(--peek) * 1.06),
+    #000 calc(var(--peek) * 1.06)
+  );
+  mask: linear-gradient(
+    180deg,
+    #000 0 calc(var(--peek) * 0.42),
+    transparent calc(var(--peek) * 0.42) calc(var(--peek) * 0.48),
+    #000 calc(var(--peek) * 0.48) calc(var(--peek) * 0.6),
+    transparent calc(var(--peek) * 0.6) calc(var(--peek) * 0.68),
+    #000 calc(var(--peek) * 0.68) calc(var(--peek) * 0.78),
+    transparent calc(var(--peek) * 0.78) calc(var(--peek) * 0.88),
+    #000 calc(var(--peek) * 0.88) calc(var(--peek) * 0.95),
+    transparent calc(var(--peek) * 0.95) calc(var(--peek) * 1.06),
+    #000 calc(var(--peek) * 1.06)
+  );
+  opacity: 0.6;
+  animation: amb-sun 9s ease-in-out infinite alternate;
+}
+
+:root[data-motion='grid'] .theme-backdrop > i:nth-child(2) {
+  left: -50cqw;
+  right: -50cqw;
+  top: var(--focus-bottom);
+  bottom: 0;
+  will-change: auto;
+  perspective: 500px;
+  perspective-origin: 50% 0;
+  -webkit-mask: linear-gradient(0deg, #000 15%, transparent 100%);
+  mask: linear-gradient(0deg, #000 15%, transparent 100%);
+}
+
+:root[data-motion='grid'] .theme-backdrop > i:nth-child(2)::before {
+  --amb-line: color-mix(in srgb, var(--accent) 48%, transparent);
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 450px;
+  transform-origin: 50% 0;
+  background-image:
+    linear-gradient(90deg, var(--amb-line) 0 2px, transparent 2px),
+    linear-gradient(0deg, color-mix(in srgb, var(--accent-2) 44%, transparent) 0 2px, transparent 2px);
+  background-size: 72px 72px;
+  will-change: transform;
+  animation: amb-floor 3.6s linear infinite;
+}
+
+:root[data-motion='grid'] .theme-backdrop > i:nth-child(3) {
+  left: calc(var(--focus-cx) - var(--focus-w) * 0.75);
+  width: calc(var(--focus-w) * 1.5);
+  top: calc(var(--focus-bottom) - 14cqh);
+  height: 28cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 30%, transparent), transparent);
+  animation: amb-breathe 9s ease-in-out infinite alternate;
+}
+
+@keyframes amb-sun {
+  from {
+    opacity: 0.5;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 0.68;
+    transform: translateY(0);
+  }
+}
+
+@keyframes amb-floor {
+  from {
+    transform: rotateX(72deg) translateY(0);
+  }
+
+  to {
+    transform: rotateX(72deg) translateY(72px);
+  }
+}
+
+/* Plasma: three soft blobs wander, swell and shrink, merging where they
+   cross. */
+:root[data-motion='plasma'] .theme-backdrop > i {
+  width: 60cqmax;
+  height: 60cqmax;
+  border-radius: 50%;
+}
+
+:root[data-motion='plasma'] .theme-backdrop > i:nth-child(1) {
+  top: -22cqmax;
+  left: -12cqmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 28%, transparent), transparent);
+  animation: amb-blob-a 46s ease-in-out infinite alternate;
+}
+
+:root[data-motion='plasma'] .theme-backdrop > i:nth-child(2) {
+  right: -16cqmax;
+  bottom: -24cqmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-2) 22%, transparent), transparent);
+  animation: amb-blob-b 58s ease-in-out infinite alternate;
+}
+
+:root[data-motion='plasma'] .theme-backdrop > i:nth-child(3) {
+  top: 18cqh;
+  left: 30cqw;
+  width: 46cqmax;
+  height: 46cqmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 55%, transparent), transparent);
+  animation: amb-blob-c 38s ease-in-out infinite alternate;
+}
+
+@keyframes amb-blob-a {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  33% {
+    transform: translate(38cqw, 18cqh) scale(1.25);
+  }
+
+  66% {
+    transform: translate(14cqw, 44cqh) scale(0.85);
+  }
+
+  100% {
+    transform: translate(52cqw, 34cqh) scale(1.1);
+  }
+}
+
+@keyframes amb-blob-b {
+  0% {
+    transform: translate(0, 0) scale(1.1);
+  }
+
+  40% {
+    transform: translate(-34cqw, -20cqh) scale(0.85);
+  }
+
+  100% {
+    transform: translate(-18cqw, -46cqh) scale(1.2);
+  }
+}
+
+@keyframes amb-blob-c {
+  0% {
+    transform: translate(0, 0) scale(0.9);
+  }
+
+  50% {
+    transform: translate(-24cqw, 16cqh) scale(1.2);
+  }
+
+  100% {
+    transform: translate(18cqw, -12cqh) scale(1);
+  }
+}
+
+/* Fog: two banks of smoke drift sideways in opposite directions, each a
+   pattern one window wide that repeats, so the drift loops seamlessly. */
+:root[data-motion='fog'] .theme-backdrop > i:nth-child(-n + 2) {
+  width: 200cqw;
+  height: 70cqh;
+  background-size: 100cqw 100%;
+  background-repeat: repeat-x;
+}
+
+:root[data-motion='fog'] .theme-backdrop > i:nth-child(1) {
+  --amb-f: color-mix(in srgb, var(--accent) 8%, transparent);
+  top: 6cqh;
+  left: 0;
+  background-image:
+    radial-gradient(ellipse 18% 36% at 24% 50%, var(--amb-f), transparent 70%),
+    radial-gradient(ellipse 22% 26% at 52% 32%, var(--amb-f), transparent 70%),
+    radial-gradient(ellipse 16% 40% at 80% 64%, var(--amb-f), transparent 70%);
+  animation: amb-fog-a 110s linear infinite;
+}
+
+:root[data-motion='fog'] .theme-backdrop > i:nth-child(2) {
+  --amb-f: color-mix(in srgb, var(--accent-2) 6%, transparent);
+  top: 34cqh;
+  left: -100cqw;
+  background-image:
+    radial-gradient(ellipse 20% 30% at 30% 40%, var(--amb-f), transparent 70%),
+    radial-gradient(ellipse 24% 38% at 68% 58%, var(--amb-f), transparent 70%);
+  animation: amb-fog-b 160s linear infinite;
+}
+
+:root[data-motion='fog'] .theme-backdrop > i:nth-child(3) {
+  top: -30cqh;
+  right: -15cqw;
+  width: 70cqw;
+  height: 76cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 40%, transparent), transparent);
+  animation: amb-breathe 15s ease-in-out infinite alternate;
+}
+
+@keyframes amb-fog-a {
+  to {
+    transform: translateX(-100cqw);
+  }
+}
+
+@keyframes amb-fog-b {
+  to {
+    transform: translateX(100cqw);
+  }
+}
+
+/* Snow: a far field of fine flakes drifts down slowly; nearer, larger
+   flakes fall faster in two fields while their layer sways, under a red
+   glow that breathes along the top edge. The swaying layer holds the two
+   near fields as its pseudo-elements, so each falls inside the sway. The
+   flake art is one repeating tile (public/snowflakes.svg), each field a
+   copy of it moved one tile per loop, which keeps the fall seamless. */
+:root[data-motion='snow'] .theme-backdrop > i:nth-child(1) {
+  top: -260px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image:
+    radial-gradient(circle at 14% 18%, rgb(255 255 255 / 70%) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 48% 62%, rgb(255 255 255 / 55%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 82% 34%, rgb(255 255 255 / 60%) 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 30% 88%, rgb(255 255 255 / 45%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 66% 8%, rgb(255 255 255 / 50%) 0 0.9px, transparent 1.6px);
+  background-size: 240px 260px;
+  animation: amb-snow-far 26s linear infinite;
+}
+
+:root[data-motion='snow'] .theme-backdrop > i:nth-child(2) {
+  top: 0;
+  bottom: 0;
+  left: -40px;
+  right: -40px;
+  animation: amb-snow-sway 9s ease-in-out infinite alternate;
+}
+
+:root[data-motion='snow'] .theme-backdrop > i:nth-child(2)::before,
+:root[data-motion='snow'] .theme-backdrop > i:nth-child(2)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: url('/snowflakes.svg');
+  background-repeat: repeat;
+  will-change: transform;
+}
+
+:root[data-motion='snow'] .theme-backdrop > i:nth-child(2)::before {
+  top: -360px;
+  background-size: 320px 360px;
+  opacity: 0.7;
+  animation: amb-snow-near-a 15s linear infinite;
+}
+
+:root[data-motion='snow'] .theme-backdrop > i:nth-child(2)::after {
+  top: -495px;
+  background-size: 440px 495px;
+  background-position: 170px 90px;
+  opacity: 0.9;
+  animation: amb-snow-near-b 14s linear infinite;
+}
+
+:root[data-motion='snow'] .theme-backdrop > i:nth-child(3) {
+  top: -34cqh;
+  left: 8cqw;
+  width: 84cqw;
+  height: 70cqh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-1) 42%, transparent), transparent);
+  animation: amb-breathe 12s ease-in-out infinite alternate;
+}
+
+@keyframes amb-snow-far {
+  to {
+    transform: translateY(260px);
+  }
+}
+
+@keyframes amb-snow-sway {
+  from {
+    transform: translateX(-24px);
+  }
+
+  to {
+    transform: translateX(24px);
+  }
+}
+
+@keyframes amb-snow-near-a {
+  to {
+    transform: translateY(360px);
+  }
+}
+
+@keyframes amb-snow-near-b {
+  to {
+    transform: translateY(495px);
+  }
+}

@@ -402,7 +402,7 @@ export const es: Record<TKey, string> = {
   welcome_feat3: 'Guardar favoritos y recibir avisos cuando emiten en directo',
   welcome_feat4: 'Explorar y buscar para descubrir nuevos canales',
   welcome_feat5: 'Hasta cuatro streams a la vez, imagen sobre imagen, pasar a mpv',
-  welcome_feat6: '34 temas',
+  welcome_feat6: '{n} temas',
   welcome_privacy: 'Privacidad',
   welcome_privacyBody:
     'Sin cuenta, sin rastreo, sin analítica, sin servidor gestionado por el proyecto. El chat se conecta de forma anónima — nada se asocia a tu identidad. Los servicios a los que contacta kappastream aparecen en el diálogo Acerca de.',
@@ -425,6 +425,9 @@ export const es: Record<TKey, string> = {
   settings_sectionChangelog: 'Registro de cambios',
 
   // ---- Temas personalizados (Settings + CustomThemeEditor) ----------------
+  settings_themeSolid: 'Sólidos',
+  settings_themeGradient: 'Degradados',
+  settings_themeAnimated: 'Animados',
   settings_customThemes: 'Temas personalizados',
   settings_ctNew: 'Nuevo tema',
   settings_ctImport: 'Importar tema',

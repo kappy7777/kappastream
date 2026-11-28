@@ -10,7 +10,9 @@
     UI_SCALE_MAX,
     MAX_MUTED_USERS,
     type MpvHwdec,
+    type ThemeGroup,
     type ThemeId,
+    type ThemeMeta,
   } from './settings.svelte.ts'
   import { favoritesStore, type FavoriteStatus } from './favorites.svelte'
   import { dialogFocus } from './dialog-focus'
@@ -116,6 +118,7 @@
 
   function toggle(): void {
     open = !open
+    if (open) collapseThemeGroups()
   }
 
   function closePanel(): void {
@@ -131,6 +134,35 @@
 
   function pickTheme(id: ThemeId): void {
     settings.setTheme(id)
+  }
+
+  // ---- Theme picker groups ---------------------------------------------------
+  // Solid, gradient and animated themes each list in a collapsible swatch
+  // grid. All three start collapsed whenever Appearance is shown — the panel
+  // opening (it remembers the last section) or a switch to the section — so
+  // the full catalog never crowds it; a header click lasts until then.
+  const THEME_GROUPS: ReadonlyArray<{ id: ThemeGroup; label: () => string; themes: readonly ThemeMeta[] }> = [
+    { id: 'solid', label: () => t('settings_themeSolid'), themes: THEMES.filter((tm) => tm.group === 'solid') },
+    {
+      id: 'gradient',
+      label: () => t('settings_themeGradient'),
+      themes: THEMES.filter((tm) => tm.group === 'gradient'),
+    },
+    {
+      id: 'animated',
+      label: () => t('settings_themeAnimated'),
+      themes: THEMES.filter((tm) => tm.group === 'animated'),
+    },
+  ]
+  let expandedThemeGroups = $state<Record<ThemeGroup, boolean>>({ solid: false, gradient: false, animated: false })
+
+  function collapseThemeGroups(): void {
+    expandedThemeGroups = { solid: false, gradient: false, animated: false }
+  }
+
+  function openAppearance(): void {
+    section = 'appearance'
+    collapseThemeGroups()
   }
 
   // ---- Custom themes ---------------------------------------------------------
@@ -550,7 +582,7 @@
             type="button"
             class="settings-nav-item"
             class:settings-nav-item--active={section === 'appearance'}
-            onclick={() => (section = 'appearance')}
+            onclick={openAppearance}
             aria-current={section === 'appearance' ? 'true' : undefined}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -703,21 +735,42 @@
             </div>
 
             <div class="subgroup-label">{t('theme')}</div>
-            <div class="swatches">
-              {#each THEMES as tm (tm.id)}
-                <button
-                  type="button"
-                  class="swatch"
-                  class:swatch--active={settings.theme === tm.id}
-                  onclick={() => pickTheme(tm.id)}
-                  aria-label={tm.label}
-                  aria-pressed={settings.theme === tm.id}
+            {#each THEME_GROUPS as group (group.id)}
+              <button
+                type="button"
+                class="theme-group-head"
+                aria-expanded={expandedThemeGroups[group.id]}
+                aria-controls={expandedThemeGroups[group.id] ? `theme-group-${group.id}` : undefined}
+                onclick={() => (expandedThemeGroups[group.id] = !expandedThemeGroups[group.id])}
+              >
+                <svg class="theme-group-chevron" viewBox="0 0 24 24" width="10" height="10" aria-hidden="true"
+                  ><path d="M8 4l9 8-9 8z" fill="currentColor" /></svg
                 >
-                  <span class="swatch-color" style="background: {tm.swatch}"></span>
-                  <span class="swatch-label">{tm.label}</span>
-                </button>
-              {/each}
-            </div>
+                <span>{group.label()}</span>
+                <span class="theme-group-count">{group.themes.length}</span>
+              </button>
+              {#if expandedThemeGroups[group.id]}
+                <div class="swatches" id="theme-group-{group.id}">
+                  {#each group.themes as tm (tm.id)}
+                    <button
+                      type="button"
+                      class="swatch"
+                      class:swatch--active={settings.theme === tm.id}
+                      onclick={() => pickTheme(tm.id)}
+                      aria-label={tm.label}
+                      aria-pressed={settings.theme === tm.id}
+                    >
+                      <span
+                        class="swatch-color"
+                        class:swatch-color--motion={tm.motion !== undefined}
+                        style="background: {tm.preview ?? tm.swatch}"
+                      ></span>
+                      <span class="swatch-label">{tm.label}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            {/each}
 
             <div class="subgroup-label">{t('settings_customThemes')}</div>
             <div class="seg" role="group" aria-label={t('settings_customThemes')}>
@@ -1365,9 +1418,9 @@
     grid-template-columns: repeat(5, 1fr);
     grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
     gap: 6px;
-    /* The 34 built-in themes would blow the modal past its cap — bound the
-       grid so it scrolls IN PLACE instead (the modal stays compact and the
-       groups below stay reachable). */
+    /* A theme group's swatches (34 in the solid one) would blow the modal
+       past its cap — bound each grid so it scrolls IN PLACE instead (the
+       modal stays compact and the groups below stay reachable). */
     max-height: 240px;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1412,6 +1465,70 @@
 
   .swatch--active .swatch-label {
     color: var(--text-primary);
+  }
+
+  /* Theme group headers: a disclosure row per group (solid / gradient /
+     animated) above its swatch grid. */
+  .theme-group-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 4px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .theme-group-head:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover-faint);
+  }
+  .theme-group-head:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .theme-group-chevron {
+    flex: 0 0 auto;
+    transition: transform 150ms;
+  }
+  .theme-group-head[aria-expanded='true'] .theme-group-chevron {
+    transform: rotate(90deg);
+  }
+  .theme-group-count {
+    margin-left: auto;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Animated themes' swatches: a light drifts over the gradient while the
+     swatch is hovered, focused or the active pick. */
+  .swatch-color--motion {
+    position: relative;
+    overflow: hidden;
+  }
+  .swatch-color--motion::before {
+    content: '';
+    position: absolute;
+    inset: -40%;
+    background: radial-gradient(30% 30% at 35% 40%, rgb(255 255 255 / 35%), transparent 70%);
+    pointer-events: none;
+  }
+  .swatch:is(:hover, :focus-visible, .swatch--active) .swatch-color--motion::before {
+    animation: swatch-drift 6s ease-in-out infinite alternate;
+  }
+  @keyframes swatch-drift {
+    from {
+      transform: translate(-14%, -10%);
+    }
+    to {
+      transform: translate(18%, 14%);
+    }
   }
 
   .toggle-row {
@@ -1857,6 +1974,9 @@
     border-radius: 2px;
     background: var(--accent);
     pointer-events: none;
+  }
+  :global(:root[data-gradient]) .scale-fill {
+    background: var(--progress-fill);
   }
 
   .scale-tick {

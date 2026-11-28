@@ -52,6 +52,7 @@
     type ThemeValues,
   } from './custom-themes.svelte'
   import { settings, THEMES, type BuiltInThemeId } from './settings.svelte.ts'
+  import { clearThemeFx } from './theme-fx'
   import { t, type TKey } from './i18n/index.svelte'
   import { tooltip } from './tooltip.ts'
 
@@ -191,13 +192,16 @@
 
   // Live preview: apply the merged set — every currently-valid value, with
   // invalid ones falling back to their last valid value. Save requires ALL
-  // values valid (only imports can produce invalid ones).
+  // values valid (only imports can produce invalid ones). A custom theme is
+  // always flat, so a gradient or animated active theme's effects are
+  // dropped for the preview (closing the editor re-applies the theme).
   $effect(() => {
     const merged: Record<string, string> = { ...lastValid }
     for (const p of Object.keys(values) as ThemePropName[]) {
       if (valid(p, values[p])) merged[p] = values[p]
     }
     if (allValuesValid) lastValid = { ...(values as ThemeValues) }
+    clearThemeFx()
     applyThemeProperties(merged as ThemeValues)
   })
 

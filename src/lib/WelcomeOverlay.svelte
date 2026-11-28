@@ -18,6 +18,7 @@
   // CAN co-occur (a release published after this build was shipped surfaces
   // on the startup check); it sits under the backdrop until dismissal.
   import { onMount } from 'svelte'
+  import { THEMES } from './settings.svelte.ts'
   import { invoke, isTauri } from '@tauri-apps/api/core'
   import { t } from './i18n/index.svelte'
   import { firstLaunch, streamlinkProbeFromResult } from './first-launch.svelte'
@@ -53,7 +54,7 @@
     t('welcome_feat3'),
     t('welcome_feat4'),
     t('welcome_feat5'),
-    t('welcome_feat6'),
+    t('welcome_feat6', { n: THEMES.length }),
   ])
   const installCommands = $derived(STREAMLINK_INSTALL[platform] ?? STREAMLINK_INSTALL.linux)
 
@@ -357,5 +358,16 @@
   .welcome-primary:hover {
     background: var(--accent-hover);
     border-color: var(--accent-hover);
+  }
+  /* Gradient themes: the accent pair, brightened on hover instead of
+     flattened; animated ones add the shimmer (theme-fx.css). */
+  :global(:root[data-gradient]) .welcome-primary,
+  :global(:root[data-gradient]) .welcome-primary:hover {
+    background: var(--fx-button);
+    border-color: transparent;
+    animation: var(--fx-button-motion, none);
+  }
+  :global(:root[data-gradient]) .welcome-primary:hover {
+    filter: brightness(1.08);
   }
 </style>

@@ -204,6 +204,17 @@
     background: var(--accent-hover);
     border-color: var(--accent-hover);
   }
+  /* Gradient themes: the accent pair, brightened on hover instead of
+     flattened; animated ones add the shimmer (theme-fx.css). */
+  :global(:root[data-gradient]) .update-banner__btn--primary,
+  :global(:root[data-gradient]) .update-banner__btn--primary:hover {
+    background: var(--fx-button);
+    border-color: transparent;
+    animation: var(--fx-button-motion, none);
+  }
+  :global(:root[data-gradient]) .update-banner__btn--primary:hover {
+    filter: brightness(1.08);
+  }
   .update-banner__btn--ghost {
     border-color: transparent;
     color: var(--text-secondary);
@@ -229,6 +240,9 @@
     height: 100%;
     background: var(--accent);
     transition: width 0.12s linear;
+  }
+  :global(:root[data-gradient]) .update-banner__progress-bar {
+    background: var(--progress-fill);
   }
   .update-banner__bytes {
     color: var(--text-secondary);

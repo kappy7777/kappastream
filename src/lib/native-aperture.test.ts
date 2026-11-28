@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { backdropRects, surfaceApertureHole } from './native-aperture.svelte'
+import { backdropClipPath, backdropRects, surfaceApertureHole } from './native-aperture.svelte'
 
 const BOX = { x: 0, y: 0, w: 1000, h: 600 }
 
@@ -118,6 +118,57 @@ describe('backdropRects', () => {
       { x: 0, y: 310, w: 1000, h: 290 },
     ])
     expect(rects).toEqual([{ left: 0, top: 290, width: 1000, height: 20 }])
+  })
+})
+
+describe('backdropClipPath', () => {
+  const px = (v: number) => String(v)
+
+  it('emits one closed rectangle subpath per backdrop rect', () => {
+    const rects = backdropRects({ x: 0, y: 0, w: 100, h: 60 }, [{ x: 20, y: 10, w: 50, h: 30 }])
+    const clip = backdropClipPath(rects, px)
+    expect(clip.startsWith("path('")).toBe(true)
+    expect(clip.match(/Z/g)).toHaveLength(rects.length)
+    // The strip above the hole, as the first subpath.
+    expect(clip).toContain('M0 0H100V10H0Z')
+  })
+
+  it('never covers the hole: no subpath of the clip overlaps it', () => {
+    const hole = { x: 20, y: 10, w: 50, h: 30 }
+    const clip = backdropClipPath(backdropRects({ x: 0, y: 0, w: 100, h: 60 }, [hole]), px)
+    const subpaths = [...clip.matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)H[\d.]+Z/g)]
+    expect(subpaths.length).toBeGreaterThan(0)
+    let covered = 0
+    for (const m of subpaths) {
+      const [x0, y0, x1, y1] = [m[1], m[2], m[3], m[4]].map(Number) as [number, number, number, number]
+      const overlaps = x0 < hole.x + hole.w && x1 > hole.x && y0 < hole.y + hole.h && y1 > hole.y
+      expect(overlaps, m[0]).toBe(false)
+      covered += (x1 - x0) * (y1 - y0)
+    }
+    // ...and together they cover everything else: box minus hole.
+    expect(covered).toBe(100 * 60 - hole.w * hole.h)
+  })
+
+  it('maps every coordinate through the zoom formatter', () => {
+    const clip = backdropClipPath([{ left: 10, top: 20, width: 30, height: 40 }], (v) => String(v / 2))
+    expect(clip).toBe("path('M5 10H20V30H5Z')")
+  })
+
+  it('clips everything away when nothing is painted', () => {
+    expect(backdropClipPath([], px)).toBe('inset(50%)')
+  })
+})
+
+// The theme backdrop paints the whole window just above the native
+// backdrop: in native mode it must carry the clip, or it would cover every
+// aperture hole.
+describe('theme backdrop clipping (App.svelte source contract)', () => {
+  const source = readFileSync(join(process.cwd(), 'src/App.svelte'), 'utf8')
+
+  it('clips the theme backdrop to the backdrop region in native mode', () => {
+    expect(source).toMatch(/class="theme-backdrop"[^>]*style:clip-path=\{themeBackdropClip\}/)
+    expect(source).toMatch(/if \(!anyNativeSurface\) return undefined/)
+    expect(source).toMatch(/backdropClipPath\(appBackdropRects, fmtBackdropPx\)/)
   })
 })
 

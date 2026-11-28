@@ -82,8 +82,10 @@
   import { formatCompact, formatAge } from './lib/format'
   import { effectiveQualities, mpvQualities } from './lib/qualities'
   import { fitContentRect } from './lib/video-fit'
+  import { setThemeFocus, themeFocus } from './lib/theme-focus.svelte'
   import {
     apertureHoles,
+    backdropClipPath,
     backdropRects,
     clearApertureHole,
     setApertureHole,
@@ -1346,6 +1348,15 @@
     return { x: playerBox.x + c.x, y: playerBox.y + c.y, w: c.w, h: c.h }
   })
 
+  // The animated themes frame the video picture (lib/theme-focus.svelte.ts).
+  // Multi-view publishes its grid instead; playerBox goes stale while the
+  // single view is unmounted, so the player entry clears there.
+  $effect(() => {
+    if (multiView || playerBox.w < 1 || playerBox.h < 1) setThemeFocus('player', null)
+    else setThemeFocus('player', videoContentRect)
+  })
+  $effect(() => () => setThemeFocus('player', null))
+
   // The native surface tracks the full, UNCLIPPED content rect: mpv then
   // fills its surface edge to edge — no mpv-painted black bars — and the
   // page paints the letterbox where the bars used to be (via the aperture
@@ -1410,6 +1421,24 @@
     return backdropRects({ x: 0, y: 0, w: visualWinBox.w, h: visualWinBox.h }, holeList)
   })
   const fmtBackdropPx = (v: number): string => String(+(v / (zoomK || 1)).toFixed(2))
+  // The gradient/animated theme backdrop (theme-fx.css) paints the whole
+  // window just above the native backdrop, so in native mode it is clipped
+  // to that backdrop's region and never covers a hole. Before the window box
+  // is measured the native backdrop paints nothing, so neither does it.
+  const themeBackdropClip = $derived.by(() => {
+    if (!anyNativeSurface) return undefined
+    if (visualWinBox.w <= 0 || visualWinBox.h <= 0) return 'inset(50%)'
+    return backdropClipPath(appBackdropRects, fmtBackdropPx)
+  })
+  // The framed rect as the layer's --focus-* custom properties, in the
+  // layer's own px (the same zoom division as the backdrop rects). Unset
+  // until a surface publishes one; theme-fx.css then centres a default.
+  const themeFocusStyle = $derived.by(() => {
+    const f = themeFocus()
+    if (!f) return undefined
+    const px = fmtBackdropPx
+    return `--focus-x: ${px(f.x)}px; --focus-y: ${px(f.y)}px; --focus-w: ${px(f.w)}px; --focus-h: ${px(f.h)}px;`
+  })
 
   // ---- Native surface pointer input -----------------------------------------
   // The webview is the topmost window, so every pointer event over the
@@ -3219,6 +3248,14 @@
       {/each}
     </div>
   {/if}
+  <!-- The gradient and animated themes' backdrop (theme-fx.css): hidden under
+       every other theme; its three children carry an animated theme's
+       motion. Stays mounted so a theme switch never remounts it. -->
+  <div class="theme-backdrop" aria-hidden="true" style={themeFocusStyle} style:clip-path={themeBackdropClip}>
+    <i></i>
+    <i></i>
+    <i></i>
+  </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <!-- Double-click on empty title-bar space toggles maximize (mouse-only
        convenience; the dedicated maximize button is the accessible path). -->
@@ -4472,6 +4509,54 @@
   }
   .app--fullscreen .native-backdrop-rect {
     background: #000;
+  }
+
+  /* Gradient and animated themes (theme-fx.css): the chrome turns
+     see-through over the theme backdrop and the content areas (video pane,
+     letterbox) let it show fully, on both engines. Fullscreen keeps its
+     #000 cinema bars, and the backdrop hides there: the player covers the
+     window, so it would only animate unseen. The body's own background
+     paints AFTER negative-z-index layers (it is an in-flow block of the
+     root stacking context), so it would cover the backdrop entirely; the
+     html canvas keeps --bg-app underneath as the floor. */
+  :global(:root[data-gradient] body),
+  :global(:root[data-gradient]) .app,
+  :global(:root[data-gradient]) .video-pane,
+  :global(:root[data-gradient]) .app:not(.app--fullscreen) .player,
+  :global(:root[data-gradient]) .app:not(.app--fullscreen) .video {
+    background: transparent;
+  }
+  :global(:root[data-gradient]) .bar {
+    background: var(--bar-image), var(--glass-panel);
+  }
+  :global(:root[data-gradient]) .stream-info {
+    background: var(--glass-app);
+  }
+  :global(:root[data-gradient]) .chat {
+    background: var(--panel-image), var(--glass-panel);
+  }
+  :global(:root[data-gradient]) .playback-back {
+    background: var(--fx-button);
+    animation: var(--fx-button-motion, none);
+  }
+  :global(:root[data-gradient]) .stream-info-badge {
+    background: var(--accent-fill);
+  }
+  :global(:root[data-motion]) .stream-info-live {
+    position: relative;
+  }
+  :global(:root[data-motion]) .stream-info-live::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 10px 2px color-mix(in srgb, var(--live) 70%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    animation: var(--fx-live-pulse);
+  }
+  .app--fullscreen .theme-backdrop {
+    display: none;
   }
 
   /* Native fullscreen: the chrome is hidden, only the player subtree and
