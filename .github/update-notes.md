@@ -1,1 +1,0 @@
-Twenty-three new themes: eleven gradients that glow behind see-through panels, each with an animated twin, plus a Christmas theme with falling snow — grouped in Settings → Appearance. The favorites list now fades in on launch.
