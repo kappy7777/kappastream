@@ -14,6 +14,10 @@ export interface FocusRect {
   y: number
   w: number
   h: number
+  /** The top of the free area above the rect: the title bar's bottom edge
+   *  (the single view's scroll viewport top), or the grid's own top in
+   *  multi-view, where no band exists. Focal discs stay below it. */
+  ceiling: number
 }
 
 export type FocusSource = 'player' | 'grid'
@@ -36,9 +40,23 @@ export function setThemeFocus(source: FocusSource, rect: FocusRect | null): void
       if (focus[source] !== null) focus[source] = null
       return
     }
-    const next = { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) }
+    const next = {
+      x: Math.round(rect.x),
+      y: Math.round(rect.y),
+      w: Math.round(rect.w),
+      h: Math.round(rect.h),
+      ceiling: Math.round(rect.ceiling),
+    }
     const cur = focus[source]
-    if (cur && cur.x === next.x && cur.y === next.y && cur.w === next.w && cur.h === next.h) return
+    if (
+      cur &&
+      cur.x === next.x &&
+      cur.y === next.y &&
+      cur.w === next.w &&
+      cur.h === next.h &&
+      cur.ceiling === next.ceiling
+    )
+      return
     focus[source] = next
   })
 }

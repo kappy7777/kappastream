@@ -135,6 +135,10 @@
   --focus-cy: calc(var(--focus-y) + var(--focus-h) / 2);
   --focus-bottom: calc(var(--focus-y) + var(--focus-h));
   --focus-span: max(var(--focus-w), var(--focus-h));
+  /* The free band above the rect, down from the title bar's bottom edge
+     (--focus-ceiling, also set by App); the focal discs stay inside it. */
+  --focus-ceiling: 0px;
+  --focus-band: max(0px, calc(var(--focus-y) - var(--focus-ceiling)));
 }
 
 /* The static gradient themes (no motion) add a soft glow framed on the
@@ -423,9 +427,9 @@
    (--focus-*), so the moon stays behind the player in any layout. */
 :root[data-motion='eclipse'] .theme-backdrop > i:nth-child(1) {
   /* --cap: how far the moon's rim rises above (and sinks below) the
-     picture, held inside the band above it (--focus-y counts the title
-     bar, hence the 0.7); the moon stays narrower than the picture. */
-  --cap: min(calc(var(--focus-h) * 0.25), calc(var(--focus-y) * 0.7));
+     picture, held 6px inside the band above it so the disc never reaches
+     the title bar; the moon stays narrower than the picture. */
+  --cap: min(calc(var(--focus-h) * 0.25), max(0px, calc(var(--focus-band) - 6px)));
   --moon: min(calc(var(--focus-h) + var(--cap) * 2), calc(var(--focus-w) * 0.95));
   left: var(--focus-cx);
   top: var(--focus-cy);
@@ -788,15 +792,15 @@
    one 72px cell of scroll already reaches past the bottom of a 4K
    window. */
 :root[data-motion='grid'] .theme-backdrop > i:nth-child(1) {
-  /* --peek: how far the sun rises above the picture — a fifth of its
-     height, held inside the band above it (--focus-y counts the title bar,
-     hence the 0.7). The stripes are laid out in that peek, so the visible
-     arc always carries them; the sun stays narrower than the picture, so
-     its sides never show. */
-  --peek: min(calc(var(--focus-h) * 0.2), calc(var(--focus-y) * 0.7));
-  --sun: min(calc(var(--focus-h) + var(--peek)), calc(var(--focus-w) * 0.85));
+  /* --peek: how far the sun rises above the picture, held 6px inside the
+     band above it so it never reaches the title bar, and at most 16% of
+     the picture's height. The disc is 2.6 peeks wide, so its lower part
+     stays behind the picture; the stripes are laid out in the peek, so the
+     visible arc always carries them. */
+  --peek: min(calc(var(--focus-h) * 0.16), max(0px, calc(var(--focus-band) - 6px)));
+  --sun: calc(var(--peek) * 2.6);
   left: var(--focus-cx);
-  top: calc(var(--focus-bottom) - var(--sun));
+  top: calc(var(--focus-y) - var(--peek));
   width: var(--sun);
   height: var(--sun);
   margin-left: calc(var(--sun) / -2);

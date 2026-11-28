@@ -293,7 +293,7 @@
       frame = 0
       if (!grid.isConnected) return
       const r = grid.getBoundingClientRect()
-      setThemeFocus('grid', { x: r.left, y: r.top, w: r.width, h: r.height })
+      setThemeFocus('grid', { x: r.left, y: r.top, w: r.width, h: r.height, ceiling: r.top })
     }
     const schedule = (): void => {
       if (!frame) frame = requestAnimationFrame(measure)

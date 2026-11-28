@@ -1353,7 +1353,7 @@
   // single view is unmounted, so the player entry clears there.
   $effect(() => {
     if (multiView || playerBox.w < 1 || playerBox.h < 1) setThemeFocus('player', null)
-    else setThemeFocus('player', videoContentRect)
+    else setThemeFocus('player', { ...videoContentRect, ceiling: stageClipTop })
   })
   $effect(() => () => setThemeFocus('player', null))
 
@@ -1437,7 +1437,10 @@
     const f = themeFocus()
     if (!f) return undefined
     const px = fmtBackdropPx
-    return `--focus-x: ${px(f.x)}px; --focus-y: ${px(f.y)}px; --focus-w: ${px(f.w)}px; --focus-h: ${px(f.h)}px;`
+    return (
+      `--focus-x: ${px(f.x)}px; --focus-y: ${px(f.y)}px; --focus-w: ${px(f.w)}px; --focus-h: ${px(f.h)}px; ` +
+      `--focus-ceiling: ${px(f.ceiling)}px;`
+    )
   })
 
   // ---- Native surface pointer input -----------------------------------------
