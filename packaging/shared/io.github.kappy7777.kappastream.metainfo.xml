@@ -87,6 +87,20 @@
   </content_rating>
 
   <releases>
+    <release version="1.2.0" date="2026-11-28">
+      <url>https://github.com/kappy7777/kappastream/releases/tag/v1.2.0</url>
+      <description>
+        <p>Eleven gradient themes join the picker, each with an animated
+        twin in slow motion, plus an animated Christmas theme with
+        falling snow; the picker groups themes into Solid, Gradient and
+        Animated under Settings → Appearance, and the default theme is
+        unchanged. The favorites list fades in on launch, its rows
+        following one by one from the top.</p>
+        <p>Dependencies refreshed, notably the tauri log and
+        notification plugins, the mpv engine binding, and the Rust web
+        crates updated past new security advisories.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-11-11">
       <url>https://github.com/kappy7777/kappastream/releases/tag/v1.1.0</url>
       <description>

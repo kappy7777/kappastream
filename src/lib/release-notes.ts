@@ -41,6 +41,15 @@ export interface VersionNotes {
 }
 
 export const RELEASE_NOTES: Record<string, VersionNotes> = {
+  '1.2.0': {
+    added: [
+      '🌈 Eleven new gradient themes paint a glowing backdrop behind see-through panels, each with an animated twin (drifting glows, aurora curtains, a synthwave sunset) — plus a Christmas theme with falling snow, grouped Solid, Gradient and Animated in Settings → Appearance.',
+      '⭐ The favorites list fades in on launch, its rows following one by one from the top.',
+    ],
+    fixed: [
+      '♻️ Dependencies refreshed — the tauri log and notification plugins, the mpv engine binding, and the Rust web crates updated past new security advisories.',
+    ],
+  },
   '1.1.0': {
     added: [
       '📦 A Flatpak bundle joins the releases — the full native-engine stack and streamlink included, so playback works out of the box on any distro that runs Flatpak.',
