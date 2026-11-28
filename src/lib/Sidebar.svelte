@@ -1,3 +1,14 @@
+<script lang="ts" module>
+  // The list's entrance plays once per app run: on the sidebar's first mount,
+  // never again when it remounts later.
+  let entrancePlayed = false
+  function takeEntrance(): boolean {
+    const first = !entrancePlayed
+    entrancePlayed = true
+    return first
+  }
+</script>
+
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import {
@@ -82,11 +93,47 @@
     tooltipFav = null
   }
 
+  // Entrance: on the first mount of an app run the header fades and rises
+  // in, then the rows follow one by one from the top. The class drops once
+  // the cascade has finished, so rows added or remounted later simply
+  // appear. ENTRANCE_MS covers the last row: its 120ms wait plus 14 steps
+  // of 45ms, the 520ms run, and some slack.
+  //
+  // Each row's slot in the cascade is fixed by name from the first snapshot
+  // (entranceSlots). The first status poll lands about a second in and
+  // re-sorts live channels to the top: a slot read from the live index
+  // would shift a finished row's delay and run it again, and a keyed move
+  // restarts a row's CSS animation. So the first change of row order ends
+  // the entrance in the same update that moves the rows; rows still
+  // arriving then simply settle in place.
+  const ENTRANCE_MS = 1500
+  const ENTRANCE_LAST_SLOT = 14
+  let entrance = $state(takeEntrance())
+  const entranceSlots = new Map<string, number>()
+  let entranceOrder: string | null = null
+
+  function trackEntranceOrder(next: FavoriteStatus[]): void {
+    if (!entrance) return
+    const order = next.map((f) => f.name).join('\n')
+    if (entranceOrder === null) {
+      entranceOrder = order
+      next.forEach((f, i) => entranceSlots.set(f.name, Math.min(i, ENTRANCE_LAST_SLOT)))
+    } else if (order !== entranceOrder) {
+      entrance = false
+    }
+  }
+  onMount(() => {
+    if (!entrance) return
+    const timer = setTimeout(() => (entrance = false), ENTRANCE_MS)
+    return () => clearTimeout(timer)
+  })
+
   onMount(() => {
     // Polling is started once by App's onMount (favorites must refresh even
     // when the sidebar is not mounted — theater mode / hidden mode); the
     // sidebar only subscribes to the snapshots here.
     const unsubscribe = store.subscribe((s) => {
+      trackEntranceOrder(s)
       statuses = s
     })
     return unsubscribe
@@ -315,7 +362,7 @@
   }
 </script>
 
-<aside class="sidebar" class:sidebar--icons={iconsOnly}>
+<aside class="sidebar" class:sidebar--icons={iconsOnly} class:sidebar--entrance={entrance}>
   {#if !iconsOnly}
     <div class="sidebar-header">
       <div class="header-row">
@@ -387,6 +434,7 @@
         <button
           type="button"
           class="fav"
+          style:--fav-i={entrance ? (entranceSlots.get(fav.name) ?? 0) : undefined}
           class:fav--active={currentChannel === fav.name}
           class:fav--offline={isOff}
           class:fav--error={isErr}
@@ -1090,6 +1138,54 @@
 
   .fav--dragging {
     opacity: 0.4;
+  }
+
+  /* The entrance (see the script): the header fades and rises 18px, then
+     each row fades, rises 22px and grows from 94% in a 45ms cascade down
+     the list, capped at the 15th row so a long list never keeps the last
+     visible rows waiting. The motion runs through a registered number
+     (--fav-in) the properties read via calc(): WebKit animates opacity and
+     transform keyframes on a compositor layer of their own and paints the
+     element back into its scroller's layer a frame late once they end, so
+     a row would blink out for one frame; a custom-property animation
+     repaints in place and never changes layers. While the entrance runs,
+     every row and the header compute a translate and scale (not `none`),
+     so each is a stacking context and a containing block for fixed
+     descendants; nothing inside relies on either (the add form is in flow,
+     the drag ghost lives in body), and both go away with the class. */
+  @property --fav-in {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+  }
+  @keyframes fav-in {
+    from {
+      --fav-in: 0;
+    }
+  }
+  .sidebar--entrance .sidebar-header {
+    opacity: var(--fav-in);
+    translate: 0 calc((1 - var(--fav-in)) * 18px);
+    animation: fav-in 560ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+  .sidebar--entrance .fav,
+  .sidebar--entrance .empty {
+    opacity: var(--fav-in);
+    translate: 0 calc((1 - var(--fav-in)) * 22px);
+    scale: calc(0.94 + 0.06 * var(--fav-in));
+    animation: fav-in 520ms cubic-bezier(0.2, 0, 0, 1) calc(120ms + var(--fav-i, 0) * 45ms) backwards;
+  }
+  /* The entrance's opacity outranks the drag dimming; a drag started during
+     the entrance still dims its row. */
+  .sidebar--entrance .fav.fav--dragging {
+    opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar--entrance .sidebar-header,
+    .sidebar--entrance .fav,
+    .sidebar--entrance .empty {
+      animation: none;
+    }
   }
 
   .fav--drag-over {
