@@ -18,6 +18,6 @@ pkgbase = kappastream-bin
 	conflicts = kappastream
 	conflicts = kappastream-git
 	source = https://github.com/kappy7777/kappastream/releases/download/v1.2.0/kappastream-1.2.0-x86_64.tar.gz
-	sha256sums = 752a8779802ba1117d44336fbc36411e6f9d7b27934c078196e1845b7130bbaf
+	sha256sums = 6bc8bf1ae4df95cc08775f93e20ad0e3cbef2ab3a6091f995f4047a7ac428607
 
 pkgname = kappastream-bin
