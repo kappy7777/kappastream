@@ -5,6 +5,24 @@ All notable changes to **kappastream** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Gradient and animated themes.** Eleven gradient themes paint a
+  glowing backdrop behind see-through panels, with accent fills that run
+  into a lighter companion colour. Each has an animated twin that sets
+  the backdrop in slow motion (drifting glows, rising embers, a
+  blood-moon eclipse, aurora curtains, a synthwave sunset and more),
+  framed around the video so the player never hides it, along with a
+  light sweep across primary buttons, a flowing seek bar and a pulsing
+  LIVE badge. A twelfth animated theme, Christmas, lets snow fall over
+  deep red. Settings → Appearance groups the themes into Solid, Gradient
+  and Animated; the default theme is unchanged.
+
+- **The favorites list fades in on launch**, its rows following one by
+  one from the top.
+
 ## [1.1.0] - 2026-11-11
 
 ### Added
