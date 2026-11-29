@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="100" viewBox="0 0 48 100">
+  <!-- A Jade Koi fish seen from above, nose up (theme-fx.css), used as a mask. -->
+  <g fill="#fff">
+    <path d="M24 4C33 4 37 16 36 30C35 46 30 62 26 74L22 74C18 62 13 46 12 30C11 16 15 4 24 4Z"/>
+    <path d="M24 70C28 78 36 86 40 99C33 95 27 91 24 85C21 91 15 95 8 99C12 86 20 78 24 70Z" fill-opacity=".6"/>
+    <path d="M13 25C6 26 1 33 2 41C7 38 11 34 14 31Z" fill-opacity=".55"/>
+    <path d="M35 25C42 26 47 33 46 41C41 38 37 34 34 31Z" fill-opacity=".55"/>
+    <path d="M15 50C10 52 8 57 9 61C12 59 14 56 16 54Z" fill-opacity=".45"/>
+    <path d="M33 50C38 52 40 57 39 61C36 59 34 56 32 54Z" fill-opacity=".45"/>
+  </g>
+</svg>

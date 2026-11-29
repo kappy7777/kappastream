@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="100" viewBox="0 0 600 100" preserveAspectRatio="none">
+  <!-- One wavelength of the Coral Tide waves and the Dune Sandstorm ridges
+       (theme-fx.css), used as a mask. The crest returns to its starting
+       height at the right edge, so the band repeats sideways seamlessly. -->
+  <path fill="#fff" d="M0 100L0 39.4L10 42.5L20 44.6L30 45.6L40 45.8L50 45.3L60 44.3L70 43.3L80 42.5L90 42L100 41.8L110 42L120 42.2L130 42.2L140 41.8L150 40.8L160 38.9L170 36.2L180 33L190 29.3L200 25.7L210 22.6L220 20.2L230 19L240 19.2L250 20.6L260 23.2L270 26.5L280 30.3L290 34.1L300 37.5L310 40.1L320 41.7L330 42.4L340 42.1L350 41.3L360 40L370 38.8L380 37.7L390 37.1L400 36.9L410 37L420 37.2L430 37.3L440 37L450 36.2L460 34.5L470 32.1L480 29.2L490 25.9L500 22.7L510 20L520 18.1L530 17.4L540 18L550 20L560 23.1L570 27L580 31.3L590 35.6L600 39.4L600 100Z"/>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="130" viewBox="0 0 60 130">
+  <!-- An Ultraviolet Jellies jellyfish, bell up (theme-fx.css), used as a mask. -->
+  <defs>
+    <radialGradient id="g" cx=".5" cy=".2" r=".5">
+      <stop offset="0" stop-color="#fff" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="60" height="130" fill="url(#g)"/>
+  <g fill="#fff">
+    <path d="M6 30C6 8 54 8 54 30C50 28 47 33 42 31C37 34 33 33 30 31C27 33 23 34 18 31C13 33 10 28 6 30Z" fill-opacity=".75"/>
+    <ellipse cx="30" cy="20" rx="13" ry="8"/>
+  </g>
+  <g fill="none" stroke="#fff" stroke-linecap="round">
+    <path d="M24 30Q26.1 35 24.4 40Q26.7 45 27 50Q24.1 55 20.4 60Q19.6 65 24.6 70Q24.8 75 23.1 80Q24.4 85 26.3 90" stroke-width="2.4" stroke-opacity=".6"/>
+    <path d="M28 30Q27 35 29.9 40Q29.1 45 29.9 50Q29.7 55 30.8 60Q34.3 65 27.9 70Q29.1 75 31.5 80Q28.5 85 31.7 90" stroke-width="2.4" stroke-opacity=".6"/>
+    <path d="M32 30Q28.4 35 28.1 40Q31 45 35.6 50Q32.8 55 33.4 60Q37 65 33.8 70Q30.3 75 29.6 80Q29.3 85 34.7 90" stroke-width="2.4" stroke-opacity=".6"/>
+    <path d="M36 30Q36.5 35 36.9 40Q33 45 36 50Q38.7 55 33.7 60Q29.3 65 36.6 70Q34.1 75 38.4 80Q41.5 85 36.5 90" stroke-width="2.4" stroke-opacity=".6"/>
+    <path d="M9 31Q5 37 9 43Q13 49 9 55Q5 61 9 67Q13 73 9 79Q5 85 9 91Q13 97 9 103" stroke-width=".9" stroke-opacity=".45"/>
+    <path d="M14 31Q10 37 14 43Q18 49 14 55Q10 61 14 67Q18 73 14 79Q10 85 14 91Q18 97 14 103Q10 109 14 115" stroke-width=".9" stroke-opacity=".45"/>
+    <path d="M20 31Q16 37 20 43Q24 49 20 55Q16 61 20 67Q24 73 20 79Q16 85 20 91Q24 97 20 103Q16 109 20 115Q24 121 20 127" stroke-width=".9" stroke-opacity=".45"/>
+    <path d="M40 31Q44 37 40 43Q36 49 40 55Q44 61 40 67Q36 73 40 79Q44 85 40 91Q36 97 40 103Q44 109 40 115" stroke-width=".9" stroke-opacity=".45"/>
+    <path d="M46 31Q42 37 46 43Q50 49 46 55Q42 61 46 67Q50 73 46 79Q42 85 46 91Q50 97 46 103Q42 109 46 115Q50 121 46 127" stroke-width=".9" stroke-opacity=".45"/>
+    <path d="M51 31Q47 37 51 43Q55 49 51 55Q47 61 51 67Q55 73 51 79Q47 85 51 91Q55 97 51 103Q47 109 51 115" stroke-width=".9" stroke-opacity=".45"/>
+  </g>
+</svg>

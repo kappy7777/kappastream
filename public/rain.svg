@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="400" viewBox="0 0 100 400">
+  <!-- One tile of the Monsoon Rain theme's rainfall (theme-fx.css), used as a
+       mask. The streaks share the tile's 1:4 slope and stay clear of its
+       edges, so a field moved one tile along the diagonal loops cleanly. -->
+  <defs>
+    <linearGradient id="s" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#s)" stroke-width="1.1" stroke-linecap="round">
+    <line x1="56.2" y1="223.9" x2="48.6" y2="254.3" stroke-opacity="0.7"/>
+    <line x1="58" y1="32.1" x2="47.9" y2="72.4" stroke-opacity="0.67"/>
+    <line x1="50.2" y1="176.2" x2="41.9" y2="209.4" stroke-opacity="0.86"/>
+    <line x1="67.3" y1="252.2" x2="60.3" y2="280" stroke-opacity="0.45"/>
+    <line x1="34" y1="151" x2="28.9" y2="171.7" stroke-opacity="0.58"/>
+    <line x1="24.3" y1="218.7" x2="16.2" y2="251.1" stroke-opacity="0.7"/>
+    <line x1="81.4" y1="297.4" x2="74.4" y2="325.1" stroke-opacity="0.81"/>
+    <line x1="63.2" y1="96.4" x2="57" y2="121.2" stroke-opacity="0.38"/>
+    <line x1="92.2" y1="109.4" x2="83" y2="146.4" stroke-opacity="0.44"/>
+    <line x1="42.6" y1="200.4" x2="33.3" y2="237.5" stroke-opacity="0.7"/>
+    <line x1="27.2" y1="303" x2="17.2" y2="343.1" stroke-opacity="0.84"/>
+    <line x1="14.7" y1="32" x2="8.1" y2="58.7" stroke-opacity="0.85"/>
+    <line x1="55.9" y1="101.9" x2="48.4" y2="131.9" stroke-opacity="0.65"/>
+    <line x1="22.2" y1="232.7" x2="13" y2="269.6" stroke-opacity="0.38"/>
+    <line x1="64.5" y1="361.9" x2="57.3" y2="390.3" stroke-opacity="0.61"/>
+    <line x1="41.8" y1="21.5" x2="34.5" y2="50.6" stroke-opacity="0.79"/>
+  </g>
+</svg>

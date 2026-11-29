@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="360" viewBox="0 0 300 360">
+  <!-- A field of distant Indigo Lanterns (theme-fx.css), used as a mask; tiles both ways. -->
+  <defs>
+    <radialGradient id="g">
+      <stop offset="0" stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g fill="#fff">
+    <circle cx="196.9" cy="291.5" r="15.6" fill="url(#g)"/>
+    <rect x="193.9" y="287.6" width="6" height="7.8" rx="2.1"/>
+    <circle cx="27.3" cy="152.4" r="11.4" fill="url(#g)"/>
+    <rect x="25.1" y="149.5" width="4.4" height="5.7" rx="1.5"/>
+    <circle cx="34.5" cy="323.3" r="16.2" fill="url(#g)"/>
+    <rect x="31.3" y="319.2" width="6.2" height="8.1" rx="2.2"/>
+    <circle cx="194.5" cy="120.4" r="15.4" fill="url(#g)"/>
+    <rect x="191.5" y="116.5" width="5.9" height="7.7" rx="2.1"/>
+    <circle cx="274.3" cy="231.5" r="14.4" fill="url(#g)"/>
+    <rect x="271.5" y="227.9" width="5.5" height="7.2" rx="1.9"/>
+    <circle cx="23.5" cy="71.4" r="9.7" fill="url(#g)"/>
+    <rect x="21.7" y="69" width="3.7" height="4.8" rx="1.3"/>
+    <circle cx="124.5" cy="29" r="12.5" fill="url(#g)"/>
+    <rect x="122.1" y="25.9" width="4.8" height="6.2" rx="1.7"/>
+    <circle cx="114.6" cy="301.1" r="10.1" fill="url(#g)"/>
+    <rect x="112.6" y="298.6" width="3.9" height="5.1" rx="1.4"/>
+  </g>
+</svg>

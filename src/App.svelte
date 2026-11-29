@@ -1433,13 +1433,19 @@
   // The framed rect as the layer's --focus-* custom properties, in the
   // layer's own px (the same zoom division as the backdrop rects). Unset
   // until a surface publishes one; theme-fx.css then centres a default.
+  // --focus-r is the gap from the rect's right edge to the window's, which
+  // the chat-side art anchors on. It is measured here rather than derived in
+  // CSS as 100cqw minus the rect: under the UI-scale zoom, container units
+  // and px lengths need not share a space (engines split on it the way they
+  // do for viewport units), and the mismatch pushed that art off-screen.
   const themeFocusStyle = $derived.by(() => {
     const f = themeFocus()
     if (!f) return undefined
     const px = fmtBackdropPx
+    const right = visualWinBox.w > 0 ? ` --focus-r: ${px(Math.max(0, visualWinBox.w - f.x - f.w))}px;` : ''
     return (
       `--focus-x: ${px(f.x)}px; --focus-y: ${px(f.y)}px; --focus-w: ${px(f.w)}px; --focus-h: ${px(f.h)}px; ` +
-      `--focus-ceiling: ${px(f.ceiling)}px;`
+      `--focus-ceiling: ${px(f.ceiling)}px;${right}`
     )
   })
 

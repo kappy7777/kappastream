@@ -40,31 +40,70 @@ export type SolidThemeId =
 export type GradientThemeId =
   | 'abyss'
   | 'acid'
+  | 'amber'
   | 'aurora'
+  | 'bayou'
   | 'bloodmoon'
+  | 'coral'
+  | 'dune'
+  | 'dusk'
   | 'ember'
   | 'gilded'
   | 'graphite'
+  | 'honey'
+  | 'indigo'
+  | 'jade'
+  | 'lagoon'
+  | 'magma'
+  | 'monsoon'
+  | 'moss'
   | 'nebula'
+  | 'neon'
+  | 'opal'
   | 'orchid'
+  | 'pulse'
   | 'sapphire'
+  | 'starlight'
   | 'synthwave-night'
+  | 'terminal'
+  | 'ultraviolet'
 
 /** The animated built-in themes: each wears a gradient palette and adds a
- *  backdrop motion. Christmas is the one without a gradient twin. */
+ *  backdrop motion. The seasonal ones (Christmas, New Year, Sakura) have no
+ *  gradient twin. */
 export type AnimatedThemeId =
   | 'abyss-current'
   | 'acid-plasma'
+  | 'amber-radar'
   | 'aurora-curtains'
+  | 'bayou-fireflies'
   | 'bloodmoon-eclipse'
   | 'christmas'
+  | 'coral-tide'
+  | 'dune-sandstorm'
+  | 'dusk-gliders'
   | 'ember-rise'
   | 'gilded-sheen'
   | 'graphite-fog'
+  | 'honey-hive'
+  | 'indigo-lanterns'
+  | 'jade-koi'
+  | 'lagoon-caustics'
+  | 'magma-lamp'
+  | 'monsoon-rain'
+  | 'moss-contour'
   | 'nebula-drift'
+  | 'neon-skyline'
+  | 'new-year'
+  | 'opal-prism'
   | 'orchid-bloom'
+  | 'pulse-equalizer'
+  | 'sakura'
   | 'sapphire-night'
+  | 'starlight-warp'
   | 'synthwave-grid'
+  | 'terminal-cascade'
+  | 'ultraviolet-jellies'
 
 export type BuiltInThemeId = SolidThemeId | GradientThemeId | AnimatedThemeId
 
@@ -106,6 +145,26 @@ export type ThemeMotion =
   | 'plasma'
   | 'fog'
   | 'snow'
+  | 'warp'
+  | 'radar'
+  | 'tide'
+  | 'fireflies'
+  | 'fireworks'
+  | 'rain'
+  | 'petals'
+  | 'sand'
+  | 'cascade'
+  | 'prism'
+  | 'koi'
+  | 'caustics'
+  | 'lava'
+  | 'lanterns'
+  | 'skyline'
+  | 'equalizer'
+  | 'hive'
+  | 'gliders'
+  | 'contour'
+  | 'jellies'
 
 export interface ThemeMeta {
   id: BuiltInThemeId
@@ -171,20 +230,38 @@ function gradientPreview(c: GradientSwatch): string {
 const GRADIENT_PALETTES: ReadonlyArray<{ id: GradientThemeId; label: string } & GradientSwatch> = [
   { id: 'abyss', label: 'Abyss', accent: '#22D3EE', accent2: '#67E8F9', deep: '#062229' },
   { id: 'acid', label: 'Acid', accent: '#A3E635', accent2: '#D9F99D', deep: '#16240A' },
+  { id: 'amber', label: 'Amber', accent: '#FFB020', accent2: '#FFD580', deep: '#241704' },
   { id: 'aurora', label: 'Aurora', accent: '#34D399', accent2: '#5EEAD4', deep: '#06241A' },
+  { id: 'bayou', label: 'Bayou', accent: '#E3F25C', accent2: '#F6FFB0', deep: '#0E1E08' },
   { id: 'bloodmoon', label: 'Bloodmoon', accent: '#FF4D6A', accent2: '#FF8095', deep: '#2A0610' },
+  { id: 'coral', label: 'Coral', accent: '#FF7A66', accent2: '#FFB3A6', deep: '#051F30' },
+  { id: 'dune', label: 'Dune', accent: '#E0A96D', accent2: '#F5D3A6', deep: '#24150A' },
+  { id: 'dusk', label: 'Dusk', accent: '#FF9A76', accent2: '#FFD2BD', deep: '#120F30' },
   { id: 'ember', label: 'Ember', accent: '#FF8A3D', accent2: '#FFB066', deep: '#2A1006' },
   { id: 'gilded', label: 'Gilded', accent: '#F5C542', accent2: '#FFE08A', deep: '#261A06' },
   { id: 'graphite', label: 'Graphite', accent: '#D4D8E0', accent2: '#FFFFFF', deep: '#1A1B1F' },
+  { id: 'honey', label: 'Honeycomb', accent: '#FFC21A', accent2: '#FFE680', deep: '#1E1204' },
+  { id: 'indigo', label: 'Indigo', accent: '#FFC477', accent2: '#FFE9C4', deep: '#090A26' },
+  { id: 'jade', label: 'Jade', accent: '#5FE3B0', accent2: '#C9F7E4', deep: '#04201A' },
+  { id: 'lagoon', label: 'Lagoon', accent: '#2EE6D0', accent2: '#9FF7EA', deep: '#04232A' },
+  { id: 'magma', label: 'Magma', accent: '#FF6A3D', accent2: '#FFC09A', deep: '#22051A' },
+  { id: 'monsoon', label: 'Monsoon', accent: '#5CC8FF', accent2: '#A8E2FF', deep: '#0C1622' },
+  { id: 'moss', label: 'Moss', accent: '#9FD468', accent2: '#D8EFB8', deep: '#0C160A' },
   { id: 'nebula', label: 'Nebula', accent: '#A066FF', accent2: '#D08BFF', deep: '#12082A' },
+  { id: 'neon', label: 'Neon', accent: '#D65CFF', accent2: '#F0B3FF', deep: '#1A0828' },
+  { id: 'opal', label: 'Opal', accent: '#C4A8FF', accent2: '#A8F0FF', deep: '#12122A' },
   { id: 'orchid', label: 'Orchid', accent: '#FF5CC8', accent2: '#FF99DE', deep: '#2A0620' },
+  { id: 'pulse', label: 'Pulse', accent: '#FF3D9A', accent2: '#FFA6D2', deep: '#0A0A26' },
   { id: 'sapphire', label: 'Sapphire', accent: '#4F8BFF', accent2: '#7FB0FF', deep: '#081530' },
+  { id: 'starlight', label: 'Starlight', accent: '#8C9EFF', accent2: '#D6DEFF', deep: '#0B0C2E' },
   { id: 'synthwave-night', label: 'Synthwave Night', accent: '#FF4FD8', accent2: '#5AB8FF', deep: '#1A0A33' },
+  { id: 'terminal', label: 'Terminal', accent: '#3DFF7F', accent2: '#B0FFCB', deep: '#04190C' },
+  { id: 'ultraviolet', label: 'Ultraviolet', accent: '#8F6BFF', accent2: '#8FF8FF', deep: '#0B0626' },
 ]
 
 /** Each animated theme: its id, label, motion, and the gradient palette it
- *  wears (app.css lists the id in that palette's selector). Christmas has a
- *  palette of its own and no gradient twin. */
+ *  wears (app.css lists the id in that palette's selector). The seasonal
+ *  themes have palettes of their own and no gradient twin. */
 const ANIMATED_SPECS: ReadonlyArray<{
   id: AnimatedThemeId
   label: string
@@ -193,7 +270,9 @@ const ANIMATED_SPECS: ReadonlyArray<{
 }> = [
   { id: 'abyss-current', label: 'Abyss Current', motion: 'current', palette: 'abyss' },
   { id: 'acid-plasma', label: 'Acid Plasma', motion: 'plasma', palette: 'acid' },
+  { id: 'amber-radar', label: 'Amber Radar', motion: 'radar', palette: 'amber' },
   { id: 'aurora-curtains', label: 'Aurora Curtains', motion: 'curtains', palette: 'aurora' },
+  { id: 'bayou-fireflies', label: 'Bayou Fireflies', motion: 'fireflies', palette: 'bayou' },
   { id: 'bloodmoon-eclipse', label: 'Bloodmoon Eclipse', motion: 'eclipse', palette: 'bloodmoon' },
   {
     id: 'christmas',
@@ -201,13 +280,41 @@ const ANIMATED_SPECS: ReadonlyArray<{
     motion: 'snow',
     palette: { accent: '#FF4D5E', accent2: '#FFC4CB', deep: '#2E0610' },
   },
+  { id: 'coral-tide', label: 'Coral Tide', motion: 'tide', palette: 'coral' },
+  { id: 'dune-sandstorm', label: 'Dune Sandstorm', motion: 'sand', palette: 'dune' },
+  { id: 'dusk-gliders', label: 'Dusk Gliders', motion: 'gliders', palette: 'dusk' },
   { id: 'ember-rise', label: 'Ember Rise', motion: 'rise', palette: 'ember' },
   { id: 'gilded-sheen', label: 'Gilded Sheen', motion: 'sheen', palette: 'gilded' },
   { id: 'graphite-fog', label: 'Graphite Fog', motion: 'fog', palette: 'graphite' },
+  { id: 'honey-hive', label: 'Honey Hive', motion: 'hive', palette: 'honey' },
+  { id: 'indigo-lanterns', label: 'Indigo Lanterns', motion: 'lanterns', palette: 'indigo' },
+  { id: 'jade-koi', label: 'Jade Koi', motion: 'koi', palette: 'jade' },
+  { id: 'lagoon-caustics', label: 'Lagoon Caustics', motion: 'caustics', palette: 'lagoon' },
+  { id: 'magma-lamp', label: 'Magma Lamp', motion: 'lava', palette: 'magma' },
+  { id: 'monsoon-rain', label: 'Monsoon Rain', motion: 'rain', palette: 'monsoon' },
+  { id: 'moss-contour', label: 'Moss Contour', motion: 'contour', palette: 'moss' },
   { id: 'nebula-drift', label: 'Nebula Drift', motion: 'drift', palette: 'nebula' },
+  { id: 'neon-skyline', label: 'Neon Skyline', motion: 'skyline', palette: 'neon' },
+  {
+    id: 'new-year',
+    label: 'New Year',
+    motion: 'fireworks',
+    palette: { accent: '#FFD166', accent2: '#FFF1C7', deep: '#080E26' },
+  },
+  { id: 'opal-prism', label: 'Opal Prism', motion: 'prism', palette: 'opal' },
   { id: 'orchid-bloom', label: 'Orchid Bloom', motion: 'bloom', palette: 'orchid' },
+  { id: 'pulse-equalizer', label: 'Pulse Equalizer', motion: 'equalizer', palette: 'pulse' },
+  {
+    id: 'sakura',
+    label: 'Sakura',
+    motion: 'petals',
+    palette: { accent: '#FF9EC2', accent2: '#FFD6E6', deep: '#22091C' },
+  },
   { id: 'sapphire-night', label: 'Sapphire Night', motion: 'night', palette: 'sapphire' },
+  { id: 'starlight-warp', label: 'Starlight Warp', motion: 'warp', palette: 'starlight' },
   { id: 'synthwave-grid', label: 'Synthwave Grid', motion: 'grid', palette: 'synthwave-night' },
+  { id: 'terminal-cascade', label: 'Terminal Cascade', motion: 'cascade', palette: 'terminal' },
+  { id: 'ultraviolet-jellies', label: 'Ultraviolet Jellies', motion: 'jellies', palette: 'ultraviolet' },
 ]
 
 function animatedTheme(spec: (typeof ANIMATED_SPECS)[number]): ThemeMeta {

@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { THEMES } from './settings.svelte'
 import { CUSTOM_THEME_PROPS, DERIVED_THEME_PROPS } from './custom-themes.svelte'
 
@@ -71,10 +71,10 @@ describe('gradient and animated themes', () => {
   const blocks = parseThemeBlocks()
   const byGroup = (g: string) => THEMES.filter((t) => t.group === g)
 
-  it('keeps the 34 solid themes and adds 11 gradient + 12 animated ones', () => {
+  it('keeps the 34 solid themes and adds 29 gradient + 32 animated ones', () => {
     expect(byGroup('solid')).toHaveLength(34)
-    expect(byGroup('gradient')).toHaveLength(11)
-    expect(byGroup('animated')).toHaveLength(12)
+    expect(byGroup('gradient')).toHaveLength(29)
+    expect(byGroup('animated')).toHaveLength(32)
   })
 
   it('solid themes carry no preview or motion; the others a gradient preview', () => {
@@ -89,12 +89,13 @@ describe('gradient and animated themes', () => {
     for (const t of byGroup('animated')) expect(t.motion, t.id).toBeDefined()
   })
 
-  it('each animated theme but Christmas shares its palette block with a gradient twin', () => {
+  it('each animated theme but the seasonal ones shares its palette block with a gradient twin', () => {
+    const SEASONAL = ['christmas', 'new-year', 'sakura']
     const gradientBodies = byGroup('gradient').map((g) => blocks.get(g.id))
     for (const t of byGroup('animated')) {
       const own = blocks.get(t.id)
       expect(own, t.id).toBeDefined()
-      if (t.id === 'christmas') expect(gradientBodies).not.toContain(own)
+      if (SEASONAL.includes(t.id)) expect(gradientBodies, t.id).not.toContain(own)
       else expect(gradientBodies, t.id).toContain(own)
     }
   })
@@ -112,6 +113,28 @@ describe('gradient and animated themes', () => {
     expect([...cssMotions].sort()).toEqual([...themeMotions].sort())
   })
 
+  it('every motion flavours the button sweep, the seek bar and the LIVE glow', () => {
+    for (const t of byGroup('animated')) {
+      const start = fxCss.indexOf(`:root[data-motion='${t.motion!}'] {`)
+      expect(start, t.motion).toBeGreaterThanOrEqual(0)
+      const body = fxCss.slice(start, fxCss.indexOf('}', start))
+      for (const prop of [
+        '--fx-button:',
+        '--fx-button-motion:',
+        '--fx-progress:',
+        '--fx-progress-motion:',
+        '--fx-live-pulse:',
+      ])
+        expect(body, `${t.motion} ${prop}`).toContain(prop)
+    }
+  })
+
+  it('every art tile theme-fx.css references exists in public/', () => {
+    const urls = [...fxCss.matchAll(/url\('\/([\w.-]+)'\)/g)].map((m) => m[1]!)
+    expect(urls.length).toBeGreaterThan(0)
+    for (const file of new Set(urls)) expect(existsSync(`public/${file}`), file).toBe(true)
+  })
+
   it('theme-fx.css sizes the backdrop in container units, never viewport units', () => {
     // WKWebView scales the UI-zoomed tree's paint without rescaling viewport
     // units (lib/ui-zoom.ts), so a vw/vh term would misplace the motion on
@@ -119,6 +142,17 @@ describe('gradient and animated themes', () => {
     const code = fxCss.replace(/\/\*[\s\S]*?\*\//g, ' ')
     expect(code).not.toMatch(/\d(?:dvh|dvw|lvh|lvw|svh|svw|vh|vw|vmin|vmax)\b/)
     expect(code).toMatch(/container-type:\s*size/)
+  })
+
+  it('the chat-side strip is measured by App, never derived from container units minus px', () => {
+    // Under the UI-scale zoom, container units and the px focus rect need
+    // not share a space, so 100cqw minus the rect put the chat-side art
+    // off-screen. App publishes the gap as --focus-r and that art anchors
+    // with `right:` on it.
+    const code = fxCss.replace(/\/\*[\s\S]*?\*\//g, ' ')
+    expect(code).not.toMatch(/\d+cqw\s*-\s*var\(--(?:focus|side|col)-/)
+    expect(code).toMatch(/--side-r:\s*max\(0px,\s*var\(--focus-r\)\)/)
+    expect(readFileSync('src/App.svelte', 'utf8')).toMatch(/--focus-r: \$\{/)
   })
 })
 

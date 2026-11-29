@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600" viewBox="0 0 300 600">
+  <!-- One tile of the Sakura theme's falling petals (theme-fx.css), used as a
+       mask. Every petal sits clear of the tile edges, so the repeat never
+       cuts one. -->
+  <defs>
+    <path id="p" fill="#fff" d="M0 9.5C-4.5 9.5-8.5 5.5-8.5 0.5C-8.5-4.5-5.5-9.5-2-10.5L0-7.5L2-10.5C5.5-9.5 8.5-4.5 8.5 0.5C8.5 5.5 4.5 9.5 0 9.5Z"/>
+  </defs>
+  <use href="#p" transform="translate(29 376.7) rotate(110) scale(0.66)" opacity="0.7"/>
+  <use href="#p" transform="translate(153.4 562.3) rotate(297) scale(0.73)" opacity="0.55"/>
+  <use href="#p" transform="translate(71 63.6) rotate(355) scale(1.03)" opacity="0.93"/>
+  <use href="#p" transform="translate(216.3 44.4) rotate(163) scale(0.88)" opacity="0.84"/>
+  <use href="#p" transform="translate(210.1 225.5) rotate(183) scale(0.69)" opacity="0.98"/>
+  <use href="#p" transform="translate(234.8 419.4) rotate(78) scale(0.99)" opacity="0.69"/>
+  <use href="#p" transform="translate(70.4 239.9) rotate(289) scale(1.14)" opacity="0.62"/>
+</svg>
