@@ -93,6 +93,9 @@
 
   // ---- sticky-bottom discipline (shared by both views) ----
   let chatEl = $state<HTMLElement | undefined>(undefined)
+  // The message list inside the scroll container, observed for size changes
+  // (see the ResizeObserver effect below).
+  let contentEl = $state<HTMLElement | undefined>(undefined)
   let stickyBottom = $state(true)
   let newMessageCount = $state(0)
   // Last entry key already ACCOUNTED FOR as seen. It advances on every
@@ -122,7 +125,41 @@
   let graceTimer: ReturnType<typeof setTimeout> | null = null
   const USER_SCROLL_GRACE_MS = 350
 
+  // Only the user may detach the follow. A scroll event is dispatched a
+  // frame after the scrollTop write that caused it, and the distance check
+  // reads the geometry at DISPATCH time: an emote widening its line as it
+  // loads, a container resize, or any other late layout change in that
+  // frame made a bottom snap read as "scrolled up" and stranded the pane.
+  // So a scroll event detaches only when the view moved UP and scroll input
+  // (wheel, scroll key, pointer or focus in the pane) happened recently;
+  // every other off-bottom scroll event re-snaps. The window is refreshed
+  // by each upward move while it is live, so a kinetic flick's tail (which
+  // carries no input events) keeps counting as the user's.
+  let lastScrollTop = 0
+  let scrollIntentUntil = 0
+  let pointerHeld = false
+  const USER_SCROLL_INTENT_MS = 1000
+
+  function noteScrollIntent(): void {
+    scrollIntentUntil = performance.now() + USER_SCROLL_INTENT_MS
+  }
+
+  function onChatPointerDown(): void {
+    // Drag-select autoscroll moves the view for as long as the button is
+    // held. A touch pan fires pointercancel once native panning starts, so
+    // it rides the intent window (refreshed by its upward moves) instead.
+    pointerHeld = true
+    noteScrollIntent()
+  }
+
+  function onPointerRelease(): void {
+    if (!pointerHeld) return
+    pointerHeld = false
+    noteScrollIntent()
+  }
+
   function armScrollGrace(): void {
+    noteScrollIntent()
     userScrollUntil = performance.now() + USER_SCROLL_GRACE_MS
     // One deferred re-check when the grace ends: a message that arrived
     // inside the window left the still-following pane off the bottom, and
@@ -163,6 +200,8 @@
   // unseen count can never disagree with what the user is looking at.
   function snapToBottom(el: HTMLElement): void {
     el.scrollTop = el.scrollHeight
+    // Read back: the engine clamps the write to the real maximum.
+    lastScrollTop = el.scrollTop
     newMessageCount = 0
     scrollBaselineKey = lastKeyOf(entries)
   }
@@ -170,16 +209,32 @@
   function onChatScroll(): void {
     const el = chatEl
     if (!el) return
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-    stickyBottom = distanceFromBottom <= SCROLL_BOTTOM_THRESHOLD
-    if (stickyBottom) {
+    const top = el.scrollTop
+    const movedUp = top < lastScrollTop - 1
+    // The reference moves only on a real move, so sub-pixel upward steps (a
+    // slow touchpad scroll, a high-refresh display, fractional positions
+    // under the UI zoom) accumulate instead of each reading as no move.
+    if (movedUp || top > lastScrollTop) lastScrollTop = top
+    const now = performance.now()
+    const userScroll = movedUp && (pointerHeld || now < scrollIntentUntil)
+    if (userScroll) noteScrollIntent()
+    const distanceFromBottom = el.scrollHeight - top - el.clientHeight
+    if (distanceFromBottom <= SCROLL_BOTTOM_THRESHOLD) {
       // Arriving at the bottom by scrolling is seeing everything.
+      stickyBottom = true
       newMessageCount = 0
       scrollBaselineKey = lastKeyOf(entries)
+    } else if (userScroll) {
+      // Detaching leaves the baseline and count alone: they already hold
+      // whatever arrived unseen (through the grace), and resetting them is
+      // exactly the undercount this must not do.
+      stickyBottom = false
+    } else if (stickyBottom && now >= userScrollUntil) {
+      // Off the bottom without the user moving it: re-fit. Inside the grace
+      // the user's own animated scroll is in flight and the grace-end
+      // re-check covers it.
+      snapToBottom(el)
     }
-    // Detaching is deliberately a no-op here: the baseline and count
-    // already hold whatever arrived unseen (through the grace), and
-    // resetting them is exactly the undercount this must not do.
   }
 
   function jumpToPresent(): void {
@@ -209,16 +264,21 @@
   // A resize re-fits the bottom: while following, a smaller pane (window
   // resize, chat-width drag, splitter move) leaves the last messages below
   // the fold — clientHeight shrank without any scroll event to re-check, so
-  // nothing would snap until the next message arrived.
+  // nothing would snap until the next message arrived. The message list is
+  // observed too: content that grows after its message was snapped (an
+  // emote image loading, an errored emote swapped for its text fallback)
+  // pushes the bottom down the same way.
   $effect(() => {
     const el = chatEl
-    if (!el || typeof ResizeObserver === 'undefined') return
+    const content = contentEl
+    if (!el || !content || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
       if (stickyBottom && performance.now() >= userScrollUntil) {
         snapToBottom(el)
       }
     })
     ro.observe(el)
+    ro.observe(content)
     return () => ro.disconnect()
   })
 
@@ -295,8 +355,11 @@
   }
 </script>
 
-<!-- The keydown handler only arms the scroll grace around the container's
-     OWN native keyboard scrolling — it introduces no new interaction. -->
+<svelte:window onpointerup={onPointerRelease} onpointercancel={onPointerRelease} onblur={onPointerRelease} />
+
+<!-- The keydown, pointerdown and focusin handlers only note scroll intent
+     around the container's OWN native scrolling (focus moving onto a chat
+     link scrolls it into view) — they introduce no new interaction. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="chat-pane-scroll"
@@ -305,103 +368,107 @@
   onscroll={onChatScroll}
   onwheel={onChatWheel}
   onkeydown={onChatKeyDown}
+  onpointerdown={onChatPointerDown}
+  onfocusin={noteScrollIntent}
   style:padding
 >
-  {#if entries.length === 0}
-    <p class="chat-pane-placeholder">{placeholder}</p>
-  {:else}
-    {#each entries as e (e.key)}
-      {@const msg = e.msg}
-      {#if msg.kind === 'notice'}
-        {#if noticeShown(msg.noticeMsgId) && !settings.isMuted(msg.login)}
-          <div class="message message--notice">
-            {#if settings.chatTimestamps}<span
-                class="message-time"
-                use:tooltip={new Date(msg.timestamp).toLocaleString()}>{formatChatTime(msg.timestamp)}</span
-              >{/if}
-            {#if attribution}{@render attribution(e)}{/if}
-            <span class="notice-system">{msg.systemText}</span>
-            {#if msg.parts.length > 0}
-              <span class="notice-msg"
-                >{#each msg.parts as part}{#if part.type === 'text'}<LinkifiedText
-                      text={part.text}
-                      {onlink}
-                    />{:else if erroredEmotes.has(part.url)}<span class="emote-fallback">{part.name}</span>{:else}<img
-                      class="emote"
-                      class:emote--twitch={part.provider === 'twitch'}
-                      src={part.url}
-                      alt={part.name}
-                      title={part.name}
-                      loading="lazy"
-                      onerror={() => markEmoteErrored(part.url)}
-                    />{/if}{/each}</span
+  <div class="chat-pane-content" bind:this={contentEl}>
+    {#if entries.length === 0}
+      <p class="chat-pane-placeholder">{placeholder}</p>
+    {:else}
+      {#each entries as e (e.key)}
+        {@const msg = e.msg}
+        {#if msg.kind === 'notice'}
+          {#if noticeShown(msg.noticeMsgId) && !settings.isMuted(msg.login)}
+            <div class="message message--notice">
+              {#if settings.chatTimestamps}<span
+                  class="message-time"
+                  use:tooltip={new Date(msg.timestamp).toLocaleString()}>{formatChatTime(msg.timestamp)}</span
+                >{/if}
+              {#if attribution}{@render attribution(e)}{/if}
+              <span class="notice-system">{msg.systemText}</span>
+              {#if msg.parts.length > 0}
+                <span class="notice-msg"
+                  >{#each msg.parts as part}{#if part.type === 'text'}<LinkifiedText
+                        text={part.text}
+                        {onlink}
+                      />{:else if erroredEmotes.has(part.url)}<span class="emote-fallback">{part.name}</span>{:else}<img
+                        class="emote"
+                        class:emote--twitch={part.provider === 'twitch'}
+                        src={part.url}
+                        alt={part.name}
+                        title={part.name}
+                        loading="lazy"
+                        onerror={() => markEmoteErrored(part.url)}
+                      />{/if}{/each}</span
+                >
+              {/if}
+            </div>
+          {/if}
+        {:else if !settings.isMuted(msg.login)}
+          <div
+            class="message{isMessageStricken(settings.chatModeration, msg.deleted) ? ' ' + DELETED_MESSAGE_CLASS : ''}"
+            class:action={msg.isAction}
+            class:emote-only={msg.emoteOnly && !msg.isAction}
+            title={isMessageStricken(settings.chatModeration, msg.deleted) ? (msg.deletedReason ?? '') : ''}
+          >
+            {#if settings.chatTimestamps}
+              <span class="message-time" use:tooltip={new Date(msg.timestamp).toLocaleString()}
+                >{formatChatTime(msg.timestamp)}</span
               >
+            {/if}
+            {#if attribution}{@render attribution(e)}{/if}
+            {#each msg.badges as b (b.id + b.version)}
+              {@const effUrl = resolveBadgeImageUrl(b, e.override)}
+              {#if effUrl && !erroredBadges.has(effUrl)}
+                <img
+                  class="badge badge--{b.id}"
+                  src={effUrl}
+                  alt={b.label}
+                  use:tooltip={b.label}
+                  loading="lazy"
+                  onerror={() => markBadgeErrored(effUrl!)}
+                />
+              {/if}
+            {/each}
+            <span class="username" style="color: {nameColor(msg.color)}">{msg.username}</span>{#if !msg.isAction}<span
+                class="username-sep">:</span
+              >{/if}
+            {#if msg.isAction}<span class="action-mark"> </span>{/if}
+            <span class="text"
+              >{#each msg.parts as part}{#if part.type === 'text'}<LinkifiedText
+                    text={part.text}
+                    {onlink}
+                  />{:else if erroredEmotes.has(part.url)}<span class="emote-fallback">{part.name}</span>{:else}<img
+                    class="emote"
+                    class:emote--twitch={part.provider === 'twitch'}
+                    src={part.url}
+                    alt={part.name}
+                    title={part.name}
+                    loading="lazy"
+                    onerror={() => markEmoteErrored(part.url)}
+                  />{/if}{/each}</span
+            >
+            {#if settings.chatBits && msg.bits}
+              <span class="bits-badge" use:tooltip={t('mod_bits', { n: msg.bits })}>
+                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                  <path d="M8 1l5 5-5 9-5-9z" fill="currentColor" />
+                  <path
+                    d="M3 6h10M8 1l3 5-3 9-3-9z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="0.8"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                {formatCompact(msg.bits)}
+              </span>
             {/if}
           </div>
         {/if}
-      {:else if !settings.isMuted(msg.login)}
-        <div
-          class="message{isMessageStricken(settings.chatModeration, msg.deleted) ? ' ' + DELETED_MESSAGE_CLASS : ''}"
-          class:action={msg.isAction}
-          class:emote-only={msg.emoteOnly && !msg.isAction}
-          title={isMessageStricken(settings.chatModeration, msg.deleted) ? (msg.deletedReason ?? '') : ''}
-        >
-          {#if settings.chatTimestamps}
-            <span class="message-time" use:tooltip={new Date(msg.timestamp).toLocaleString()}
-              >{formatChatTime(msg.timestamp)}</span
-            >
-          {/if}
-          {#if attribution}{@render attribution(e)}{/if}
-          {#each msg.badges as b (b.id + b.version)}
-            {@const effUrl = resolveBadgeImageUrl(b, e.override)}
-            {#if effUrl && !erroredBadges.has(effUrl)}
-              <img
-                class="badge badge--{b.id}"
-                src={effUrl}
-                alt={b.label}
-                use:tooltip={b.label}
-                loading="lazy"
-                onerror={() => markBadgeErrored(effUrl!)}
-              />
-            {/if}
-          {/each}
-          <span class="username" style="color: {nameColor(msg.color)}">{msg.username}</span>{#if !msg.isAction}<span
-              class="username-sep">:</span
-            >{/if}
-          {#if msg.isAction}<span class="action-mark"> </span>{/if}
-          <span class="text"
-            >{#each msg.parts as part}{#if part.type === 'text'}<LinkifiedText
-                  text={part.text}
-                  {onlink}
-                />{:else if erroredEmotes.has(part.url)}<span class="emote-fallback">{part.name}</span>{:else}<img
-                  class="emote"
-                  class:emote--twitch={part.provider === 'twitch'}
-                  src={part.url}
-                  alt={part.name}
-                  title={part.name}
-                  loading="lazy"
-                  onerror={() => markEmoteErrored(part.url)}
-                />{/if}{/each}</span
-          >
-          {#if settings.chatBits && msg.bits}
-            <span class="bits-badge" use:tooltip={t('mod_bits', { n: msg.bits })}>
-              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                <path d="M8 1l5 5-5 9-5-9z" fill="currentColor" />
-                <path
-                  d="M3 6h10M8 1l3 5-3 9-3-9z"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="0.8"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              {formatCompact(msg.bits)}
-            </span>
-          {/if}
-        </div>
-      {/if}
-    {/each}
-  {/if}
+      {/each}
+    {/if}
+  </div>
 </div>
 
 {#if !stickyBottom && entries.length > 0}
