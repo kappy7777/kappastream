@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Twenty new animated themes.** Stars stream out of the video in
+  Starlight Warp, a radar sweeps around it in Amber Radar, and waves
+  roll up to its bottom edge in Coral Tide. Others fill the whole
+  window: fireflies in the dark, monsoon rain with the odd flash of
+  lightning, a sandstorm over low dunes, falling code, a slowly turning
+  spectrum, the light net of a pool floor, sky lanterns drifting up, a
+  honeycomb dripping honey, map contours under a scanning line, a neon
+  skyline with sweeping searchlights, and an LED equalizer keeping the
+  beat. Koi, lava-lamp blobs and glowing jellyfish swim the columns
+  beside the video, behind the chat and the favorites, and paper planes
+  glide and loop across them. Each comes with a static gradient twin,
+  except New Year (fireworks) and Sakura (falling cherry petals), which
+  join Christmas as seasonal themes.
+
+### Changed
+
+- **Every animated theme flavours its extras.** The light sweep across
+  primary buttons, the pattern flowing along the seek bar and the
+  rhythm of the LIVE glow now follow the theme: a candy-cane seek bar
+  for Christmas, a cursor-blink LIVE badge for Terminal Cascade, and
+  bars that keep the beat for Pulse Equalizer.
+
 ### Fixed
 
 - **Chat keeps following new messages.** On busy channels, and more
