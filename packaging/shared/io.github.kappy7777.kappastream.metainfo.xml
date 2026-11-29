@@ -87,6 +87,23 @@
   </content_rating>
 
   <releases>
+    <release version="1.2.1" date="2026-11-29">
+      <url>https://github.com/kappy7777/kappastream/releases/tag/v1.2.1</url>
+      <description>
+        <p>Twenty new animated themes join the picker — stars, radar and
+        waves framing the video, whole-window scenes like fireflies,
+        monsoon rain, falling code and a neon skyline, and koi,
+        lava-lamp blobs, jellyfish and paper planes animating the
+        columns beside the video — each with a static gradient twin,
+        except New Year and Sakura, which join Christmas as seasonal
+        themes. Every animated theme now flavours its extras, from the
+        light sweep on buttons to the seek bar pattern and the LIVE
+        glow.</p>
+        <p>Chat keeps following new messages unless you scroll up; a
+        late-loading emote or other late layout change no longer looks
+        like a scroll, and the newest line is never cut off.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-11-28">
       <url>https://github.com/kappy7777/kappastream/releases/tag/v1.2.0</url>
       <description>

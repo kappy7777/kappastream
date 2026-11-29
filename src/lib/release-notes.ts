@@ -41,6 +41,17 @@ export interface VersionNotes {
 }
 
 export const RELEASE_NOTES: Record<string, VersionNotes> = {
+  '1.2.1': {
+    added: [
+      '✨ Twenty new animated themes — stars, radar and waves frame the video, fireflies, monsoon rain, falling code and a neon skyline fill the window, koi and jellyfish swim the side columns — each with a static gradient twin except New Year fireworks and Sakura petals, which join Christmas as seasonal.',
+    ],
+    changed: [
+      "🎨 Animated themes flavour their extras — the light sweep on buttons, the seek bar's pattern and the LIVE glow's rhythm follow the theme: candy-cane bar for Christmas, cursor-blink LIVE for Terminal Cascade, beat-keeping bars for Pulse Equalizer.",
+    ],
+    fixed: [
+      '💬 Chat keeps following new messages — a late-loading emote no longer looks like a scroll up, and only your own scrolling stops it following.',
+    ],
+  },
   '1.2.0': {
     added: [
       '🌈 Eleven new gradient themes paint a glowing backdrop behind see-through panels, each with an animated twin (drifting glows, aurora curtains, a synthwave sunset) — plus a Christmas theme with falling snow, grouped Solid, Gradient and Animated in Settings → Appearance.',
