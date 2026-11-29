@@ -5,6 +5,18 @@ All notable changes to **kappastream** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Chat keeps following new messages.** On busy channels, and more
+  often under the animated themes, chat could stop scrolling and show
+  "Back to bottom" without any input, when an emote finishing loading or
+  another late layout change was mistaken for a scroll up. Now only your
+  own scrolling (wheel, touchpad, keys, dragging or tabbing into the
+  chat) stops it following, and content that grows after it arrives no
+  longer leaves the newest line cut off.
+
 ## [1.2.0] - 2026-11-28
 
 ### Added
