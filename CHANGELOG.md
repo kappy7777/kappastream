@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Animated themes can frame the video.** Settings → Appearance adds a
+  video frame, off by default, in a slim or a full size. Each of the 32
+  themes has its own: bent neon tubes for Neon Skyline, a pond rim with
+  swimming koi for Jade Koi, a burning fuse that goes round once a
+  minute for New Year, LED meters for Pulse Equalizer, a flowering
+  branch for Sakura, cracked basalt for Magma Lamp. The video gets
+  slightly smaller to make room, so the frame never covers it or the
+  panels. The frame speeds up while a stream connects and when chat is
+  busy, dims while paused, and flares when a stream starts or a raid
+  comes in. In multi-view it marks the stream you hear.
+
+- **Lines around the bars for animated themes.** Also off by default,
+  in three styles: a thin line with a light circling the video, a
+  glowing outline around each panel, or a trim in the theme's own
+  style. Their motion can be switched off.
+
+- **The start screen shows which favorites are live.** Preview cards
+  open the channel with a click, in every theme.
+
+### Changed
+
+- **Animated themes mark the active favorite and the keyboard focus.**
+  The channel you are watching gets a highlight that slides over when
+  you switch, in place of the solid block, and brackets in the theme's
+  colour follow the focused control instead of the blue ring.
+
+- **Favorites glide to their new place** when their order changes,
+  instead of jumping.
+
 ### Fixed
 
 - **Animated themes look the same all the way up to the video.** The
