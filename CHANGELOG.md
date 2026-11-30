@@ -5,6 +5,17 @@ All notable changes to **kappastream** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Animated themes look the same all the way up to the video.** The
+  space between the panels and the picture showed the moving backdrop at
+  full strength while the title bar, favorites, chat and status bar dim
+  it, so a shape drifting from one to the other changed brightness and
+  colour at a hard edge. That space now has the same tint as the chat,
+  on both engines. The panels themselves look as before.
+
 ## [1.2.1] - 2026-11-29
 
 ### Added
