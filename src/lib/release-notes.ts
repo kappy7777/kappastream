@@ -41,6 +41,20 @@ export interface VersionNotes {
 }
 
 export const RELEASE_NOTES: Record<string, VersionNotes> = {
+  '1.2.2': {
+    added: [
+      '🖼️ Animated themes can frame the video — slim or full size, each of the 32 themes with its own. Off by default, and it reacts: faster while a stream connects, dim while paused, a flare when a raid comes in.',
+      "✨ Lines around the bars for animated themes — a light circling the video, a glowing panel outline, or a trim in the theme's own style, off by default with their motion switchable.",
+      '📺 The start screen shows which favorites are live — preview cards open the channel with a click, in every theme.',
+    ],
+    changed: [
+      "🎯 Animated themes mark the channel you are watching with a highlight that slides over when you switch, and brackets in the theme's colour follow the keyboard focus instead of the blue ring.",
+      '🪄 Favorites glide to their new place when their order changes, instead of jumping.',
+    ],
+    fixed: [
+      '🎨 Animated themes look the same all the way up to the video — the space between the panels and the picture no longer shows the backdrop at full strength next to the dimmed chrome, on both engines.',
+    ],
+  },
   '1.2.1': {
     added: [
       '✨ Twenty new animated themes — stars, radar and waves frame the video, fireflies, monsoon rain, falling code and a neon skyline fill the window, koi and jellyfish swim the side columns — each with a static gradient twin except New Year fireworks and Sakura petals, which join Christmas as seasonal.',

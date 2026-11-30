@@ -87,6 +87,22 @@
   </content_rating>
 
   <releases>
+    <release version="1.2.2" date="2026-11-30">
+      <url>https://github.com/kappy7777/kappastream/releases/tag/v1.2.2</url>
+      <description>
+        <p>Animated themes can frame the video, each of the 32 themes
+        with its own, and lines can run around the bars in three
+        styles, both off by default. The start screen lists the
+        favorites that are live as preview cards that open the
+        channel with a click, and the channel you watch gets a
+        sliding highlight, with brackets in the theme's colour
+        following the keyboard focus.</p>
+        <p>Favorites glide to their new place when their order
+        changes, and the space between the panels and the video no
+        longer shows the animated backdrop at full strength beside
+        dimmed panels.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-11-29">
       <url>https://github.com/kappy7777/kappastream/releases/tag/v1.2.1</url>
       <description>
