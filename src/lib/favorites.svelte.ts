@@ -32,6 +32,9 @@ export type LiveStatus =
       startedAt?: number
       game: string
       avatarUrl: string
+      // The stream's preview image (optional so hand-built literals stay
+      // valid): a template, sized by previewImage() in lib/preview-image.ts.
+      thumbnailUrl?: string
       // Stream Together / costream (optional so hand-built literals — e.g.
       // tests — stay valid). collabViewers non-null = in a shared session
       // (combined viewership).
@@ -201,6 +204,7 @@ export async function fetchLiveStatus(channel: string): Promise<LiveStatus> {
         startedAt: parseStartedAt(cs.startedAt),
         game: cs.game,
         avatarUrl: cs.avatarUrl,
+        thumbnailUrl: cs.thumbnailUrl,
         userId: cs.userId,
         collabViewers: cs.collabViewers,
         collabOthers: cs.collabOthers,
@@ -738,6 +742,7 @@ export class FavoritesStore {
             startedAt: parseStartedAt(cs.startedAt),
             game: cs.game,
             avatarUrl: cs.avatarUrl,
+            thumbnailUrl: cs.thumbnailUrl,
             userId: cs.userId,
             collabViewers: inSession ? cs.collabViewers : null,
             collabOthers: inSession ? (cs.collabOthers > 0 ? cs.collabOthers : (roster?.collabOthers ?? 0)) : 0,

@@ -82,6 +82,7 @@
   import { formatCompact, formatAge } from './lib/format'
   import { effectiveQualities, mpvQualities } from './lib/qualities'
   import { fitContentRect } from './lib/video-fit'
+  import StartStage from './lib/StartStage.svelte'
   import { setThemeFocus, themeFocus } from './lib/theme-focus.svelte'
   import {
     apertureHoles,
@@ -3588,7 +3589,7 @@
                       {@render resumeBar()}
                     {/if}
                   {:else}
-                    <div class="player-placeholder">{t('player_placeholder')}</div>
+                    <StartStage onselect={openChannel} onbrowse={() => (browseOpen = true)} />
                   {/if}
                 </section>
               </div>
@@ -4955,16 +4956,6 @@
 
   .vh-ref {
     bottom: 0;
-  }
-
-  .player-placeholder {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-dim);
-    font-size: 13px;
   }
 
   .player-overlay {
