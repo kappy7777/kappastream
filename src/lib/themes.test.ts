@@ -135,6 +135,48 @@ describe('gradient and animated themes', () => {
     for (const file of new Set(urls)) expect(existsSync(`public/${file}`), file).toBe(true)
   })
 
+  it('animated themes tint the content areas with the chrome glass', () => {
+    expect(fxCss).toMatch(/:root\[data-motion\] \{\s*--stage-fill:[^;]*var\(--glass-panel\);\s*\}/)
+    for (const [file, sel, fill] of [
+      ['src/App.svelte', '.player-fold::before', 'var(--stage-fill)'],
+      ['src/App.svelte', '.main--stacked:not(:has(> .chat))::after', 'var(--glass-panel)'],
+      ['src/lib/ChannelContent.svelte', '.channel-content', 'var(--glass-panel)'],
+      ['src/lib/MultiView.svelte', '.mv-empty', 'var(--stage-fill)'],
+    ] as const) {
+      const source = readFileSync(file, 'utf8')
+      const at = source.indexOf(`:global(:root[data-motion]) ${sel} {`)
+      expect(at, `${file} ${sel}`).toBeGreaterThanOrEqual(0)
+      expect(source.slice(at, source.indexOf('}', at)), `${file} ${sel}`).toContain(`background: ${fill};`)
+    }
+    // The fold is the fill's containing block; without it the pseudo-element
+    // would resolve against the stage and tint the status bar as well.
+    expect(readFileSync('src/App.svelte', 'utf8')).toMatch(
+      /:global\(:root\[data-motion\]\) \.player-fold \{\s*position: relative;\s*\}/,
+    )
+  })
+
+  it('the chrome keeps one glass under gradient and animated themes', () => {
+    const base = fxCss.slice(fxCss.indexOf(':root[data-gradient] {'), fxCss.indexOf(":root[data-theme='opal']"))
+    expect(base).toContain('--glass-panel: color-mix(in srgb, var(--bg-panel) 70%, transparent);')
+    expect(base).toContain('--glass-app: color-mix(in srgb, var(--bg-app) 70%, transparent);')
+    for (const [file, sel, fill] of [
+      ['src/App.svelte', '.bar', 'var(--bar-image), var(--glass-panel)'],
+      ['src/App.svelte', '.stream-info', 'var(--glass-app)'],
+      ['src/App.svelte', '.chat', 'var(--panel-image), var(--glass-panel)'],
+      ['src/lib/Sidebar.svelte', '.sidebar', 'var(--rail-image), var(--glass-panel)'],
+      ['src/lib/MultiView.svelte', '.mv-statusbar-hoverzone', 'var(--glass-app)'],
+      ['src/lib/MultiView.svelte', '.mv-chat', 'var(--panel-image), var(--glass-panel)'],
+    ] as const) {
+      const source = readFileSync(file, 'utf8')
+      const at = source.indexOf(`:global(:root[data-gradient]) ${sel} {`)
+      expect(at, `${file} ${sel}`).toBeGreaterThanOrEqual(0)
+      expect(source.slice(at, source.indexOf('}', at)), `${file} ${sel}`).toContain(`background: ${fill};`)
+      expect(source, `${file} ${sel}`).not.toMatch(
+        new RegExp(String.raw`\[data-motion\]\) ${sel.replace('.', String.raw`\.`)}(?=\s*[,{])`),
+      )
+    }
+  })
+
   it('theme-fx.css sizes the backdrop in container units, never viewport units', () => {
     // WKWebView scales the UI-zoomed tree's paint without rescaling viewport
     // units (lib/ui-zoom.ts), so a vw/vh term would misplace the motion on

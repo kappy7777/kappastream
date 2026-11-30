@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { backdropClipPath, backdropRects, surfaceApertureHole } from './native-aperture.svelte'
+import { backdropClipPath, backdropRects, frameClipPath, surfaceApertureHole } from './native-aperture.svelte'
 
 const BOX = { x: 0, y: 0, w: 1000, h: 600 }
 
@@ -169,6 +169,51 @@ describe('theme backdrop clipping (App.svelte source contract)', () => {
     expect(source).toMatch(/class="theme-backdrop"[^>]*style:clip-path=\{themeBackdropClip\}/)
     expect(source).toMatch(/if \(!anyNativeSurface\) return undefined/)
     expect(source).toMatch(/backdropClipPath\(appBackdropRects, fmtBackdropPx\)/)
+  })
+})
+
+describe('frameClipPath', () => {
+  const px = (v: number) => String(+v.toFixed(2))
+  const hole = { x: 180, y: 90, w: 640, h: 320 }
+  const outer = 'polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, '
+
+  it('cuts the hole out of the box, in px from its origin', () => {
+    expect(frameClipPath({ x: 100, y: 50, w: 800, h: 400 }, hole, px)).toBe(
+      outer + '80px 40px, 80px 360px, 720px 360px, 720px 40px, 80px 40px)',
+    )
+  })
+
+  it('measures from the origin snapped to device pixels, whatever the box size', () => {
+    const exact = frameClipPath({ x: 100, y: 51, w: 801, h: 399 }, hole, px)
+    expect(frameClipPath({ x: 100.4, y: 50.6, w: 800.3, h: 399.2 }, hole, px)).toBe(exact)
+    expect(frameClipPath({ x: 99.6, y: 51.4, w: 640, h: 360 }, hole, px)).toBe(exact)
+    // At 2x a half pixel is a device pixel and stays.
+    expect(frameClipPath({ x: 100.5, y: 50, w: 800, h: 400 }, hole, px, 2)).toContain('79.5px 40px')
+  })
+
+  it('maps the offsets through the zoom formatter', () => {
+    expect(frameClipPath({ x: 100, y: 50, w: 800, h: 400 }, hole, (v) => String(v / 2))).toBe(
+      outer + '40px 20px, 40px 180px, 360px 180px, 360px 20px, 40px 20px)',
+    )
+  })
+})
+
+// The animated themes' tint around the video covers the player too and sits
+// above the native surface, so it must carry the hole while that one shows.
+describe('stage fill clipping (App.svelte source contract)', () => {
+  const source = readFileSync(join(process.cwd(), 'src/App.svelte'), 'utf8')
+
+  it('clips the fill to the video only once the native surface presented', () => {
+    expect(source).toMatch(/if \(!nativeVideoActive \|\| !nativePresented \|\|/)
+    // The pushed surface rect, not the fitted one: their rounding differs.
+    expect(source).toMatch(/const r = nativeSurfaceRect\s+if \(!nativeVideoActive/)
+    expect(source).toMatch(
+      /--stage-fill-clip: \$\{frameClipPath\(foldBox, r, fmtBackdropPx, window\.devicePixelRatio\)\}/,
+    )
+    expect(source).toMatch(/class="player-fold"[^>]*style=\{stageFillStyle\}/)
+    expect(source).toMatch(
+      /\.player-fold::before \{[^}]*pointer-events: none;[^}]*clip-path: var\(--stage-fill-clip, none\)/,
+    )
   })
 })
 

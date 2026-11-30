@@ -1335,6 +1335,9 @@
   :global(:root[data-gradient]) .mv-empty {
     background: transparent;
   }
+  :global(:root[data-motion]) .mv-empty {
+    background: var(--stage-fill);
+  }
   .mv-grid {
     flex: 1 1 auto;
     min-height: 0;

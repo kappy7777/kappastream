@@ -378,10 +378,13 @@
     padding: 14px 16px 32px;
     background: var(--bg-app);
   }
-  /* Gradient and animated themes: the theme backdrop shows through
-     (theme-fx.css); the cards keep their own fills. */
+  /* Gradient themes let the theme backdrop show through, animated ones tint
+     it like the chat (theme-fx.css); the cards keep their own fills. */
   :global(:root[data-gradient]) .channel-content {
     background: transparent;
+  }
+  :global(:root[data-motion]) .channel-content {
+    background: var(--glass-panel);
   }
 
   .cc-section {

@@ -88,6 +88,7 @@
     backdropClipPath,
     backdropRects,
     clearApertureHole,
+    frameClipPath,
     setApertureHole,
     surfaceApertureHole,
     type ApertureRect,
@@ -1274,6 +1275,7 @@
   let playerVideoEl = $state<HTMLElement | null>(null)
   let playerFoldEl = $state<HTMLElement | null>(null)
   let playerBox = $state({ x: 0, y: 0, w: 0, h: 0 })
+  let foldBox = $state({ x: 0, y: 0, w: 0, h: 0 })
   // The scroll viewport's top edge in visual px (== the top bar's bottom):
   // the line where .video-scroll's overflow clip starts hiding the fold. The
   // native SURFACE ignores it — it slides under the top bar unclipped and
@@ -1297,6 +1299,10 @@
       if (!stage.isConnected) return
       const clip = fullscreen ? 0 : (scroll?.getBoundingClientRect().top ?? 0)
       if (clip !== stageClipTop) stageClipTop = clip
+      const f = fold?.getBoundingClientRect()
+      if (f && (f.left !== foldBox.x || f.top !== foldBox.y || f.width !== foldBox.w || f.height !== foldBox.h)) {
+        foldBox = { x: f.left, y: f.top, w: f.width, h: f.height }
+      }
       const r = stage.getBoundingClientRect()
       if (r.width < 2 || r.height < 2) return
       // Identity-stable writes: the push effect below re-fires on every
@@ -1421,6 +1427,16 @@
     return backdropRects({ x: 0, y: 0, w: visualWinBox.w, h: visualWinBox.h }, holeList)
   })
   const fmtBackdropPx = (v: number): string => String(+(v / (zoomK || 1)).toFixed(2))
+  // The animated themes' tint around the video (.player-fold::before) paints
+  // above the native surface, so it carries the same hole as the aperture:
+  // the pushed (rounded) surface rect, since the fitted one would tint or
+  // bare part of a row at the video's edges. On hls the opaque <video> covers
+  // it and no hole is cut.
+  const stageFillStyle = $derived.by(() => {
+    const r = nativeSurfaceRect
+    if (!nativeVideoActive || !nativePresented || !r || foldBox.w < 1 || foldBox.h < 1) return undefined
+    return `--stage-fill-clip: ${frameClipPath(foldBox, r, fmtBackdropPx, window.devicePixelRatio)}`
+  })
   // The gradient/animated theme backdrop (theme-fx.css) paints the whole
   // window just above the native backdrop, so in native mode it is clipped
   // to that backdrop's region and never covers a hole. Before the window box
@@ -3512,7 +3528,7 @@
                   >
                 </div>
               {/snippet}
-              <div class="player-fold" bind:this={playerFoldEl}>
+              <div class="player-fold" style={stageFillStyle} bind:this={playerFoldEl}>
                 <!-- The .player section is the video BOX (a 16:9-aspected
                      flex item that goes wider than 16:9 when height binds).
                      The --video-* custom properties on it carry the fitted
@@ -4522,7 +4538,8 @@
 
   /* Gradient and animated themes (theme-fx.css): the chrome turns
      see-through over the theme backdrop and the content areas (video pane,
-     letterbox) let it show fully, on both engines. Fullscreen keeps its
+     letterbox) add no fill of their own, on both engines, except the
+     animated themes' --stage-fill below. Fullscreen keeps its
      #000 cinema bars, and the backdrop hides there: the player covers the
      window, so it would only animate unseen. The body's own background
      paints AFTER negative-z-index layers (it is an in-flow block of the
@@ -4543,6 +4560,28 @@
   }
   :global(:root[data-gradient]) .chat {
     background: var(--panel-image), var(--glass-panel);
+  }
+  /* Animated themes tint the space around the video like the chat
+     (--stage-fill). A pseudo-element, because in native mode its clip cuts
+     the video's hole and must not clip the player with it. */
+  :global(:root[data-motion]) .player-fold {
+    position: relative;
+  }
+  :global(:root[data-motion]) .player-fold::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--stage-fill);
+    clip-path: var(--stage-fill-clip, none);
+  }
+  /* Stacked layout with the chat off (unmounted): the pane is only as tall as
+     the player, and nothing else fills the space below it. Plain glass, as
+     the glow has run out above. */
+  :global(:root[data-motion]) .main--stacked:not(:has(> .chat))::after {
+    content: '';
+    flex: 1 1 0;
+    background: var(--glass-panel);
   }
   :global(:root[data-gradient]) .playback-back {
     background: var(--fx-button);

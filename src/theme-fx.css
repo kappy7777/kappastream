@@ -9,10 +9,11 @@
    paints the palette's glow-lit gradient at the very bottom of the page;
    the app chrome (title bar, sidebar, chat, status bars) turns see-through
    over it, and the content areas (video pane, letterbox, channel content)
-   let it show fully. Animated themes move three children of that layer and
-   their pseudo-elements (a few also use the layer's own); art that
-   gradients can't draw is an SVG tile in public/, used as a mask over the
-   palette's colours.
+   let it show fully, or under animated themes through the same glass as
+   the chat (--stage-fill). Animated themes move three children of that
+   layer and their pseudo-elements (a few also use the layer's own); art
+   that gradients can't draw is an SVG tile in public/, used as a mask over
+   the palette's colours.
 
    Motion cost: every moving piece animates transform and opacity only, over
    gradients painted once, so the compositor moves finished textures and
@@ -68,6 +69,17 @@
   --glass-panel: color-mix(in srgb, var(--bg-panel) 60%, transparent);
   --glass-app: color-mix(in srgb, var(--bg-app) 60%, transparent);
   --glass-strip: color-mix(in srgb, var(--bg-app) 38%, transparent);
+}
+
+/* Moving art makes a bare gap between the chrome and the video obvious: a
+   shape crossing a panel's edge would jump in strength and hue there. So
+   animated themes lay the chat's glass over the content areas too, and the
+   scene reads as one surface up to the picture. The glow has the stops of
+   --panel-image but runs straight down, so it meets the chat's at the same
+   strength along their whole edge. */
+:root[data-motion] {
+  --stage-fill:
+    linear-gradient(180deg, color-mix(in srgb, var(--glow-2) 26%, transparent) 0%, transparent 62%), var(--glass-panel);
 }
 
 /* Animated themes add the extras: a light sweep across primary buttons every

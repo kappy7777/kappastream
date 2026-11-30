@@ -172,3 +172,24 @@ export function backdropClipPath(rects: readonly BackdropRect[], fmt: (v: number
     .join('')
   return `path('${d}')`
 }
+
+/**
+ * `box` minus `hole` as a CSS `clip-path` value for an element covering
+ * `box`. Both rects are in visual px; `fmt` maps one into the element's own px
+ * as for backdropClipPath. The hole is in px from the box's origin, snapped to
+ * device pixels like the origin WebKit clips from: against a fractional one
+ * the cut would miss the hole by part of a pixel, and percentages would scale
+ * with the box's snapped size on top. The even-odd fill cuts the inner
+ * rectangle; the path returns to the outer corner to join the two.
+ */
+export function frameClipPath(box: ApertureRect, hole: ApertureRect, fmt: (v: number) => string, dpr = 1): string {
+  const snap = (v: number): number => Math.round(v * dpr) / dpr
+  const l = `${fmt(hole.x - snap(box.x))}px`
+  const r = `${fmt(hole.x + hole.w - snap(box.x))}px`
+  const t = `${fmt(hole.y - snap(box.y))}px`
+  const b = `${fmt(hole.y + hole.h - snap(box.y))}px`
+  return (
+    'polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ' +
+    `${l} ${t}, ${l} ${b}, ${r} ${b}, ${r} ${t}, ${l} ${t})`
+  )
+}
