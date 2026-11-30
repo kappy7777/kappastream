@@ -134,9 +134,78 @@
     // sidebar only subscribes to the snapshots here.
     const unsubscribe = store.subscribe((s) => {
       trackEntranceOrder(s)
+      noteRowOrder(s)
       statuses = s
     })
     return unsubscribe
+  })
+
+  // ---- Rows glide to their new place when the order changes ----------------
+  // The old positions are read right before the new order renders, the new
+  // ones right after, and each row that moved starts offset by the difference.
+  // The offset runs through a registered number for the reason the entrance
+  // does (see the styles): a transform of its own would make WebKit blink the
+  // row for a frame when it ends.
+  const GLIDE_MS = 420
+  let listEl = $state<HTMLElement | null>(null)
+  let rowTops: Map<string, number> | null = null
+  let glideTimer: ReturnType<typeof setTimeout> | null = null
+  let rowOrder = ''
+
+  function measureRows(): Map<string, number> {
+    const tops = new Map<string, number>()
+    for (const row of listEl?.querySelectorAll<HTMLElement>('.fav') ?? []) {
+      if (row.dataset.favName) tops.set(row.dataset.favName, row.getBoundingClientRect().top)
+    }
+    return tops
+  }
+
+  function noteRowOrder(next: FavoriteStatus[]): void {
+    const order = next.map((f) => f.name).join('\n')
+    const changed = rowOrder !== '' && order !== rowOrder
+    rowOrder = order
+    if (!changed || !listEl || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    rowTops = measureRows()
+    void tick().then(glideRows)
+  }
+
+  function glideRows(): void {
+    const before = rowTops
+    rowTops = null
+    const list = listEl
+    if (!before || !list) return
+    // Ends a glide still running (its offsets are in the positions read before
+    // the new order) so the rows measure at their real places.
+    list.classList.remove('sidebar-list--glide')
+    for (const row of list.querySelectorAll<HTMLElement>('.fav')) row.style.removeProperty('--fav-shift')
+    const view = list.getBoundingClientRect()
+    const k = zoomK || 1
+    const moved: HTMLElement[] = []
+    for (const row of list.querySelectorAll<HTMLElement>('.fav')) {
+      const name = row.dataset.favName
+      const from = name ? before.get(name) : undefined
+      if (from === undefined) continue
+      const r = row.getBoundingClientRect()
+      const delta = from - r.top
+      // Rows outside the view at both ends have nothing to show.
+      const seen = (top: number): boolean => top < view.bottom && top + r.height > view.top
+      if (Math.abs(delta) < 1 || (!seen(from) && !seen(r.top))) continue
+      row.style.setProperty('--fav-shift', String(+(delta / k).toFixed(2)))
+      moved.push(row)
+    }
+    if (moved.length === 0) return
+    void list.offsetHeight
+    list.classList.add('sidebar-list--glide')
+    for (const row of moved) row.style.setProperty('--fav-shift', '0')
+    if (glideTimer) clearTimeout(glideTimer)
+    glideTimer = setTimeout(() => {
+      glideTimer = null
+      list.classList.remove('sidebar-list--glide')
+      for (const row of list.querySelectorAll<HTMLElement>('.fav')) row.style.removeProperty('--fav-shift')
+    }, GLIDE_MS + 60)
+  }
+  onMount(() => () => {
+    if (glideTimer) clearTimeout(glideTimer)
   })
 
   function removeFav(name: string, e: Event): void {
@@ -416,7 +485,7 @@
     </div>
   {/if}
 
-  <div class="sidebar-list">
+  <div class="sidebar-list" bind:this={listEl}>
     {#if statuses.length === 0}
       <div class="empty">{t('sidebar_empty')}</div>
     {:else}
@@ -807,6 +876,22 @@
 
   .fav:hover {
     background: var(--bg-input);
+  }
+
+  /* See glideRows: the offset a row starts from when the order changes. */
+  @property --fav-shift {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+  }
+  .fav {
+    top: calc(var(--fav-shift) * 1px);
+  }
+  .sidebar-list:global(.sidebar-list--glide) .fav {
+    transition:
+      --fav-shift 420ms cubic-bezier(0.2, 0.9, 0.25, 1),
+      background 150ms,
+      border-color 150ms;
   }
 
   .fav--active {
