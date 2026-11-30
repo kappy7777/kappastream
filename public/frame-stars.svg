@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="16" viewBox="0 0 240 16">
+  <!-- The constellations of the Sapphire Night frame (theme-frames.css), used as a mask. -->
+  <path fill="none" stroke="#fff" stroke-linecap="round" stroke-width=".8" stroke-opacity=".5" d="M10 10L44 5 74 11 112 7M140 3L176 12 206 6M206 6L232 10"/><g fill="#fff"><circle cx="10" cy="10" r="1.6"/><circle cx="44" cy="5" r="2.2"/><circle cx="74" cy="11" r="1.4"/><circle cx="112" cy="7" r="2"/><circle cx="140" cy="3" r="1.5"/><circle cx="176" cy="12" r="2.3"/><circle cx="206" cy="6" r="1.5"/><circle cx="232" cy="10" r="1.8"/></g>
+</svg>

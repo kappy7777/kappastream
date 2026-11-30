@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import {
     collabBadge,
     favoritesStore,
@@ -24,6 +24,7 @@
   import { tooltip } from './tooltip.ts'
   import { t } from './i18n/index.svelte'
   import { formatCompact, timeAgo } from './format'
+  import BarEdge from './BarEdge.svelte'
 
   interface Props {
     currentChannel: string | null
@@ -207,6 +208,29 @@
   onMount(() => () => {
     if (glideTimer) clearTimeout(glideTimer)
   })
+
+  // ---- The active channel's marker (animated themes) -----------------------
+  // It lives inside the active row, so it follows every sort, scroll and
+  // resize by itself. Switching channels glides it in from the old row.
+  let markerFrom: number | null = null
+  $effect.pre(() => {
+    void currentChannel
+    untrack(() => {
+      const marker = listEl?.querySelector('.fav-marker')
+      markerFrom = marker ? marker.getBoundingClientRect().top : null
+    })
+  })
+  function glideMarker(el: HTMLElement): void {
+    const from = markerFrom
+    markerFrom = null
+    if (from === null || typeof el.animate !== 'function') return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const dy = (from - el.getBoundingClientRect().top) / (zoomK || 1)
+    el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], {
+      duration: 440,
+      easing: 'cubic-bezier(0.3, 1.2, 0.4, 1)',
+    })
+  }
 
   function removeFav(name: string, e: Event): void {
     e.stopPropagation()
@@ -431,7 +455,8 @@
   }
 </script>
 
-<aside class="sidebar" class:sidebar--icons={iconsOnly} class:sidebar--entrance={entrance}>
+<aside class="sidebar edge-host" class:sidebar--icons={iconsOnly} class:sidebar--entrance={entrance}>
+  <BarEdge bar="side" />
   {#if !iconsOnly}
     <div class="sidebar-header">
       <div class="header-row">
@@ -532,6 +557,14 @@
             onselect(fav.name)
           }}
         >
+          {#if currentChannel === fav.name && settings.themeMotion}
+            <span class="fav-marker" aria-hidden="true" use:glideMarker>
+              <i class="fm-t"><u></u></i>
+              <i class="fm-r"><u></u></i>
+              <i class="fm-b"><u></u></i>
+              <i class="fm-l"><u></u></i>
+            </span>
+          {/if}
           <span class="avatar-wrap">
             <span class="avatar" style="background: {info && info.avatarUrl ? 'transparent' : avatarBg(fav.name)}">
               {#if avatarSrc(fav.status)}

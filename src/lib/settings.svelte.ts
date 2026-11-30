@@ -122,8 +122,16 @@ import {
   clearThemeProperties,
   type CustomThemeId,
 } from './custom-themes.svelte'
+import { appliedMotion } from './applied-motion.svelte'
 import { STORAGE_KEYS, type StorageKey, type StorageKeyArg } from './storage-keys'
-import { applyThemeFx } from './theme-fx'
+import {
+  applyThemeExtras,
+  applyThemeFx,
+  BAR_LINES,
+  THEME_FRAME_SIZES,
+  type BarLines,
+  type ThemeFrameSize,
+} from './theme-fx'
 
 export type SortMode = 'auto' | 'manual'
 
@@ -557,6 +565,19 @@ function readMutedUsers(): string[] {
   }
 }
 
+// The animated themes' opt-in extras. Both default to off; junk reads as off.
+function readThemeFrame(): ThemeFrameSize {
+  const v = safeRead(STORAGE_KEYS.themeFrame)
+  return THEME_FRAME_SIZES.find((f) => f === v) ?? 'off'
+}
+function readBarLines(): BarLines {
+  const v = safeRead(STORAGE_KEYS.barLines)
+  return BAR_LINES.find((l) => l === v) ?? 'off'
+}
+function readBarLinesMotion(): boolean {
+  return safeRead(STORAGE_KEYS.barLinesMotion) !== 'false'
+}
+
 function readSortMode(): SortMode {
   const v = safeRead(STORAGE_KEYS.favSortMode)
   return v === 'manual' ? 'manual' : 'auto'
@@ -625,12 +646,16 @@ class SettingsStore {
   // re-renders messages already in the buffer — same "gate presentation, not
   // parsing" architecture as the Tier 2 toggles.
   mutedUsers: string[] = $state(readMutedUsers())
+  themeFrame: ThemeFrameSize = $state(readThemeFrame())
+  barLines: BarLines = $state(readBarLines())
+  barLinesMotion: boolean = $state(readBarLinesMotion())
   theaterMode: boolean = $state(false)
 
   constructor() {
     if (this.volume > 0) this.lastNonZeroVolume = this.volume
     this.applyTheme(this.theme)
     this.applyUiScale(this.uiScale)
+    this.applyExtras()
     try {
       localStorage.removeItem(STORAGE_KEYS.legacyTheater)
     } catch {
@@ -661,6 +686,33 @@ class SettingsStore {
     } else {
       clearThemeProperties()
     }
+  }
+
+  private applyExtras(): void {
+    applyThemeExtras(this.themeFrame, this.barLines, this.barLinesMotion)
+  }
+
+  setThemeFrame(v: ThemeFrameSize): void {
+    this.themeFrame = v
+    safeWrite(STORAGE_KEYS.themeFrame, v)
+    this.applyExtras()
+  }
+
+  setBarLines(v: BarLines): void {
+    this.barLines = v
+    safeWrite(STORAGE_KEYS.barLines, v)
+    this.applyExtras()
+  }
+
+  toggleBarLinesMotion(): void {
+    this.barLinesMotion = !this.barLinesMotion
+    safeWrite(STORAGE_KEYS.barLinesMotion, this.barLinesMotion ? 'true' : 'false')
+    this.applyExtras()
+  }
+
+  /** The backdrop motion on screen; undefined unless an animated theme shows. */
+  get themeMotion(): ThemeMotion | undefined {
+    return appliedMotion()
   }
 
   /** Re-apply the current theme (used after a live-preview editor closes). */

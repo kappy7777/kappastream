@@ -98,6 +98,9 @@
      *  the whole webview), so the surface shrinks 1px per seam side and the
      *  real page line stays visible — identical seams in both engines. */
     seams: { top: number; right: number; bottom: number; left: number }
+    /** css margins that make room for the animated themes' frame; '' without
+     *  one. */
+    gutter?: string
   }
   const {
     tile,
@@ -112,6 +115,7 @@
     mpvEnabled,
     mpvId,
     seams,
+    gutter = '',
   }: Props = $props()
 
   let videoEl = $state<HTMLVideoElement | undefined>(undefined)
@@ -543,6 +547,7 @@
     void seams.right
     void seams.bottom
     void seams.left
+    void gutter
     void settings.uiScale
     let frame = 0
     let lastKey = ''
@@ -780,7 +785,8 @@
   class:mv-tile--native={nativeActive}
   class:mv-tile--dragging={isDragging}
   class:mv-tile--drop-target={isDropTarget}
-  style={gridArea ? `grid-area:${gridArea};` : undefined}
+  style:grid-area={gridArea || undefined}
+  style:margin={gutter || undefined}
   role="group"
   aria-label={tile.channel}
   onmousemove={bump}

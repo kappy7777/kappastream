@@ -29,7 +29,10 @@
   import PinnedMessage from './PinnedMessage.svelte'
   import { pinnedChat } from './pinned-chat.svelte'
   import { activeRoomModes } from './irc'
-  import { apertureHoles, backdropRects, type ApertureRect } from './native-aperture.svelte'
+  import { apertureHoles, backdropClipPath, backdropRects, type ApertureRect } from './native-aperture.svelte'
+  import { frameRectIn, frameStateFor, tileGutter, type FrameRect } from './theme-frame'
+  import ThemeFrame from './ThemeFrame.svelte'
+  import BarEdge from './BarEdge.svelte'
   import { setThemeFocus } from './theme-focus.svelte'
   import ChatModesPill from './ChatModesPill.svelte'
   import {
@@ -52,7 +55,7 @@
   import { formatCompact } from './format'
   import { tooltip } from './tooltip.ts'
   import { t } from './i18n/index.svelte'
-  import type { TileShortcutHandles, VideoBackend } from './video-backend'
+  import { HtmlVideoBackend, type TileShortcutHandles, type VideoBackend } from './video-backend'
 
   interface Props {
     isWindows: boolean
@@ -317,6 +320,69 @@
     return backdropRects(box, holeList)
   })
   const fmtBackdropPx = (v: number): string => String(+(v / (zoomK || 1)).toFixed(2))
+
+  // ---- The frame around the audible tile (animated themes, opt-in) ----------
+  // The tiles give up a gutter for it, so it marks the audio authority without
+  // painting over any video, native or not. It glides between tiles.
+  const framed = $derived(settings.themeFrame !== 'off' && settings.themeMotion !== undefined && tileStore.count > 0)
+  // With the tile's id: the glide must start from the render that moves the
+  // rect, which lands a frame after the authority itself changes.
+  let authorityRect = $state<(FrameRect & { id: string }) | null>(null)
+  $effect(() => {
+    const grid = gridEl
+    const id = tileStore.authority?.id
+    if (!framed || !grid || !id) {
+      authorityRect = null
+      return
+    }
+    // A reorder moves tiles without resizing any of them.
+    void tileStore.tiles.map((tile) => tile.id).join()
+    void zoomK
+    let frame = 0
+    const measure = (): void => {
+      frame = 0
+      const tile = grid.querySelector<HTMLElement>(`[data-tile-id="${id}"]`)
+      if (!tile) return
+      const r = tile.getBoundingClientRect()
+      const g = grid.getBoundingClientRect()
+      const rect = frameRectIn({ x: r.left, y: r.top, w: r.width, h: r.height }, { x: g.left, y: g.top }, zoomK)
+      const next = { ...rect, id }
+      const cur = untrack(() => authorityRect)
+      if (!cur || cur.id !== id || cur.x !== next.x || cur.y !== next.y || cur.w !== next.w || cur.h !== next.h)
+        authorityRect = next
+    }
+    const schedule = (): void => {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    const ro = new ResizeObserver(schedule)
+    for (const tile of grid.querySelectorAll('[data-tile-id]')) ro.observe(tile)
+    ro.observe(document.documentElement)
+    schedule()
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      ro.disconnect()
+    }
+  })
+  const authorityBackend = $derived.by((): VideoBackend | null => {
+    const id = tileStore.authority?.id
+    const h = id ? tileHandles.get(id) : undefined
+    return h?.backend ?? (h?.video ? new HtmlVideoBackend(h.video) : null)
+  })
+  // On native tiles the gutter's fill and the frame share the backdrop's
+  // region, so neither reaches into a tile's hole.
+  const gutterClip = $derived.by(() => {
+    if (!tilesNative) return undefined
+    const box = mvGridBox
+    if (!box) return 'inset(50%)'
+    // From the device-pixel-snapped origin WebKit clips from (frameClipPath).
+    const dpr = window.devicePixelRatio || 1
+    const ox = Math.round(box.x * dpr) / dpr
+    const oy = Math.round(box.y * dpr) / dpr
+    return backdropClipPath(
+      mvBackdropRects.map((r) => ({ ...r, left: r.left - ox, top: r.top - oy })),
+      fmtBackdropPx,
+    )
+  })
 
   // The active chat tab follows tileStore.activeChat (moved by chat-tab clicks
   // AND tile clicks — NOT by anything audio-related).
@@ -871,10 +937,26 @@
         class:mv-grid--2={count === 2}
         class:mv-grid--3={count === 3}
         class:mv-grid--4={count === 4}
+        class:mv-grid--framed={framed}
         bind:this={gridEl}
         style={gridStyle}
       >
-        {#if tilesNative && mvGridBox}
+        {#if framed}
+          <div class="mv-gutter" style:clip-path={gutterClip} aria-hidden="true">
+            {#if authorityRect}
+              <ThemeFrame
+                x={authorityRect.x}
+                y={authorityRect.y}
+                w={authorityRect.w}
+                h={authorityRect.h}
+                state={frameStateFor(tileStore.authority?.status ?? 'idle')}
+                channel={tileStore.authority?.channel ?? null}
+                backend={authorityBackend}
+                glideKey={authorityRect.id}
+              />
+            {/if}
+          </div>
+        {:else if tilesNative && mvGridBox}
           <!-- Stage backdrop for native tiles: paints the grid's #000 around
                the per-tile aperture holes (below every tile — DOM order —
                but above the app-wide backdrop, whose themed color it
@@ -900,9 +982,10 @@
             onTileActivate={activateTile}
             onTileDragStart={startDrag}
             gridArea={tileGridArea(i)}
+            gutter={framed ? tileGutter(tileSeams(i)) : ''}
             mpvEnabled={tilesNative && mpvIds.get(tile.id) !== undefined}
             mpvId={mpvIds.get(tile.id) ?? 0}
-            seams={tileSeams(i)}
+            seams={framed ? NO_SEAM : tileSeams(i)}
           />
         {/each}
         {#if count >= 2}
@@ -952,7 +1035,8 @@
          keeping it untouched preserves the byte-identical multi-view-OFF
          baseline. -->
     {#if !settings.mvStatusBarHidden}
-      <div class="mv-statusbar" role="status" aria-label={t('mv_statusBar')}>
+      <div class="mv-statusbar edge-host" role="status" aria-label={t('mv_statusBar')}>
+        <BarEdge bar="status" />
         <button
           type="button"
           class="mv-statusbar-hide"
@@ -1038,7 +1122,8 @@
   </div>
 
   {#if settings.chatVisible}
-    <main class="mv-chat">
+    <main class="mv-chat edge-host">
+      <BarEdge bar="chat" />
       <!-- Per-message source mark for the merged view (snippet: shared by
            the message and notice branches below). Hidden entirely in the
            single-session view (e.channel is null there). -->
@@ -1397,6 +1482,22 @@
   .mv-splitter:hover,
   .mv-splitter--active {
     background: var(--accent);
+  }
+
+  /* With a frame on, the tiles sit in gutters that carry the animated theme's
+     tint instead of the grid's black, and the seam lines only show in use. */
+  .mv-grid--framed {
+    background: transparent;
+  }
+  .mv-gutter {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    pointer-events: none;
+    background: var(--stage-fill);
+  }
+  .mv-grid--framed .mv-splitter:not(:hover):not(.mv-splitter--active) {
+    background: transparent;
   }
 
   /* Status bar — all streams, focused row prominent. */

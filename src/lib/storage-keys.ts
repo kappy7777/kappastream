@@ -39,6 +39,10 @@ export const STORAGE_KEYS = {
   theme: 'app-theme-v1',
   customThemes: 'app-custom-themes-v1',
   uiScale: 'app-ui-scale-v1',
+  // Opt-in extras of the animated themes (theme-frames.css)
+  themeFrame: 'app-theme-frame-v1',
+  barLines: 'app-bar-lines-v1',
+  barLinesMotion: 'app-bar-lines-motion-v1',
   // Historical name (predates the app- prefix); see header note.
   sidebarVisible: 'twitch-sidebar-visible-v3',
   chatSize: 'app-chat-size-v1',

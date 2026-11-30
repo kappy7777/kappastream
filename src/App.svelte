@@ -82,8 +82,14 @@
   import { formatCompact, formatAge } from './lib/format'
   import { effectiveQualities, mpvQualities } from './lib/qualities'
   import { fitContentRect } from './lib/video-fit'
-  import StartStage from './lib/StartStage.svelte'
   import { setThemeFocus, themeFocus } from './lib/theme-focus.svelte'
+  import { THEME_FRAME_INSET } from './lib/theme-fx'
+  import { frameRectIn, frameStateFor } from './lib/theme-frame'
+  import ThemeFrame from './lib/ThemeFrame.svelte'
+  import BarEdge from './lib/BarEdge.svelte'
+  import SeamLight from './lib/SeamLight.svelte'
+  import FocusBrackets from './lib/FocusBrackets.svelte'
+  import StartStage from './lib/StartStage.svelte'
   import {
     apertureHoles,
     backdropClipPath,
@@ -1355,12 +1361,48 @@
     return { x: playerBox.x + c.x, y: playerBox.y + c.y, w: c.w, h: c.h }
   })
 
+  // The opt-in frame around the picture (animated themes). The fold gives up
+  // the room for it, so the player shrinks and the frame stays clear of the
+  // bars. Fullscreen is the picture alone and the start screen has none: no
+  // frame there.
+  const playerFramed = $derived(
+    settings.themeFrame !== 'off' &&
+      settings.themeMotion !== undefined &&
+      (channelJoined !== null || playback.kind !== 'live') &&
+      !isFullscreen,
+  )
+  const playerFrameRect = $derived.by(() => {
+    if (!playerFramed || playerBox.w < 1 || foldBox.w < 1) return null
+    const r = nativeVideoActive && nativeSurfaceRect ? nativeSurfaceRect : videoContentRect
+    return r.w < 2 || r.h < 2 ? null : frameRectIn(r, foldBox, zoomK)
+  })
+  // The area the bars enclose, for the light of the "Line" bar lines.
+  const seamRect = $derived.by(() => {
+    if (settings.barLines !== 'line' || !settings.barLinesMotion) return null
+    if (settings.themeMotion === undefined || isFullscreen) return null
+    // Scrolled, the fold's top seam is gone under the title bar: no loop.
+    if (!multiView && foldBox.y < stageClipTop - 1) return null
+    const r = multiView ? themeFocus() : foldBox
+    return r && r.w > 240 && r.h > 240 ? frameRectIn(r, { x: 0, y: 0 }, zoomK) : null
+  })
+
   // The animated themes frame the video picture (lib/theme-focus.svelte.ts).
   // Multi-view publishes its grid instead; playerBox goes stale while the
   // single view is unmounted, so the player entry clears there.
   $effect(() => {
     if (multiView || playerBox.w < 1 || playerBox.h < 1) setThemeFocus('player', null)
-    else setThemeFocus('player', { ...videoContentRect, ceiling: stageClipTop })
+    else {
+      // With a frame on, what the art sits around is the frame's outside.
+      const m = playerFramed ? THEME_FRAME_INSET[settings.themeFrame] * (zoomK || 1) : 0
+      const r = videoContentRect
+      setThemeFocus('player', {
+        x: r.x - m,
+        y: r.y - m,
+        w: r.w + 2 * m,
+        h: r.h + 2 * m,
+        ceiling: stageClipTop,
+      })
+    }
   })
   $effect(() => () => setThemeFocus('player', null))
 
@@ -3285,7 +3327,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <!-- Double-click on empty title-bar space toggles maximize (mouse-only
        convenience; the dedicated maximize button is the accessible path). -->
-  <header class="bar" data-tauri-drag-region ondblclick={onTitleDblClick}>
+  <header class="bar edge-host" data-tauri-drag-region ondblclick={onTitleDblClick}>
+    <BarEdge bar="title" />
     <div class="bar-left" data-tauri-drag-region>
       <button type="button" class="logo logo-btn" onclick={openAbout} aria-label={t('tb_about')}>
         <img src="/kappa.png" alt="" />
@@ -3529,7 +3572,22 @@
                   >
                 </div>
               {/snippet}
-              <div class="player-fold" style={stageFillStyle} bind:this={playerFoldEl}>
+              <div
+                class="player-fold"
+                class:player-fold--framed={playerFramed}
+                style={stageFillStyle}
+                bind:this={playerFoldEl}
+              >
+                {#if playerFrameRect}
+                  <div class="tf-layer">
+                    <ThemeFrame
+                      {...playerFrameRect}
+                      state={frameStateFor(playerStatus)}
+                      channel={channelJoined}
+                      backend={videoBackend}
+                    />
+                  </div>
+                {/if}
                 <!-- The .player section is the video BOX (a 16:9-aspected
                      flex item that goes wider than 16:9 when height binds).
                      The --video-* custom properties on it carry the fitted
@@ -3594,7 +3652,8 @@
                 </section>
               </div>
               {#if !settings.theaterMode}
-                <div class="stream-info">
+                <div class="stream-info edge-host">
+                  <BarEdge bar="status" />
                   {#if playback.kind === 'vod' || playback.kind === 'clip'}
                     <div class="stream-info-row stream-info-row--main">
                       {#if (activeStatus.state === 'live' || activeStatus.state === 'offline') && activeStatus.avatarUrl}
@@ -3823,7 +3882,8 @@
               tabindex="0"
             ></div>
           {/if}
-          <main class="chat" class:chat--hidden={!settings.chatVisible} style:--chat-size={`${chatSize}px`}>
+          <main class="chat edge-host" class:chat--hidden={!settings.chatVisible} style:--chat-size={`${chatSize}px`}>
+            <BarEdge bar="chat" {stacked} />
             {#if activePin}
               <PinnedMessage
                 pin={activePin}
@@ -3892,6 +3952,11 @@
       {tooltipState.text}
     </div>
   {/if}
+
+  {#if seamRect}
+    <SeamLight {...seamRect} />
+  {/if}
+  <FocusBrackets {zoomK} />
 
   <!-- Hidden probe used to measure the zoom factor (see zoomK). Never visible. -->
   <div class="zoom-probe" bind:this={probeEl} aria-hidden="true"></div>
@@ -4567,6 +4632,22 @@
      the video's hole and must not clip the player with it. */
   :global(:root[data-motion]) .player-fold {
     position: relative;
+  }
+  /* The room for the frame (theme-frames.css). Margins on the player, not
+     padding on the fold: WebKit derives the player's height from the fold's
+     outer width, so inside padding its box would grow past the picture. */
+  :global(:root[data-motion]) .player-fold--framed .player {
+    width: calc(100% - 2 * var(--tf-room));
+    max-height: calc(100% - 2 * var(--tf-room));
+    margin: auto;
+  }
+  /* The frame sits on the picture, so what stands in for it stays inside. */
+  :global(:root[data-motion]) .player-fold--framed .player-overlay {
+    inset: var(--video-top, 0%) var(--video-right, 0%) var(--video-bottom, 0%) var(--video-left, 0%);
+  }
+  :global(:root[data-motion]) .main--stacked .player-fold--framed .player {
+    max-height: calc(min(70vh, calc(100vw * 9 / 16)) / var(--ui-zoom, 1));
+    margin: var(--tf-room);
   }
   :global(:root[data-motion]) .player-fold::before {
     content: '';

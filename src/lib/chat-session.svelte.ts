@@ -41,6 +41,7 @@ import {
   type RenderedMessagePart,
 } from './emotes'
 import { fetchChannelBadges } from './gql'
+import { noteChatMessage, noteChatRaid } from './chat-pulse.svelte'
 import { t } from './i18n/index.svelte'
 
 export interface ChatMessage {
@@ -470,6 +471,7 @@ export class ChatSession {
       systemText: null,
       noticeMsgId: null,
     })
+    noteChatMessage(this.channel)
     this.opts.onPrivmsg?.(ev)
   }
 
@@ -502,6 +504,7 @@ export class ChatSession {
       systemText,
       noticeMsgId: ev.msgId,
     })
+    if (ev.msgId === 'raid') noteChatRaid(this.channel)
   }
 
   private onClearchat(ev: Extract<IrcEvent, { type: 'CLEARCHAT' }>): void {

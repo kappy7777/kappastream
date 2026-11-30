@@ -1,0 +1,2710 @@
+/* Animated theme extras: the frame around the video, the lines around the
+   bars, the active channel's marker and the keyboard focus brackets.
+
+   Everything is keyed on [data-motion], so solid, gradient and custom themes
+   never reach it. The frame and the bar lines are opt-in on top of that
+   ([data-frame], [data-bar-lines], set by lib/theme-fx.ts).
+
+   Motion cost: as in theme-fx.css, what moves animates transform or opacity
+   only, over art painted once. */
+
+:root[data-motion] {
+  /* The frame's thickness and its gap to the bars. The player gives up
+     --tf-room on each side (THEME_FRAME_INSET in lib/theme-fx.ts). */
+  --tf-f: 16px;
+  --tf-g: 4px;
+  --tf-room: calc(var(--tf-f) + var(--tf-g));
+  /* Between two multi-view tiles one gutter holds one frame. */
+  --tf-seam: calc(var(--tf-f) / 2 + 1px);
+}
+
+:root[data-motion][data-frame='slim'] {
+  --tf-f: 8px;
+  --tf-g: 3px;
+}
+
+/* ---- The frame kit (lib/ThemeFrame.svelte) -------------------------------
+
+   The layer covers the space around the video and clips to it, so a frame's
+   glow never reaches the bars, nor the video's hole in native mode.
+
+   All four rails draw the same horizontal art: their x axis runs clockwise
+   round the frame and their y axis from the outer edge to the video. A theme
+   sets the variables below and adds rules of its own only where that is not
+   enough:
+
+     --tf-back       the colour behind rails and corners
+     --tf-rail       a rail's still art, --tf-rail-mask its mask
+     --tf-flow       art drifting along the rail by --tf-per every --tf-dur
+     --tf-flow-mask  its mask; --tf-flow2 (…) is a second such layer
+     --tf-corner     a corner's art, drawn for the top left
+     --tf-lap        the time the runners take round the frame */
+.tf-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  clip-path: var(--stage-fill-clip, none);
+}
+
+.tf {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+
+:root[data-motion] .tf {
+  --tf-ow: calc(var(--tf-w) + 2 * var(--tf-f));
+  --tf-oh: calc(var(--tf-h) + 2 * var(--tf-f));
+  display: block;
+  left: calc(var(--tf-x) - var(--tf-f));
+  top: calc(var(--tf-y) - var(--tf-f));
+  width: var(--tf-ow);
+  height: var(--tf-oh);
+  transform-origin: 0 0;
+  transition: opacity 320ms;
+}
+
+.tf::before,
+.tf::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: none;
+}
+
+.tf::before {
+  display: block;
+  border: var(--tf-f) solid var(--tf-back, transparent);
+}
+
+.tf-rail,
+.tf-corner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: var(--tf-f);
+  transform-origin: 0 0;
+}
+
+.tf-rail {
+  overflow: hidden;
+  background: var(--tf-rail, none);
+  -webkit-mask: var(--tf-rail-mask, none);
+  mask: var(--tf-rail-mask, none);
+}
+
+.tf-t,
+.tf-b {
+  width: var(--tf-w);
+}
+
+.tf-r,
+.tf-l {
+  width: var(--tf-h);
+}
+
+.tf-t {
+  transform: translate(var(--tf-f), 0);
+}
+
+.tf-r {
+  transform: translate(var(--tf-ow), var(--tf-f)) rotate(90deg);
+}
+
+.tf-b {
+  transform: translate(calc(var(--tf-w) + var(--tf-f)), var(--tf-oh)) rotate(180deg);
+}
+
+.tf-l {
+  transform: translate(0, calc(var(--tf-h) + var(--tf-f))) rotate(-90deg);
+}
+
+.tf-corner {
+  width: var(--tf-f);
+  background: var(--tf-corner, none);
+}
+
+.tf-tr {
+  transform: translate(var(--tf-ow), 0) rotate(90deg);
+}
+
+.tf-br {
+  transform: translate(var(--tf-ow), var(--tf-oh)) rotate(180deg);
+}
+
+.tf-bl {
+  transform: translate(0, var(--tf-oh)) rotate(-90deg);
+}
+
+.tf-rail > b,
+.tf-rail > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  will-change: transform;
+}
+
+.tf-rail > b {
+  display: var(--tf-flow-on, none);
+  left: calc(var(--tf-per, 240px) * -1);
+  background-image: var(--tf-flow);
+  background-size: var(--tf-per, 240px) 100%;
+  background-repeat: repeat-x;
+  -webkit-mask: var(--tf-flow-mask, none);
+  mask: var(--tf-flow-mask, none);
+  animation: tf-flow var(--tf-dur, 20s) var(--tf-ease, linear) infinite;
+}
+
+.tf-rail > i {
+  display: var(--tf-flow2-on, none);
+  left: calc(var(--tf-per2, 240px) * -1);
+  background-image: var(--tf-flow2);
+  background-size: var(--tf-per2, 240px) 100%;
+  background-repeat: repeat-x;
+  -webkit-mask: var(--tf-flow2-mask, none);
+  mask: var(--tf-flow2-mask, none);
+  animation: tf-flow2 var(--tf-dur2, 20s) linear infinite;
+}
+
+.tf-run {
+  display: var(--tf-run-on, none);
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: var(--tf-f);
+  bottom: var(--tf-f);
+  will-change: transform;
+  animation: tf-lap var(--tf-lap, 40s) linear infinite;
+}
+
+.tf-run > b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--tf-f);
+  height: var(--tf-f);
+  will-change: transform;
+  animation: tf-turn var(--tf-lap, 40s) linear infinite;
+}
+
+.tf-run--2 {
+  display: var(--tf-run2-on, none);
+}
+
+.tf-run--2,
+.tf-run--2 > b {
+  animation-delay: calc(var(--tf-lap, 40s) * -0.6);
+}
+
+/* A runner's art points up and is centred in its square. */
+.tf-run > b::before,
+.tf-run > b::after {
+  position: absolute;
+}
+
+.tf-title {
+  display: none;
+  position: absolute;
+}
+
+.tf-flare {
+  position: absolute;
+  inset: calc(var(--tf-f) / 2 - 1px);
+  border: 2px solid var(--accent-2);
+  border-radius: var(--tf-radius, 2px);
+  box-shadow:
+    0 0 14px 3px var(--accent),
+    inset 0 0 14px 2px var(--accent);
+  opacity: 0;
+  animation: tf-flare 900ms ease-out;
+}
+
+.tf-flare--raid {
+  animation: tf-flare 620ms ease-out 5;
+}
+
+.tf--paused {
+  opacity: 0.5;
+}
+
+.tf--down {
+  opacity: 0.35;
+}
+
+:is(.tf--paused, .tf--down),
+:is(.tf--paused, .tf--down) *,
+:is(.tf--paused, .tf--down)::before,
+:is(.tf--paused, .tf--down)::after,
+:is(.tf--paused, .tf--down) *::before,
+:is(.tf--paused, .tf--down) *::after {
+  animation-play-state: paused !important;
+}
+
+@keyframes tf-flow {
+  to {
+    transform: translateX(var(--tf-per, 240px));
+  }
+}
+
+@keyframes tf-flow2 {
+  to {
+    transform: translateX(var(--tf-per2, 240px));
+  }
+}
+
+/* A 16:9 frame's sides take 32 and 18 hundredths of the way round. */
+@keyframes tf-lap {
+  32% {
+    transform: translate(100%, 0);
+  }
+
+  50% {
+    transform: translate(100%, 100%);
+  }
+
+  82% {
+    transform: translate(0, 100%);
+  }
+}
+
+@keyframes tf-turn {
+  0%,
+  31.8% {
+    transform: rotate(90deg);
+  }
+
+  32.2%,
+  49.8% {
+    transform: rotate(180deg);
+  }
+
+  50.2%,
+  81.8% {
+    transform: rotate(270deg);
+  }
+
+  82.2%,
+  99.8% {
+    transform: rotate(360deg);
+  }
+
+  100% {
+    transform: rotate(450deg);
+  }
+}
+
+@keyframes tf-flare {
+  18% {
+    opacity: 1;
+  }
+}
+
+@keyframes tf-breathe {
+  50% {
+    opacity: var(--tf-low, 0.35);
+  }
+}
+
+@keyframes tf-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  30%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ---- Nebula Drift: a band of lit dust, two depths of stars, a comet ------ */
+:root[data-motion='drift'] .tf {
+  --tf-rail: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--glow-1) 46%, transparent) 50%,
+    color-mix(in srgb, var(--accent) 18%, transparent) 70%,
+    transparent
+  );
+  --tf-flow-on: block;
+  --tf-per: 240px;
+  --tf-dur: 46s;
+  --tf-flow:
+    radial-gradient(circle at 12% 30%, var(--accent-2) 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 31% 72%, var(--accent) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 55% 44%, #fff 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 74% 20%, var(--accent) 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 92% 66%, var(--accent-2) 0 0.7px, transparent 1.4px);
+  --tf-flow2-on: block;
+  --tf-per2: 380px;
+  --tf-dur2: 34s;
+  --tf-flow2:
+    radial-gradient(circle at 20% 55%, #fff 0 1.1px, transparent 2.6px),
+    radial-gradient(circle at 64% 36%, var(--accent-2) 0 1.3px, transparent 3px);
+  --tf-corner: radial-gradient(circle at 60% 60%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 72%);
+  --tf-run-on: block;
+  --tf-lap: 40s;
+}
+
+:root[data-motion='drift'] .tf-run > b::before {
+  content: '';
+  left: calc(50% - 1.5px);
+  top: 50%;
+  width: 3px;
+  height: 110px;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    #fff,
+    var(--accent-2) 10%,
+    color-mix(in srgb, var(--accent) 60%, transparent) 40%,
+    transparent
+  );
+}
+
+/* ---- Abyss Current: streams parting at the left edge and meeting at the
+   right, so the lower rail runs against the lap ----------------------------- */
+:root[data-motion='current'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 62%, transparent);
+  --tf-per: calc(var(--tf-f) * 15);
+  --tf-dur: 15s;
+  --tf-flow-on: block;
+  --tf-flow: linear-gradient(color-mix(in srgb, var(--accent) 78%, transparent), var(--accent-2));
+  --tf-flow-mask: url('/frame-stream.svg') 0 0 / auto 100% repeat-x;
+  --tf-flow2-on: block;
+  --tf-per2: calc(var(--tf-f) * 15);
+  --tf-dur2: 25s;
+  --tf-flow2: linear-gradient(color-mix(in srgb, var(--glow-1) 80%, transparent), var(--accent));
+  --tf-flow2-mask: url('/frame-stream.svg') calc(var(--tf-f) * 6) 0 / auto 100% repeat-x;
+  --tf-corner: radial-gradient(circle at 70% 70%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 76%);
+}
+
+:root[data-motion='current'] :is(.tf-b, .tf-l) > :is(b, i) {
+  animation-direction: reverse;
+}
+
+/* ---- Ember Rise: a coal bed, heat climbing the sides, sparks going up ---- */
+:root[data-motion='rise'] .tf {
+  --tf-back: rgb(18 4 3 / 72%);
+  --tf-per: 160px;
+  --tf-dur: 9s;
+  --tf-flow:
+    radial-gradient(circle at 18% 34%, var(--accent-2) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 46% 66%, var(--accent) 0 1.2px, transparent 2.6px),
+    radial-gradient(circle at 82% 48%, var(--accent-2) 0 0.8px, transparent 1.9px);
+}
+
+:root[data-motion='rise'] .tf-b {
+  background:
+    radial-gradient(ellipse 16px 9px at 20% 40%, color-mix(in srgb, var(--accent) 90%, transparent), transparent) 0 0 /
+      74px 100% repeat-x,
+    radial-gradient(ellipse 20px 10px at 70% 70%, color-mix(in srgb, var(--accent-2) 70%, transparent), transparent) 0
+      0 / 106px 100% repeat-x,
+    radial-gradient(ellipse 12px 8px at 50% 30%, color-mix(in srgb, var(--glow-1) 90%, transparent), transparent) 0 0 /
+      58px 100% repeat-x,
+    linear-gradient(#3a0d04, #1a0603);
+}
+
+:root[data-motion='rise'] .tf-b > b {
+  display: block;
+  left: 0;
+  background: linear-gradient(color-mix(in srgb, var(--accent-2) 46%, transparent), transparent);
+  animation: tf-breathe 3.4s ease-in-out infinite;
+}
+
+:root[data-motion='rise'] .tf-l {
+  background: linear-gradient(
+    90deg,
+    var(--accent),
+    color-mix(in srgb, var(--glow-1) 60%, transparent) 26%,
+    transparent 74%
+  );
+}
+
+:root[data-motion='rise'] .tf-r {
+  background: linear-gradient(
+    270deg,
+    var(--accent),
+    color-mix(in srgb, var(--glow-1) 60%, transparent) 26%,
+    transparent 74%
+  );
+}
+
+:root[data-motion='rise'] :is(.tf-l, .tf-r) > b {
+  display: block;
+}
+
+:root[data-motion='rise'] .tf-r > b {
+  animation-direction: reverse;
+}
+
+:root[data-motion='rise'] .tf-t {
+  background: linear-gradient(transparent 60%, color-mix(in srgb, var(--accent) 34%, transparent));
+}
+
+:root[data-motion='rise'] :is(.tf-br, .tf-bl) {
+  background: radial-gradient(circle, var(--accent-2), var(--accent) 40%, #3a0d04 80%);
+}
+
+/* ---- Bloodmoon Eclipse: a black limb, its corona, and the diamond bead --- */
+:root[data-motion='eclipse'] .tf {
+  --tf-radius: 10px;
+  --tf-run-on: block;
+  --tf-lap: 52s;
+}
+
+:root[data-motion='eclipse'] .tf::before {
+  inset: calc(var(--tf-f) * 0.26);
+  border: calc(var(--tf-f) * 0.38) solid #060002;
+  border-radius: 10px;
+  box-shadow:
+    0 0 3px 1px var(--accent),
+    0 0 12px 1px var(--glow-1),
+    inset 0 0 4px 1px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+:root[data-motion='eclipse'] .tf::after {
+  display: block;
+  inset: calc(var(--tf-f) * 0.26);
+  border-radius: 10px;
+  box-shadow:
+    0 0 7px 2px var(--accent),
+    inset 0 0 12px 2px color-mix(in srgb, var(--glow-1) 80%, transparent);
+  opacity: 0.9;
+  animation: tf-breathe 7s ease-in-out infinite;
+}
+
+:root[data-motion='eclipse'] .tf-run > b::before {
+  content: '';
+  inset: calc(var(--tf-f) * -0.35);
+  background: radial-gradient(
+    circle,
+    #fff 0 10%,
+    var(--accent-2) 20%,
+    color-mix(in srgb, var(--accent) 45%, transparent) 42%,
+    transparent 66%
+  );
+}
+
+/* ---- Aurora Curtains: light hanging inwards from the edge ---------------- */
+:root[data-motion='curtains'] .tf {
+  --tf-rail: linear-gradient(color-mix(in srgb, var(--accent) 46%, transparent), transparent 80%);
+  --tf-flow-on: block;
+  --tf-per: 330px;
+  --tf-dur: 38s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent,
+    var(--accent) 3%,
+    transparent 7% 11%,
+    color-mix(in srgb, var(--accent-2) 80%, transparent) 13%,
+    transparent 18%,
+    color-mix(in srgb, var(--accent) 70%, transparent) 25%,
+    var(--accent-2) 28%,
+    transparent 34% 42%,
+    var(--accent) 46%,
+    color-mix(in srgb, var(--accent) 40%, transparent) 52%,
+    transparent 58%,
+    color-mix(in srgb, var(--accent-2) 90%, transparent) 66%,
+    transparent 70% 78%,
+    var(--accent) 84%,
+    transparent 92%
+  );
+  --tf-flow-mask: linear-gradient(#000, rgb(0 0 0 / 60%) 45%, transparent 96%);
+  --tf-flow2-on: block;
+  --tf-per2: 250px;
+  --tf-dur2: 52s;
+  --tf-flow2: linear-gradient(
+    90deg,
+    transparent,
+    rgb(167 139 250 / 85%) 14%,
+    transparent 26% 44%,
+    rgb(167 139 250 / 70%) 60%,
+    transparent 78%
+  );
+  --tf-flow2-mask: linear-gradient(#000, transparent 80%);
+  --tf-corner: radial-gradient(
+    circle at 100% 100%,
+    transparent 20%,
+    color-mix(in srgb, var(--accent) 46%, transparent) 110%
+  );
+}
+
+:root[data-motion='curtains'] :is(.tf-l, .tf-b) > i {
+  animation-direction: reverse;
+}
+
+/* ---- Sapphire Night: constellations, and now and then a shooting star ---- */
+:root[data-motion='night'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 55%, transparent);
+  --tf-run-on: block;
+  --tf-lap: 34s;
+}
+
+:root[data-motion='night'] .tf-rail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent-2);
+  -webkit-mask: url('/frame-stars.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-stars.svg') 0 0 / auto 100% repeat-x;
+}
+
+:root[data-motion='night'] .tf-rail > :is(b, i) {
+  display: block;
+  left: 0;
+  background: radial-gradient(
+      circle at 18.33% 31%,
+      #fff 0 calc(var(--tf-f) * 0.1),
+      var(--accent) calc(var(--tf-f) * 0.15),
+      transparent calc(var(--tf-f) * 0.32)
+    )
+    0 0 / calc(var(--tf-f) * 15) 100% repeat-x;
+  -webkit-mask: none;
+  mask: none;
+  animation: tf-breathe 5s ease-in-out infinite;
+}
+
+:root[data-motion='night'] .tf-rail > i {
+  background-image: radial-gradient(
+    circle at 73.33% 75%,
+    #fff 0 calc(var(--tf-f) * 0.1),
+    var(--accent) calc(var(--tf-f) * 0.15),
+    transparent calc(var(--tf-f) * 0.32)
+  );
+  animation-duration: 7s;
+  animation-delay: -3s;
+}
+
+:root[data-motion='night'] .tf-corner {
+  background: radial-gradient(
+    circle,
+    #fff 0 calc(var(--tf-f) * 0.09),
+    var(--accent) calc(var(--tf-f) * 0.15),
+    transparent calc(var(--tf-f) * 0.38)
+  );
+}
+
+:root[data-motion='night'] .tf-run {
+  animation:
+    tf-lap var(--tf-lap) linear infinite,
+    tf-glimpse var(--tf-lap) linear infinite;
+}
+
+:root[data-motion='night'] .tf-run > b::before {
+  content: '';
+  left: calc(50% - 1px);
+  top: 50%;
+  width: 2px;
+  height: 90px;
+  background: linear-gradient(180deg, #fff, var(--accent-2) 14%, transparent);
+}
+
+@keyframes tf-glimpse {
+  0%,
+  8%,
+  24%,
+  56%,
+  72%,
+  100% {
+    opacity: 0;
+  }
+
+  12%,
+  20%,
+  60%,
+  68% {
+    opacity: 1;
+  }
+}
+
+/* ---- Orchid Bloom: petals along the edge, a flower on each corner -------- */
+:root[data-motion='bloom'] .tf {
+  --tf-rail:
+    radial-gradient(ellipse 11px 88% at 50% 0, var(--accent-2), var(--accent) 52%, var(--glow-1) 78%, transparent 80%) 0
+      0 / 22px 100% repeat-x,
+    radial-gradient(
+        ellipse 11px 70% at 50% 0,
+        color-mix(in srgb, var(--glow-1) 80%, transparent),
+        var(--glow-2) 70%,
+        transparent 74%
+      )
+      11px 0 / 22px 100% repeat-x;
+  --tf-flow-on: block;
+  --tf-per: 620px;
+  --tf-dur: 24s;
+  --tf-flow: linear-gradient(90deg, transparent 30%, rgb(255 255 255 / 34%) 50%, transparent 70%);
+}
+
+:root[data-motion='bloom'] .tf-corner::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  background: radial-gradient(circle, #fff3b8 0 13%, var(--accent-2) 16%, var(--accent) 60%);
+  -webkit-mask: url('/frame-flower.svg') center / 100% 100% no-repeat;
+  mask: url('/frame-flower.svg') center / 100% 100% no-repeat;
+  animation: tf-nod 9s ease-in-out infinite;
+}
+
+@keyframes tf-nod {
+  0%,
+  100% {
+    transform: rotate(-9deg) scale(0.96);
+  }
+
+  50% {
+    transform: rotate(9deg) scale(1.08);
+  }
+}
+
+/* ---- Gilded Sheen: one band of polished gold, light sliding round it ----- */
+:root[data-motion='sheen'] .tf {
+  --tf-radius: 11px;
+}
+
+:root[data-motion='sheen'] .tf::before {
+  inset: calc(var(--tf-f) * 0.28);
+  border: calc(var(--tf-f) * 0.3) solid transparent;
+  border-radius: 11px;
+  background: linear-gradient(
+      115deg,
+      #7a560f,
+      #f5c542 14%,
+      #fff0c0 20%,
+      #c8921d 30%,
+      #8d6512 46%,
+      #f0bf45 58%,
+      #fff0c0 64%,
+      #b9861b 74%,
+      #7a560f
+    )
+    border-box;
+  -webkit-mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+:root[data-motion='sheen'] .tf-rail {
+  -webkit-mask: linear-gradient(transparent 28%, #000 28% 58%, transparent 58%);
+  mask: linear-gradient(transparent 28%, #000 28% 58%, transparent 58%);
+}
+
+:root[data-motion='sheen'] .tf-rail > b {
+  display: block;
+  left: 0;
+  background: linear-gradient(100deg, transparent 36%, #fffdf2 50%, transparent 64%);
+  transform: translateX(-100%);
+  animation: tf-sweep 10s ease-in-out infinite;
+}
+
+:root[data-motion='sheen'] .tf-r > b {
+  animation-delay: 1.6s;
+}
+
+:root[data-motion='sheen'] .tf-b > b {
+  animation-delay: 2.6s;
+}
+
+:root[data-motion='sheen'] .tf-l > b {
+  animation-delay: 4.2s;
+}
+
+/* ---- Synthwave Grid: a lit lane between a pink and a blue rail ----------- */
+:root[data-motion='grid'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 80%, transparent);
+  --tf-rail: linear-gradient(
+    180deg,
+    var(--accent) 0 2px,
+    transparent 2px calc(100% - 2px),
+    var(--accent-2) calc(100% - 2px)
+  );
+  --tf-flow-on: block;
+  --tf-per: 160px;
+  --tf-dur: 13s;
+  --tf-flow: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent-2) 55%, transparent) 0 1px,
+    transparent 1px 20px
+  );
+  --tf-flow-mask: linear-gradient(transparent 2px, #000 2px calc(100% - 2px), transparent calc(100% - 2px));
+  --tf-corner: linear-gradient(135deg, #fff, var(--accent) 30%, #3b1470 52%, var(--accent-2) 74%, #fff);
+}
+
+:root[data-motion='grid'] .tf::after {
+  display: block;
+  box-shadow:
+    0 0 10px 1px color-mix(in srgb, var(--accent) 70%, transparent),
+    inset 0 0 8px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* ---- Acid Plasma: goo clinging to the edge, colour oozing through it ----- */
+:root[data-motion='plasma'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 66%, transparent);
+  --tf-rail: linear-gradient(
+    color-mix(in srgb, var(--accent) 60%, var(--glow-2)),
+    color-mix(in srgb, var(--accent) 30%, var(--glow-2))
+  );
+  --tf-rail-mask: url('/frame-goo.svg') 0 0 / auto 100% repeat-x;
+  --tf-flow-on: block;
+  --tf-per: 460px;
+  --tf-dur: 21s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent,
+    var(--accent-2) 22%,
+    var(--accent) 34%,
+    transparent 52%,
+    var(--glow-1) 72%,
+    transparent
+  );
+  --tf-corner: radial-gradient(
+    circle at 58% 58%,
+    var(--accent-2) 0 12%,
+    var(--accent) 30%,
+    var(--glow-2) 56%,
+    transparent 62%
+  );
+}
+
+:root[data-motion='plasma'] .tf-corner {
+  border-radius: 50%;
+  animation: tf-gulp 5.5s ease-in-out infinite;
+}
+
+:root[data-motion='plasma'] .tf-corner:is(.tf-tr, .tf-bl) {
+  animation-delay: -2.4s;
+}
+
+@keyframes tf-gulp {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* ---- Graphite Fog: brushed steel, screws, and haze passing over ---------- */
+:root[data-motion='fog'] .tf {
+  --tf-rail:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 255 255 / 7%) 0 1px,
+      transparent 1px 3px,
+      rgb(0 0 0 / 8%) 3px 4px,
+      transparent 4px 7px
+    ),
+    linear-gradient(180deg, #f1f3f7 0 1px, #a5abb5 1px, #747a85 40%, #474c55 78%, #1c1e22);
+  --tf-flow-on: block;
+  --tf-per: 560px;
+  --tf-dur: 36s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent 12%,
+    rgb(255 255 255 / 34%) 38%,
+    rgb(255 255 255 / 12%) 56%,
+    transparent 84%
+  );
+  --tf-corner: linear-gradient(135deg, #c3c8d1, #6b717b 55%, #33373e);
+}
+
+:root[data-motion='fog'] .tf-corner::after {
+  content: '';
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  background:
+    linear-gradient(38deg, transparent 43%, #16181c 43% 57%, transparent 57%),
+    radial-gradient(circle at 36% 30%, #e6e9ee, #7d838d 62%, #2b2e34);
+}
+
+/* ---- Christmas: a string of lights, two sets taking turns ---------------- */
+:root[data-motion='snow'] .tf-rail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #4f8a5b;
+  -webkit-mask: url('/frame-cord.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-cord.svg') 0 0 / auto 100% repeat-x;
+}
+
+:root[data-motion='snow'] .tf {
+  --tf-u: calc(var(--tf-f) / 16);
+  --tf-corner: radial-gradient(circle, #fff 0 8%, #ffd166 16%, rgb(255 209 102 / 35%) 34%, transparent 58%);
+}
+
+:root[data-motion='snow'] .tf-rail > :is(b, i) {
+  display: block;
+  left: 0;
+  -webkit-mask: none;
+  mask: none;
+  animation: tf-breathe 3.6s ease-in-out infinite;
+}
+
+:root[data-motion='snow'] .tf-rail > b {
+  background-image:
+    radial-gradient(circle at 12.5% 62%, #ffe1e4 0 1.6px, #ff4d5e 2.6px, rgb(255 77 94 / 30%) 4px, transparent 7px),
+    radial-gradient(circle at 62.5% 62%, #fff3d0 0 1.6px, #ffd166 2.6px, rgb(255 209 102 / 30%) 4px, transparent 7px);
+  background-size: calc(160 * var(--tf-u)) 100%;
+  background-repeat: repeat-x;
+}
+
+:root[data-motion='snow'] .tf-rail > i {
+  background-image:
+    radial-gradient(circle at 37.5% 62%, #dcffe4 0 1.6px, #5ad17a 2.6px, rgb(90 209 122 / 30%) 4px, transparent 7px),
+    radial-gradient(circle at 87.5% 62%, #e2efff 0 1.6px, #7fb8ff 2.6px, rgb(127 184 255 / 30%) 4px, transparent 7px);
+  background-size: calc(160 * var(--tf-u)) 100%;
+  background-repeat: repeat-x;
+  animation-delay: -1.8s;
+}
+
+/* ---- Starlight Warp: streaks racing round -------------------------------- */
+:root[data-motion='warp'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 70%, transparent);
+  --tf-flow-on: block;
+  --tf-per: 420px;
+  --tf-dur: 6.5s;
+  --tf-flow2-on: block;
+  --tf-per2: 300px;
+  --tf-dur2: 10s;
+  --tf-flow2: linear-gradient(
+    90deg,
+    transparent 20%,
+    color-mix(in srgb, var(--accent) 75%, transparent) 58%,
+    transparent 58.5%
+  );
+  --tf-flow2-mask: linear-gradient(transparent 76%, #000 76% 84%, transparent 84%);
+  --tf-corner: radial-gradient(circle at 50% 50%, #fff 0 8%, var(--accent) 22%, transparent 64%);
+}
+
+/* The streaks are placed one by one, so this layer tiles as a whole. */
+:root[data-motion='warp'] .tf-rail > b {
+  background:
+    linear-gradient(90deg, transparent, var(--accent-2) 98%, transparent) 20px 24% / 420px 1.5px repeat-x,
+    linear-gradient(90deg, transparent 50%, #fff 99%, transparent) 190px 62% / 420px 1.5px repeat-x,
+    linear-gradient(90deg, transparent 70%, var(--accent) 99%, transparent) 330px 42% / 420px 1px repeat-x;
+}
+
+/* ---- Amber Radar: the scope's bezel, a sweep lighting its ticks ---------- */
+:root[data-motion='radar'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 74%, transparent);
+  --tf-rail: color-mix(in srgb, var(--accent) 42%, transparent);
+  --tf-rail-mask:
+    repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 60px) 0 100% / 100% 76% no-repeat,
+    repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 12px) 0 100% / 100% 40% no-repeat,
+    linear-gradient(#000 0 0) 0 100% / 100% 1px no-repeat;
+  --tf-flow-on: block;
+  --tf-per: 1300px;
+  --tf-dur: 12s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent 52%,
+    var(--accent) 88%,
+    var(--accent-2) 94%,
+    #fff 95%,
+    transparent 95.2%
+  );
+}
+
+:root[data-motion='radar'] .tf-corner::before {
+  content: '';
+  position: absolute;
+  inset: 34% 0 0 34%;
+  border: 2px solid var(--accent);
+  border-right: none;
+  border-bottom: none;
+}
+
+/* ---- Coral Tide: two waves lapping at the video -------------------------- */
+:root[data-motion='tide'] .tf {
+  --tf-rail: linear-gradient(180deg, color-mix(in srgb, var(--glow-2) 80%, transparent), transparent 80%);
+  --tf-flow-on: block;
+  --tf-per: calc(var(--tf-f) * 10);
+  --tf-dur: 10s;
+  --tf-flow: linear-gradient(color-mix(in srgb, var(--glow-1) 70%, transparent), var(--accent));
+  --tf-flow-mask: url('/frame-wave.svg') 0 0 / auto 100% repeat-x;
+  --tf-flow2-on: block;
+  --tf-per2: calc(var(--tf-f) * 10);
+  --tf-dur2: 17s;
+  --tf-flow2: linear-gradient(transparent, color-mix(in srgb, var(--accent-2) 60%, transparent));
+  --tf-flow2-mask: url('/frame-wave.svg') calc(var(--tf-f) * 3.4) 0 / auto 100% repeat-x;
+  --tf-corner: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--glow-2) 80%, transparent),
+    color-mix(in srgb, var(--accent) 45%, transparent)
+  );
+}
+
+/* ---- Bayou Fireflies: a vine, flies resting on it, one on the wing ------- */
+:root[data-motion='fireflies'] .tf {
+  --tf-run-on: block;
+  --tf-lap: 58s;
+}
+
+:root[data-motion='fireflies'] .tf-rail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    color-mix(in srgb, var(--accent) 46%, #3b5d2a),
+    color-mix(in srgb, var(--accent) 22%, #2a4a22)
+  );
+  -webkit-mask: url('/frame-vine.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-vine.svg') 0 0 / auto 100% repeat-x;
+}
+
+:root[data-motion='fireflies'] .tf-rail > :is(b, i) {
+  display: block;
+  left: 0;
+  background: radial-gradient(
+      circle at 24% 40%,
+      #fff 0 1.1px,
+      var(--accent) 2.2px,
+      color-mix(in srgb, var(--accent) 34%, transparent) 4px,
+      transparent 8px
+    )
+    0 0 / 290px 100% repeat-x;
+  -webkit-mask: none;
+  mask: none;
+  --tf-low: 0;
+  animation: tf-breathe 4.6s ease-in-out infinite;
+}
+
+:root[data-motion='fireflies'] .tf-rail > i {
+  background-position: 170px 0;
+  background-size: 370px 100%;
+  animation-duration: 6.2s;
+  animation-delay: -2.6s;
+}
+
+:root[data-motion='fireflies'] .tf-run > b::before {
+  content: '';
+  inset: 0;
+  background: radial-gradient(
+    circle,
+    #fff 0 9%,
+    var(--accent-2) 16%,
+    color-mix(in srgb, var(--accent) 45%, transparent) 34%,
+    transparent 64%
+  );
+  --tf-low: 0.25;
+  animation: tf-breathe 2.2s ease-in-out infinite;
+}
+
+/* ---- New Year: a fuse; its spark goes round once a minute ---------------- */
+:root[data-motion='fireworks'] .tf {
+  --tf-rail: repeating-linear-gradient(60deg, #c9a24d 0 3px, #6d5420 3px 6px) 0 50% / 100% 5px no-repeat;
+  --tf-run-on: block;
+  --tf-lap: 60s;
+}
+
+:root[data-motion='fireworks'][data-frame='slim'] .tf {
+  --tf-rail: repeating-linear-gradient(60deg, #c9a24d 0 2px, #6d5420 2px 4px) 0 50% / 100% 3px no-repeat;
+}
+
+:root[data-motion='fireworks'] .tf-corner::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - var(--tf-f) * 0.31);
+  border-radius: 3px;
+  background: linear-gradient(135deg, #ffe9ae, #b7862b);
+  box-shadow: 0 0 8px rgb(255 209 102 / 53%);
+}
+
+:root[data-motion='fireworks'] .tf-corner::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--tf-f) * -2.4);
+  background: var(--accent);
+  -webkit-mask: url('/burst.svg') center / contain no-repeat;
+  mask: url('/burst.svg') center / contain no-repeat;
+  opacity: 0;
+  animation: tf-pop 60s linear infinite;
+}
+
+/* Each corner goes off as the spark passes it. */
+:root[data-motion='fireworks'] .tf-tr::before {
+  background: #6fa0ff;
+  animation-delay: 19.2s;
+}
+
+:root[data-motion='fireworks'] .tf-br::before {
+  animation-delay: 30s;
+}
+
+:root[data-motion='fireworks'] .tf-bl::before {
+  background: #6fa0ff;
+  animation-delay: 49.2s;
+}
+
+:root[data-motion='fireworks'] .tf-run > b::before {
+  content: '';
+  left: calc(50% - var(--tf-f) * 0.16);
+  top: 50%;
+  width: calc(var(--tf-f) * 0.32);
+  height: 120px;
+  background: linear-gradient(180deg, #fff, #ff9d2e 8%, #b34a10 45%, transparent);
+}
+
+:root[data-motion='fireworks'] .tf-run > b::after {
+  content: '';
+  inset: calc(var(--tf-f) * -0.5);
+  background: radial-gradient(circle, #fff 0 12%, #ffe9ae 20%, rgb(255 184 74 / 53%) 38%, transparent 66%);
+  animation: tf-spit 0.23s steps(2) infinite;
+}
+
+@keyframes tf-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+
+  0.5% {
+    opacity: 1;
+  }
+
+  2.6%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes tf-spit {
+  0% {
+    transform: scale(0.82);
+  }
+
+  50% {
+    transform: scale(1.15) rotate(38deg);
+  }
+}
+
+/* ---- Monsoon Rain: a window pane, drops running down its sides ----------- */
+:root[data-motion='rain'] .tf {
+  --tf-rail:
+    radial-gradient(circle at 12px 34%, rgb(255 255 255 / 55%) 0 0.6px, rgb(168 226 255 / 26%) 1.2px, transparent 1.7px)
+      0 0 / 53px 100% repeat-x,
+    radial-gradient(circle at 60px 70%, rgb(255 255 255 / 60%) 0 0.9px, rgb(168 226 255 / 30%) 1.7px, transparent 2.3px)
+      0 0 / 127px 100% repeat-x,
+    radial-gradient(circle at 20px 52%, rgb(255 255 255 / 40%) 0 0.5px, rgb(168 226 255 / 22%) 1px, transparent 1.4px) 0
+      0 / 31px 100% repeat-x,
+    radial-gradient(circle at 150px 40%, rgb(255 255 255 / 60%) 0 1.1px, rgb(168 226 255 / 32%) 2.2px, transparent 3px)
+      0 0 / 211px 100% repeat-x,
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 42%) 0 1px,
+      color-mix(in srgb, var(--accent) 22%, transparent) 1px,
+      rgb(10 22 34 / 60%) 60%,
+      color-mix(in srgb, var(--accent-2) 30%, transparent)
+    );
+  --tf-per: 210px;
+  --tf-dur: 4.6s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent 52%,
+    color-mix(in srgb, var(--accent-2) 50%, transparent) 78%,
+    #fff 80%,
+    transparent 81.5%
+  );
+  --tf-flow-mask:
+    linear-gradient(transparent 22%, #000 22% 34%, transparent 34%),
+    linear-gradient(transparent 62%, #000 62% 74%, transparent 74%);
+  --tf-corner: linear-gradient(135deg, rgb(255 255 255 / 40%), color-mix(in srgb, var(--accent) 20%, transparent));
+}
+
+:root[data-motion='rain'] :is(.tf-l, .tf-r) > b {
+  display: block;
+}
+
+/* Down on both sides: the left rail's own direction is up. */
+:root[data-motion='rain'] .tf-l > b {
+  background: linear-gradient(
+      270deg,
+      transparent 52%,
+      color-mix(in srgb, var(--accent-2) 50%, transparent) 78%,
+      #fff 80%,
+      transparent 81.5%
+    )
+    0 0 / 210px 100% repeat-x;
+  animation-direction: reverse;
+  animation-duration: 5.9s;
+}
+
+/* ---- Sakura: a flowering branch, petals coming loose --------------------- */
+:root[data-motion='petals'] .tf-rail::before,
+:root[data-motion='petals'] .tf-rail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+:root[data-motion='petals'] .tf-rail::before {
+  background: linear-gradient(#a8705e, #5d3a30);
+  -webkit-mask: url('/frame-branch.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-branch.svg') 0 0 / auto 100% repeat-x;
+}
+
+:root[data-motion='petals'] .tf-rail::after {
+  background: linear-gradient(90deg, var(--accent-2), var(--accent) 30%, #fff 55%, var(--accent)) 0 0 / 130px 100%;
+  -webkit-mask: url('/frame-blossom.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-blossom.svg') 0 0 / auto 100% repeat-x;
+}
+
+:root[data-motion='petals'] .tf {
+  --tf-flow-on: block;
+  --tf-per: 420px;
+  --tf-dur: 30s;
+  --tf-flow:
+    radial-gradient(ellipse 4px 2.2px at 18% 30%, var(--accent-2) 70%, transparent),
+    radial-gradient(ellipse 3.4px 2px at 57% 74%, var(--accent) 70%, transparent),
+    radial-gradient(ellipse 4px 2.4px at 84% 46%, #fff 70%, transparent);
+}
+
+:root[data-motion='petals'] .tf-corner::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  background: radial-gradient(circle, #ffe9a8 0 14%, #fff 18%, var(--accent) 62%);
+  -webkit-mask: url('/frame-flower.svg') center / 100% 100% no-repeat;
+  mask: url('/frame-flower.svg') center / 100% 100% no-repeat;
+  animation: tf-nod 11s ease-in-out infinite;
+}
+
+/* ---- Dune Sandstorm: drifts against the edge, grains blowing over -------- */
+:root[data-motion='sand'] .tf {
+  --tf-rail: linear-gradient(
+    180deg,
+    var(--glow-2),
+    color-mix(in srgb, var(--accent) 80%, var(--glow-1)) 78%,
+    var(--accent-2)
+  );
+  --tf-rail-mask: url('/frame-dune.svg') 0 0 / auto 100% repeat-x;
+  --tf-corner: linear-gradient(
+    135deg,
+    var(--glow-2),
+    color-mix(in srgb, var(--accent) 60%, var(--glow-2)) 46%,
+    transparent 76%
+  );
+}
+
+/* The grains blow past the drifts, so they need a rail without the mask. */
+:root[data-motion='sand'] .tf-rail {
+  -webkit-mask: none;
+  mask: none;
+  background: none;
+}
+
+:root[data-motion='sand'] .tf-rail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--tf-rail);
+  -webkit-mask: var(--tf-rail-mask);
+  mask: var(--tf-rail-mask);
+}
+
+:root[data-motion='sand'] .tf-rail > :is(b, i) {
+  display: block;
+  -webkit-mask: none;
+  mask: none;
+}
+
+:root[data-motion='sand'] .tf {
+  --tf-per: 260px;
+  --tf-dur: 7s;
+  --tf-per2: 190px;
+  --tf-dur2: 11s;
+  --tf-flow2:
+    radial-gradient(circle at 20% 74%, var(--accent-2) 0 0.7px, transparent 1.2px),
+    radial-gradient(circle at 58% 60%, var(--accent) 0 0.8px, transparent 1.3px),
+    radial-gradient(circle at 83% 84%, var(--accent-2) 0 0.6px, transparent 1.1px);
+}
+
+:root[data-motion='sand'] .tf-rail > b {
+  background:
+    linear-gradient(90deg, transparent 10%, color-mix(in srgb, var(--accent-2) 70%, transparent) 30%, transparent 31%) 0
+      66% / 260px 1px repeat-x,
+    linear-gradient(90deg, transparent 50%, color-mix(in srgb, var(--accent-2) 50%, transparent) 66%, transparent 67%) 0
+      84% / 260px 1px repeat-x;
+}
+
+/* ---- Terminal Cascade: a text-mode window, its cursor on the border ------ */
+:root[data-motion='cascade'] .tf {
+  --tf-a: calc(var(--tf-f) / 2 - 3px);
+  --tf-z: calc(var(--tf-f) / 2 + 1px);
+  --tf-rail:
+    linear-gradient(var(--accent) 0 0) 0 var(--tf-a) / 100% 1px no-repeat,
+    linear-gradient(var(--accent) 0 0) 0 var(--tf-z) / 100% 1px no-repeat;
+  --tf-run-on: block;
+  --tf-lap: 26s;
+}
+
+:root[data-motion='cascade'] :is(.tf-rail, .tf-corner) {
+  opacity: 0.75;
+}
+
+:root[data-motion='cascade'] .tf-corner {
+  overflow: hidden;
+}
+
+:root[data-motion='cascade'] .tf-corner::before,
+:root[data-motion='cascade'] .tf-corner::after {
+  content: '';
+  position: absolute;
+  left: var(--tf-a);
+  top: var(--tf-a);
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--accent);
+}
+
+:root[data-motion='cascade'] .tf-corner::after {
+  left: var(--tf-z);
+  top: var(--tf-z);
+}
+
+:root[data-motion='cascade'][data-frame='full'] .tf-title {
+  display: block;
+  left: 40px;
+  top: 0;
+  max-width: 40%;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--glow-deep);
+  color: var(--accent-2);
+  font:
+    700 calc(var(--tf-f) * 0.76) / var(--tf-f) 'JetBrains Mono',
+    ui-monospace,
+    monospace;
+}
+
+:root[data-motion='cascade'] .tf-run {
+  animation-timing-function: steps(64);
+}
+
+:root[data-motion='cascade'] .tf-run > b::before {
+  content: '';
+  inset: 1px 22%;
+  background: var(--accent-2);
+  box-shadow: 0 0 8px var(--accent);
+  animation: tf-blink 1s steps(1) infinite;
+}
+
+@keyframes tf-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ---- Opal Prism: cut glass with the spectrum sliding through it ---------- */
+:root[data-motion='prism'] .tf {
+  --tf-rail: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 90%) 0 1px,
+    rgb(255 255 255 / 34%) 1px,
+    rgb(255 255 255 / 5%) 38%,
+    rgb(20 20 42 / 30%) 60%,
+    rgb(255 255 255 / 26%) calc(100% - 1px),
+    rgb(255 255 255 / 80%) calc(100% - 1px)
+  );
+  --tf-flow-on: block;
+  --tf-per: 760px;
+  --tf-dur: 32s;
+  --tf-flow: linear-gradient(
+    90deg,
+    rgb(255 154 213 / 40%),
+    rgb(255 213 154 / 40%),
+    rgb(216 255 154 / 40%),
+    rgb(154 255 216 / 40%),
+    rgb(154 200 255 / 40%),
+    rgb(196 154 255 / 40%),
+    rgb(255 154 213 / 40%)
+  );
+  --tf-corner: conic-gradient(
+    from 225deg at 60% 60%,
+    #fff,
+    rgb(168 240 255 / 60%) 60deg,
+    rgb(255 154 213 / 70%) 150deg,
+    #fff 190deg,
+    rgb(196 168 255 / 60%) 280deg,
+    #fff
+  );
+}
+
+/* ---- Jade Koi: a pond's rim with two fish -------------------------------- */
+:root[data-motion='koi'] .tf {
+  --tf-rail: linear-gradient(180deg, #14614f, #0a3a30);
+  --tf-corner: linear-gradient(135deg, #14614f, #0a3a30);
+  --tf-flow-on: block;
+  --tf-per: 380px;
+  --tf-dur: 26s;
+  --tf-flow:
+    radial-gradient(
+      34px 58% at 60px 50%,
+      transparent 34%,
+      color-mix(in srgb, var(--accent-2) 42%, transparent) 42%,
+      transparent 54%,
+      transparent 72%,
+      color-mix(in srgb, var(--accent-2) 22%, transparent) 84%,
+      transparent 100%
+    ),
+    radial-gradient(
+      22px 38% at 250px 40%,
+      transparent 50%,
+      color-mix(in srgb, var(--accent-2) 34%, transparent) 66%,
+      transparent 100%
+    ),
+    linear-gradient(90deg, transparent, rgb(255 255 255 / 7%) 50%, transparent);
+  --tf-run-on: block;
+  --tf-run2-on: block;
+  --tf-lap: 48s;
+}
+
+:root[data-motion='koi'] .tf::after {
+  display: block;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+:root[data-motion='koi'] .tf-run > b::before {
+  content: '';
+  left: 50%;
+  top: 50%;
+  width: calc(var(--tf-f) * 0.82);
+  height: calc(var(--tf-f) * 1.72);
+  margin: calc(var(--tf-f) * -0.86) 0 0 calc(var(--tf-f) * -0.41);
+  background: linear-gradient(180deg, #fff 0 18%, #ff8a3c 18% 46%, #fff 46% 60%, #ff8a3c 60%);
+  -webkit-mask: url('/koi.svg') center / 100% 100% no-repeat;
+  mask: url('/koi.svg') center / 100% 100% no-repeat;
+  animation: tf-wag 1.1s ease-in-out infinite alternate;
+}
+
+:root[data-motion='koi'] .tf-run--2 > b::before {
+  background: linear-gradient(180deg, var(--accent-2) 0 40%, var(--accent) 40%);
+}
+
+@keyframes tf-wag {
+  from {
+    transform: rotate(-7deg);
+  }
+
+  to {
+    transform: rotate(7deg);
+  }
+}
+
+/* ---- Lagoon Caustics: a pool's tiled rim under moving light -------------- */
+:root[data-motion='caustics'] .tf {
+  --tf-u: calc(var(--tf-f) / 2);
+  --tf-rail:
+    linear-gradient(90deg, rgb(255 255 255 / 13%) 1px, transparent 1px) 0 0 / var(--tf-u) 100%,
+    linear-gradient(180deg, rgb(255 255 255 / 13%) 1px, transparent 1px) 0 0 / 100% var(--tf-u),
+    linear-gradient(180deg, color-mix(in srgb, var(--glow-1) 78%, #000), color-mix(in srgb, var(--glow-2) 85%, #000));
+  --tf-corner:
+    linear-gradient(90deg, rgb(255 255 255 / 13%) 1px, transparent 1px) 0 0 / var(--tf-u) 100%,
+    linear-gradient(180deg, rgb(255 255 255 / 13%) 1px, transparent 1px) 0 0 / 100% var(--tf-u), var(--glow-1);
+  --tf-flow-on: block;
+  --tf-per: 160px;
+  --tf-dur: 19s;
+  --tf-flow: linear-gradient(color-mix(in srgb, var(--accent-2) 52%, transparent) 0 0);
+  --tf-flow-mask: url('/caustics.svg') 0 0 / 160px repeat;
+  --tf-flow2-on: block;
+  --tf-per2: 110px;
+  --tf-dur2: 23s;
+  --tf-flow2: linear-gradient(rgb(255 255 255 / 26%) 0 0);
+  --tf-flow2-mask: url('/caustics.svg') 0 -40px / 110px repeat;
+}
+
+:root[data-motion='caustics'] .tf-rail > i {
+  animation-direction: reverse;
+}
+
+/* ---- Magma Lamp: cracked basalt, heat travelling along the seam ---------- */
+:root[data-motion='lava'] .tf {
+  --tf-back: #120507;
+  --tf-rail: #7a1c34;
+  --tf-rail-mask: url('/frame-crack.svg') 0 0 / auto 100% repeat-x;
+  --tf-flow-on: block;
+  --tf-per: 1100px;
+  --tf-dur: 16s;
+  --tf-flow: linear-gradient(90deg, transparent 20%, #ff6a3d 40%, #fff0c8 50%, #ff6a3d 60%, transparent 80%);
+}
+
+:root[data-motion='lava'] .tf::after {
+  display: block;
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 0 12px rgb(255 106 61 / 14%);
+}
+
+:root[data-motion='lava'] .tf-corner::before {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border-radius: 40% 60% 55% 45%;
+  background: radial-gradient(circle, #ffe6bf, #ff8a4d 38%, #d0306a 68%, transparent 72%);
+  animation: tf-breathe 10s ease-in-out infinite;
+}
+
+/* ---- Indigo Lanterns: lanterns on a line, warming in turn ---------------- */
+:root[data-motion='lanterns'] .tf-rail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(color-mix(in srgb, var(--accent) 60%, #6b4a2a), var(--accent));
+  -webkit-mask: url('/frame-lanterns.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-lanterns.svg') 0 0 / auto 100% repeat-x;
+}
+
+:root[data-motion='lanterns'] .tf-rail > :is(b, i) {
+  display: block;
+  left: 0;
+  background: radial-gradient(
+      ellipse 36% 70% at 25% 62%,
+      var(--accent-2),
+      color-mix(in srgb, var(--accent) 50%, transparent) 34%,
+      transparent 78%
+    )
+    0 0 / calc(var(--tf-f) * 7.5) 100% repeat-x;
+  -webkit-mask: none;
+  mask: none;
+  --tf-low: 0.12;
+  animation: tf-breathe 6s ease-in-out infinite;
+}
+
+:root[data-motion='lanterns'] .tf-rail > i {
+  background-position: calc(var(--tf-f) * 3.75) 0;
+  animation-delay: -3s;
+}
+
+/* They hang: under the video the line runs along its edge, and beside it only
+   the line and its lights show. */
+:root[data-motion='lanterns'] .tf-b {
+  transform: translate(var(--tf-f), calc(var(--tf-h) + var(--tf-f)));
+}
+
+:root[data-motion='lanterns'] :is(.tf-l, .tf-r)::before {
+  -webkit-mask: url('/frame-cord.svg') 0 50% / auto 80% repeat-x;
+  mask: url('/frame-cord.svg') 0 50% / auto 80% repeat-x;
+}
+
+:root[data-motion='lanterns'] :is(.tf-l, .tf-r) > :is(b, i) {
+  background-image: radial-gradient(
+    circle at 25% 40%,
+    var(--accent-2) 0 1.4px,
+    color-mix(in srgb, var(--accent) 46%, transparent) 2.6px,
+    transparent 8px
+  );
+}
+
+:root[data-motion='lanterns'] .tf {
+  --tf-corner: radial-gradient(
+    circle,
+    var(--accent-2) 0 12%,
+    color-mix(in srgb, var(--accent) 55%, transparent) 34%,
+    transparent 64%
+  );
+}
+
+/* ---- Neon Skyline: two bent glass tubes ---------------------------------- */
+:root[data-motion='skyline'] .tf {
+  --tf-radius: 9px;
+}
+
+:root[data-motion='skyline'] .tf::before {
+  inset: calc(var(--tf-f) * 0.16);
+  border: calc(var(--tf-f) * 0.19) solid #f6d4ff;
+  border-radius: 9px;
+  box-shadow:
+    0 0 4px 1px var(--accent),
+    0 0 12px 1px var(--accent),
+    inset 0 0 4px 1px var(--accent),
+    inset 0 0 10px var(--accent);
+  animation: tf-buzz 11s linear infinite;
+}
+
+:root[data-motion='skyline'] .tf::after {
+  display: block;
+  inset: calc(var(--tf-f) * 0.62);
+  border: calc(var(--tf-f) * 0.125) solid #c8f7ff;
+  border-radius: 5px;
+  box-shadow:
+    0 0 4px 1px #26c8ff,
+    inset 0 0 4px 1px #26c8ff;
+  opacity: 0.95;
+  animation: tf-buzz-2 17s linear infinite;
+}
+
+/* The clips that hold the tubes. */
+:root[data-motion='skyline'] .tf-corner::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 34px);
+  top: 0;
+  width: 6px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(#5b4a66, #231a2b);
+}
+
+:root[data-motion='skyline'] .tf--loading::before {
+  animation: tf-ignite 1.7s linear infinite;
+}
+
+:root[data-motion='skyline'] .tf--loading::after {
+  animation: tf-ignite 1.7s linear 0.35s infinite;
+}
+
+@keyframes tf-buzz {
+  0%,
+  61% {
+    opacity: 1;
+  }
+
+  61.4% {
+    opacity: 0.35;
+  }
+
+  61.8% {
+    opacity: 1;
+  }
+
+  62.6% {
+    opacity: 0.5;
+  }
+
+  63%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes tf-buzz-2 {
+  30%,
+  30.7% {
+    opacity: 0.95;
+  }
+
+  30.3% {
+    opacity: 0.2;
+  }
+
+  84%,
+  84.6% {
+    opacity: 0.95;
+  }
+
+  84.3% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes tf-ignite {
+  0%,
+  11%,
+  26%,
+  52% {
+    opacity: 0.1;
+  }
+
+  9%,
+  28% {
+    opacity: 0.9;
+  }
+
+  31%,
+  55% {
+    opacity: 0.2;
+  }
+
+  53% {
+    opacity: 0.6;
+  }
+
+  70%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---- Pulse Equalizer: LED meters ----------------------------------------- */
+:root[data-motion='equalizer'] .tf {
+  --tf-rail: linear-gradient(90deg, rgb(255 61 154 / 20%), rgb(24 184 216 / 18%) 50%, rgb(255 61 154 / 20%)) 0 50% /
+    100% 60% no-repeat;
+  --tf-rail-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px);
+}
+
+:root[data-motion='equalizer'] .tf-rail > b {
+  display: block;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  background: linear-gradient(90deg, #ff3d9a, #b06bff 22%, #18d8f0 50%, #b06bff 78%, #ff3d9a);
+  animation: tf-vu 2.9s ease-in-out infinite;
+}
+
+/* The sides fill from below: the left rail starts there, the right one ends. */
+:root[data-motion='equalizer'] :is(.tf-l, .tf-r) > b {
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #18d8f0, #b06bff 55%, #ff3d9a);
+  animation-name: tf-vu-side;
+}
+
+:root[data-motion='equalizer'] .tf-r > b {
+  transform-origin: 100% 50%;
+  background: linear-gradient(270deg, #18d8f0, #b06bff 55%, #ff3d9a);
+  animation-delay: -0.21s;
+}
+
+:root[data-motion='equalizer'] .tf-b > b {
+  animation-duration: 2.3s;
+}
+
+:root[data-motion='equalizer'] .tf-corner::before {
+  content: '';
+  position: absolute;
+  inset: 20%;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+@keyframes tf-vu {
+  0%,
+  100% {
+    transform: scaleX(0.3);
+  }
+
+  9% {
+    transform: scaleX(0.86);
+  }
+
+  18% {
+    transform: scaleX(0.5);
+  }
+
+  29% {
+    transform: scaleX(0.94);
+  }
+
+  41% {
+    transform: scaleX(0.42);
+  }
+
+  53% {
+    transform: scaleX(0.78);
+  }
+
+  66% {
+    transform: scaleX(0.35);
+  }
+
+  78% {
+    transform: scaleX(0.9);
+  }
+
+  90% {
+    transform: scaleX(0.55);
+  }
+}
+
+@keyframes tf-vu-side {
+  0%,
+  100% {
+    transform: scaleX(0.25);
+  }
+
+  9% {
+    transform: scaleX(0.8);
+  }
+
+  18% {
+    transform: scaleX(0.4);
+  }
+
+  29% {
+    transform: scaleX(0.96);
+  }
+
+  41% {
+    transform: scaleX(0.5);
+  }
+
+  53% {
+    transform: scaleX(0.7);
+  }
+
+  66% {
+    transform: scaleX(0.3);
+  }
+
+  78% {
+    transform: scaleX(0.88);
+  }
+
+  90% {
+    transform: scaleX(0.45);
+  }
+}
+
+/* ---- Honey Hive: a row of comb, honey warming its cells ------------------ */
+:root[data-motion='hive'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 88%, transparent);
+  --tf-rail: linear-gradient(color-mix(in srgb, var(--accent) 45%, var(--glow-2)), var(--glow-2));
+  --tf-rail-mask: url('/frame-hex.svg') 0 0 / auto 100% repeat-x;
+  --tf-flow-on: block;
+  --tf-per: 520px;
+  --tf-dur: 26s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent 8%,
+    var(--accent) 34%,
+    var(--accent-2) 46%,
+    var(--accent) 56%,
+    transparent 82%
+  );
+}
+
+:root[data-motion='hive'] .tf-corner::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  background: radial-gradient(circle at 40% 34%, var(--accent-2), var(--accent) 48%, #8a5a08);
+  -webkit-mask: url('/frame-hex.svg') center / contain no-repeat;
+  mask: url('/frame-hex.svg') center / contain no-repeat;
+}
+
+/* ---- Dusk Gliders: a dotted flight path and the plane flying it ---------- */
+:root[data-motion='gliders'] .tf {
+  --tf-rail: repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--accent) 62%, transparent) 0 7px,
+      transparent 7px 15px
+    )
+    0 50% / 100% 1.5px no-repeat;
+  --tf-corner: radial-gradient(
+    circle,
+    var(--accent-2) 0 12%,
+    transparent 16% 26%,
+    color-mix(in srgb, var(--accent) 70%, transparent) 28% 36%,
+    transparent 40%
+  );
+  --tf-run-on: block;
+  --tf-run2-on: block;
+  --tf-lap: 46s;
+}
+
+:root[data-motion='gliders'] .tf-run > b::before {
+  content: '';
+  left: calc(50% - 1px);
+  top: 70%;
+  width: 2px;
+  height: 100px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 70%), transparent);
+}
+
+:root[data-motion='gliders'] .tf-run > b::after {
+  content: '';
+  inset: calc(var(--tf-f) * -0.06);
+  background: linear-gradient(90deg, #fff 50%, var(--accent-2) 50%);
+  clip-path: polygon(50% 0, 96% 100%, 50% 78%, 4% 100%);
+}
+
+/* ---- Moss Contour: map lines, a light following the slope ---------------- */
+:root[data-motion='contour'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 60%, transparent);
+  --tf-rail: color-mix(in srgb, var(--accent) 40%, transparent);
+  --tf-rail-mask: url('/frame-topo.svg') 0 0 / auto 100% repeat-x;
+  --tf-flow-on: block;
+  --tf-per: 720px;
+  --tf-dur: 34s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent 14%,
+    var(--accent) 40%,
+    var(--accent-2) 52%,
+    var(--accent) 62%,
+    transparent 88%
+  );
+}
+
+:root[data-motion='contour'] .tf-corner {
+  background: repeating-radial-gradient(
+    circle at 100% 100%,
+    transparent 0 calc(var(--tf-f) * 0.2 - 1px),
+    color-mix(in srgb, var(--accent) 48%, transparent) calc(var(--tf-f) * 0.2 - 1px) calc(var(--tf-f) * 0.2)
+  );
+}
+
+:root[data-motion='contour'][data-frame='slim'] .tf-corner {
+  background: radial-gradient(
+    circle at 100% 100%,
+    transparent 0 calc(var(--tf-f) * 0.5 - 1px),
+    color-mix(in srgb, var(--accent) 48%, transparent) calc(var(--tf-f) * 0.5 - 1px) calc(var(--tf-f) * 0.5),
+    transparent calc(var(--tf-f) * 0.5)
+  );
+}
+
+/* ---- Ultraviolet Jellies: trailing tentacles, light pulsing down them ---- */
+:root[data-motion='jellies'] .tf {
+  --tf-back: color-mix(in srgb, var(--glow-deep) 62%, transparent);
+  --tf-rail: color-mix(in srgb, var(--accent) 52%, transparent);
+  --tf-rail-mask: url('/frame-tentacle.svg') 0 0 / auto 100% repeat-x;
+  --tf-flow-on: block;
+  --tf-per: 340px;
+  --tf-dur: 13s;
+  --tf-flow: linear-gradient(90deg, transparent 16%, var(--accent-2) 46%, #fff 52%, transparent 56%);
+  --tf-corner: radial-gradient(
+    circle,
+    var(--accent-2) 0 8%,
+    color-mix(in srgb, var(--accent) 60%, transparent) 40%,
+    transparent 72%
+  );
+}
+
+/* ---- The lines around the bars (lib/BarEdge.svelte) ----------------------
+
+   Three opt-in styles. The bars' own fills stay as they are. Each bar marks
+   its host with .edge-host; a seam between two bars is drawn once, and the
+   four seams around the video are the ones that move. */
+.bar-edge {
+  display: none;
+}
+
+:root[data-motion][data-bar-lines] .edge-host {
+  position: relative;
+}
+
+:root[data-motion][data-bar-lines] .bar-edge {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+:root[data-motion][data-bar-lines]:is([data-bar-lines='line'], [data-bar-lines='trim']) .edge-host {
+  border-color: var(--bl-border, transparent);
+}
+
+:root[data-motion][data-bar-lines='line'] {
+  --bl-border: color-mix(in srgb, var(--accent) 62%, transparent);
+}
+
+.bar-edge > i {
+  display: none;
+  position: absolute;
+  overflow: hidden;
+}
+
+/* The window's own edges. */
+.bar-edge--title > i:is(.be-t, .be-l, .be-r),
+.bar-edge--side > i:is(.be-l, .be-b),
+.bar-edge--chat > i:is(.be-r, .be-b),
+.bar-edge--status > i.be-b,
+.body:not(:has(> .sidebar)) .bar-edge:is(.bar-edge--status, .bar-edge--stacked) > i.be-l,
+:is(.main:not(:has(> .chat)), .mv-main:not(:has(> .mv-chat))) .bar-edge--status > i.be-r {
+  display: block;
+}
+
+.bar-edge--outline > i {
+  display: none !important;
+}
+
+.be-t,
+.be-b {
+  left: 0;
+  right: 0;
+  height: var(--bl-size, 1px);
+}
+
+.be-l,
+.be-r {
+  top: 0;
+  bottom: 0;
+  width: var(--bl-size, 1px);
+}
+
+.be-t {
+  top: 0;
+}
+
+.be-b {
+  bottom: 0;
+}
+
+.be-l {
+  left: 0;
+}
+
+.be-r {
+  right: 0;
+}
+
+/* Line: the bars' own hairlines in the theme's colour. Its light is
+   lib/SeamLight.svelte. */
+.bar-edge--line > i {
+  background: color-mix(in srgb, var(--accent) 62%, transparent);
+}
+
+.seam-light {
+  position: fixed;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.seam-light > i {
+  position: absolute;
+  overflow: hidden;
+}
+
+.seam-light u {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+/* Each strip ends where the video's side begins. */
+.sl-t,
+.sl-b {
+  left: 0;
+  right: 0;
+  height: 6px;
+}
+
+.sl-l,
+.sl-r {
+  top: 0;
+  bottom: 0;
+  width: 6px;
+}
+
+.sl-t {
+  bottom: 100%;
+}
+
+.sl-b {
+  top: 100%;
+}
+
+.sl-l {
+  right: 100%;
+}
+
+.sl-r {
+  left: 100%;
+}
+
+.sl-t > u {
+  background:
+    linear-gradient(90deg, transparent, var(--accent) 75%, #fff) right bottom / 200px 2px no-repeat,
+    linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) right bottom / 200px 6px
+      no-repeat;
+}
+
+.sl-r > u {
+  background:
+    linear-gradient(180deg, transparent, var(--accent) 75%, #fff) left bottom / 2px 200px no-repeat,
+    linear-gradient(180deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) left bottom / 6px 200px
+      no-repeat;
+}
+
+.sl-b > u {
+  background:
+    linear-gradient(270deg, transparent, var(--accent) 75%, #fff) left top / 200px 2px no-repeat,
+    linear-gradient(270deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) left top / 200px 6px
+      no-repeat;
+}
+
+.sl-l > u {
+  background:
+    linear-gradient(0deg, transparent, var(--accent) 75%, #fff) right top / 2px 200px no-repeat,
+    linear-gradient(0deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) right top / 6px 200px
+      no-repeat;
+}
+
+/* Outline: each bar's own rounded outline, a little way in; its content moves
+   in to clear it. A glow passes from bar to bar, clockwise. */
+:root[data-motion][data-bar-lines='outline'] :is(.sidebar, .chat, .mv-chat, .mv-statusbar).edge-host {
+  box-sizing: border-box;
+  padding: 6px;
+}
+
+:root[data-motion][data-bar-lines='outline'] .bar-edge {
+  inset: 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: 8px;
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--accent) 26%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+:root[data-motion][data-bar-lines='outline'] .bar-edge--title {
+  inset: 1px 2px;
+}
+
+/* Before a channel is joined the status bar is an empty strip. */
+:root[data-motion][data-bar-lines='outline'] .stream-info:not(:has(> .stream-info-row)) > .bar-edge {
+  visibility: hidden;
+}
+
+:root[data-motion][data-bar-lines='outline'][data-bar-motion] .bar-edge::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--accent-2);
+  border-radius: inherit;
+  box-shadow:
+    0 0 14px 1px var(--accent),
+    inset 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0;
+  animation: bl-pass 10s ease-in-out infinite;
+}
+
+:root[data-motion][data-bar-lines='outline'][data-bar-motion] .bar-edge--chat::after {
+  animation-name: bl-pass-chat;
+}
+
+:root[data-motion][data-bar-lines='outline'][data-bar-motion] .bar-edge--status::after {
+  animation-name: bl-pass-status;
+}
+
+:root[data-motion][data-bar-lines='outline'][data-bar-motion] .bar-edge--side::after {
+  animation-name: bl-pass-side;
+}
+
+/* One clock for all four bars, so each has its own quarter in its keyframes. */
+@keyframes bl-pass {
+  14% {
+    opacity: 1;
+  }
+
+  38% {
+    opacity: 0;
+  }
+}
+
+@keyframes bl-pass-chat {
+  25% {
+    opacity: 0;
+  }
+
+  39% {
+    opacity: 1;
+  }
+
+  63% {
+    opacity: 0;
+  }
+}
+
+@keyframes bl-pass-status {
+  50% {
+    opacity: 0;
+  }
+
+  64% {
+    opacity: 1;
+  }
+
+  88% {
+    opacity: 0;
+  }
+}
+
+@keyframes bl-pass-side {
+  0% {
+    opacity: 0.5;
+  }
+
+  13% {
+    opacity: 0;
+  }
+
+  75% {
+    opacity: 0;
+  }
+
+  89% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.5;
+  }
+}
+
+/* Trim: a thin strip of the theme's frame material. --bl-cross is the strip's
+   cross section (or --bl-x / --bl-y whole patterns); --bl-stops the light that
+   creeps along the seams, one per --bl-per, over --bl-dur. Slow and sparse on
+   purpose: the bars are always in view. */
+:root[data-motion][data-bar-lines='trim'] {
+  --bl-size: 3px;
+  --bl-cross: color-mix(in srgb, var(--accent) 70%, transparent), var(--glow-1);
+  --bl-x: linear-gradient(180deg, var(--bl-cross));
+  --bl-y: linear-gradient(90deg, var(--bl-cross));
+  --bl-stops: transparent 30%, var(--accent-2) 50%, transparent 70%;
+  --bl-per: 420px;
+  --bl-dur: 34s;
+  --bl-ease: linear;
+}
+
+.bar-edge--trim > :is(.be-t, .be-b) {
+  background: var(--bl-x);
+}
+
+.bar-edge--trim > :is(.be-l, .be-r) {
+  background: var(--bl-y);
+}
+
+.bar-edge--trim.bar-edge--title > .be-b,
+.bar-edge--trim.bar-edge--side > .be-r,
+.bar-edge--trim.bar-edge--status > .be-t,
+.bar-edge--trim.bar-edge--chat:not(.bar-edge--stacked) > .be-l,
+.bar-edge--trim.bar-edge--stacked > .be-t {
+  display: block;
+}
+
+.bar-edge u {
+  display: none;
+  position: absolute;
+}
+
+:root[data-bar-motion] .bar-edge--trim.bar-edge--title > .be-b > u,
+:root[data-bar-motion] .bar-edge--trim.bar-edge--side > .be-r > u,
+:root[data-bar-motion] .bar-edge--trim.bar-edge--status > .be-t > u,
+:root[data-bar-motion] .bar-edge--trim.bar-edge--chat > .be-l > u,
+:root[data-bar-motion] .bar-edge--trim.bar-edge--stacked > .be-t > u {
+  display: block;
+  will-change: transform;
+}
+
+.bar-edge :is(.be-t, .be-b) > u {
+  inset: 0 0 0 calc(var(--bl-per) * -1);
+  background: linear-gradient(90deg, var(--bl-stops)) 0 0 / var(--bl-per) 100% repeat-x;
+  animation: bl-creep-x var(--bl-dur) var(--bl-ease) infinite;
+}
+
+.bar-edge :is(.be-l, .be-r) > u {
+  inset: calc(var(--bl-per) * -1) 0 0;
+  background: linear-gradient(180deg, var(--bl-stops)) 0 0 / 100% var(--bl-per) repeat-y;
+  animation: bl-creep-y var(--bl-dur) var(--bl-ease) infinite;
+}
+
+@keyframes bl-creep-x {
+  to {
+    transform: translateX(var(--bl-per));
+  }
+}
+
+@keyframes bl-creep-y {
+  to {
+    transform: translateY(var(--bl-per));
+  }
+}
+
+:root[data-motion='drift'][data-bar-lines='trim'] {
+  --bl-cross: transparent, color-mix(in srgb, var(--accent) 70%, transparent) 50%, transparent;
+  --bl-stops: transparent 34%, color-mix(in srgb, var(--accent-2) 80%, transparent) 48%, #fff 50%, transparent 50.6%;
+  --bl-per: 560px;
+}
+
+:root[data-motion='current'][data-bar-lines='trim'] {
+  --bl-cross: var(--glow-1) 0 33%, transparent 33% 66%, var(--accent) 66%;
+}
+
+:root[data-motion='rise'][data-bar-lines='trim'] {
+  --bl-cross: #2a0a04, #5a1a08;
+  --bl-stops: transparent 18%, var(--accent) 42%, var(--accent-2) 50%, var(--accent) 58%, transparent 82%;
+  --bl-per: 300px;
+}
+
+:root[data-motion='eclipse'][data-bar-lines='trim'] {
+  --bl-cross: #060002 0 50%, color-mix(in srgb, var(--accent) 58%, transparent) 50%;
+  --bl-per: 520px;
+}
+
+:root[data-motion='curtains'][data-bar-lines='trim'] {
+  --bl-cross: color-mix(in srgb, var(--accent) 52%, transparent), color-mix(in srgb, #a78bfa 34%, transparent);
+  --bl-stops: transparent 10%, rgb(167 139 250 / 90%) 36%, var(--accent-2) 58%, transparent 90%;
+  --bl-per: 480px;
+}
+
+:root[data-motion='night'][data-bar-lines='trim'] {
+  --bl-x:
+    radial-gradient(circle at 20px 50%, #fff 0 1px, transparent 1.6px) 0 0 / 96px 100%,
+    linear-gradient(color-mix(in srgb, var(--accent) 60%, transparent) 0 0) 0 50% / 100% 1px no-repeat;
+  --bl-y:
+    radial-gradient(circle at 50% 20px, #fff 0 1px, transparent 1.6px) 0 0 / 100% 96px,
+    linear-gradient(color-mix(in srgb, var(--accent) 60%, transparent) 0 0) 50% 0 / 1px 100% no-repeat;
+  --bl-per: 560px;
+}
+
+:root[data-motion='bloom'][data-bar-lines='trim'] {
+  --bl-cross: color-mix(in srgb, var(--accent) 62%, transparent), var(--glow-1) 60%, var(--glow-2);
+  --bl-stops: transparent 24%, rgb(255 255 255 / 80%) 50%, transparent 76%;
+}
+
+:root[data-motion='sheen'][data-bar-lines='trim'] {
+  --bl-cross: #b5841f, #8a6212 55%, #4a340a;
+  --bl-stops: transparent 38%, #fffdf2 50%, transparent 62%;
+  --bl-per: 900px;
+  --bl-dur: 40s;
+}
+
+:root[data-motion='grid'][data-bar-lines='trim'] {
+  --bl-cross: var(--accent) 0 33%, transparent 33% 66%, var(--accent-2) 66%;
+  --bl-stops: transparent 36%, #fff 50%, transparent 64%;
+}
+
+:root[data-motion='plasma'][data-bar-lines='trim'] {
+  --bl-cross: color-mix(in srgb, var(--accent) 70%, var(--glow-2)), var(--glow-2);
+  --bl-stops: transparent 8%, var(--accent) 28%, var(--accent-2) 40%, transparent 58%, var(--glow-1) 78%, transparent;
+}
+
+:root[data-motion='fog'][data-bar-lines='trim'] {
+  --bl-cross: #9aa0aa, #5d626c 50%, #2b2e34;
+  --bl-stops: transparent 20%, rgb(255 255 255 / 70%) 50%, transparent 80%;
+  --bl-per: 620px;
+  --bl-dur: 46s;
+}
+
+:root[data-motion='snow'][data-bar-lines='trim'] {
+  --bl-x: repeating-linear-gradient(
+    90deg,
+    #b23a47 0 4px,
+    #24462d 4px 20px,
+    #b8954a 20px 24px,
+    #24462d 24px 40px,
+    #459a5c 40px 44px,
+    #24462d 44px 60px
+  );
+  --bl-y: repeating-linear-gradient(
+    180deg,
+    #b23a47 0 4px,
+    #24462d 4px 20px,
+    #b8954a 20px 24px,
+    #24462d 24px 40px,
+    #459a5c 40px 44px,
+    #24462d 44px 60px
+  );
+  --bl-stops: transparent 32%, rgb(255 255 255 / 85%) 50%, transparent 68%;
+}
+
+:root[data-motion='warp'][data-bar-lines='trim'] {
+  --bl-cross: transparent, var(--accent) 50%, transparent;
+  --bl-stops: transparent 20%, #fff 70%, transparent 70.6%;
+  --bl-dur: 26s;
+}
+
+:root[data-motion='radar'][data-bar-lines='trim'] {
+  --bl-x: repeating-linear-gradient(
+    90deg,
+    var(--accent) 0 1px,
+    color-mix(in srgb, var(--accent) 24%, transparent) 1px 12px
+  );
+  --bl-y: repeating-linear-gradient(
+    180deg,
+    var(--accent) 0 1px,
+    color-mix(in srgb, var(--accent) 24%, transparent) 1px 12px
+  );
+  --bl-stops: transparent 40%, var(--accent) 80%, #fff 82%, transparent 82.4%;
+  --bl-per: 620px;
+  --bl-dur: 36s;
+}
+
+:root[data-motion='tide'][data-bar-lines='trim'] {
+  --bl-cross:
+    var(--glow-1), color-mix(in srgb, var(--accent) 52%, transparent) 60%,
+    color-mix(in srgb, var(--accent-2) 44%, transparent);
+  --bl-stops: transparent 14%, rgb(255 255 255 / 75%) 46%, transparent 60%;
+  --bl-per: 260px;
+}
+
+:root[data-motion='fireflies'][data-bar-lines='trim'] {
+  --bl-cross: #35552a, #17291a;
+  --bl-stops: transparent 46%, var(--accent) 49%, #fff 50%, var(--accent) 51%, transparent 54%;
+  --bl-per: 380px;
+  --bl-dur: 44s;
+}
+
+:root[data-motion='fireworks'][data-bar-lines='trim'] {
+  --bl-x: repeating-linear-gradient(60deg, #c9a24d 0 3px, #6d5420 3px 6px);
+  --bl-y: repeating-linear-gradient(30deg, #c9a24d 0 3px, #6d5420 3px 6px);
+  --bl-stops: transparent 70%, #b34a10 78%, #ff9d2e 88%, #fff 90%, transparent 90.4%;
+  --bl-per: 760px;
+  --bl-dur: 50s;
+}
+
+:root[data-motion='rain'][data-bar-lines='trim'] {
+  --bl-cross: rgb(255 255 255 / 60%), color-mix(in srgb, var(--accent) 45%, transparent) 60%, transparent;
+  --bl-stops: transparent 40%, rgb(255 255 255 / 85%) 58%, transparent 59%;
+  --bl-per: 320px;
+}
+
+:root[data-motion='petals'][data-bar-lines='trim'] {
+  --bl-cross: #8d5a4a, #5d3a30;
+  --bl-stops: transparent 20%, var(--accent) 21% 24%, transparent 25% 60%, var(--accent-2) 61% 63%, transparent 64%;
+  --bl-per: 300px;
+  --bl-dur: 40s;
+}
+
+:root[data-motion='sand'][data-bar-lines='trim'] {
+  --bl-cross: color-mix(in srgb, var(--accent) 70%, transparent), var(--glow-1) 50%, var(--glow-2);
+  --bl-stops: transparent 12%, color-mix(in srgb, var(--glow-2) 70%, transparent) 40%, transparent 70%;
+  --bl-per: 280px;
+}
+
+:root[data-motion='cascade'][data-bar-lines='trim'] {
+  --bl-cross:
+    color-mix(in srgb, var(--accent) 70%, transparent) 0 33.3%, transparent 33.3% 66.6%,
+    color-mix(in srgb, var(--accent) 70%, transparent) 66.6%;
+  --bl-stops: transparent 0 40%, var(--accent-2) 40% 42%, transparent 42% 44%, var(--accent-2) 44% 50%, transparent 50%;
+  --bl-per: 480px;
+  --bl-ease: steps(60);
+}
+
+:root[data-motion='prism'][data-bar-lines='trim'] {
+  --bl-cross: rgb(255 255 255 / 58%), rgb(255 255 255 / 14%) 50%, rgb(255 255 255 / 40%);
+  --bl-stops:
+    transparent, rgb(255 154 213 / 80%) 20%, rgb(255 213 154 / 80%) 34%, rgb(154 255 216 / 80%) 52%,
+    rgb(154 200 255 / 80%) 68%, transparent;
+  --bl-per: 640px;
+}
+
+:root[data-motion='koi'][data-bar-lines='trim'] {
+  --bl-cross: #1f6b56, #4fa98a 45%, #0e4c40;
+  --bl-stops:
+    transparent 10%, rgb(255 255 255 / 70%) 24%, transparent 38% 55%, rgb(255 255 255 / 36%) 66%, transparent 78%;
+  --bl-per: 400px;
+}
+
+:root[data-motion='caustics'][data-bar-lines='trim'] {
+  --bl-x: repeating-linear-gradient(90deg, rgb(255 255 255 / 30%) 0 1px, var(--glow-1) 1px 10px);
+  --bl-y: repeating-linear-gradient(180deg, rgb(255 255 255 / 30%) 0 1px, var(--glow-1) 1px 10px);
+  --bl-stops: transparent 10%, var(--accent-2) 30%, transparent 44% 58%, rgb(255 255 255 / 60%) 72%, transparent 88%;
+}
+
+:root[data-motion='lava'][data-bar-lines='trim'] {
+  --bl-cross: #7a1c34, #7a1c34;
+  --bl-stops: transparent 18%, #ff6a3d 42%, #ffd9a0 50%, #ff6a3d 58%, transparent 82%;
+  --bl-per: 260px;
+  --bl-dur: 22s;
+}
+
+:root[data-motion='lanterns'][data-bar-lines='trim'] {
+  --bl-x:
+    radial-gradient(
+        circle at 30px 50%,
+        var(--accent-2) 0 1.4px,
+        color-mix(in srgb, var(--accent) 50%, transparent) 3px,
+        transparent 8px
+      )
+      0 0 / 60px 100%,
+    linear-gradient(color-mix(in srgb, var(--accent) 45%, transparent) 0 0) 0 50% / 100% 1px no-repeat;
+  --bl-y:
+    radial-gradient(
+        circle at 50% 30px,
+        var(--accent-2) 0 1.4px,
+        color-mix(in srgb, var(--accent) 50%, transparent) 3px,
+        transparent 8px
+      )
+      0 0 / 100% 60px,
+    linear-gradient(color-mix(in srgb, var(--accent) 45%, transparent) 0 0) 50% 0 / 1px 100% no-repeat;
+}
+
+:root[data-motion='skyline'][data-bar-lines='trim'] {
+  --bl-cross:
+    color-mix(in srgb, var(--accent) 46%, transparent), color-mix(in srgb, #f6d4ff 72%, transparent) 50%,
+    color-mix(in srgb, var(--accent) 46%, transparent);
+  --bl-stops: transparent 34%, rgb(255 255 255 / 85%) 50%, transparent 66%;
+  --bl-per: 640px;
+  --bl-dur: 38s;
+}
+
+:root[data-motion='equalizer'][data-bar-lines='trim'] {
+  --bl-x: repeating-linear-gradient(90deg, rgb(255 61 154 / 42%) 0 6px, transparent 6px 9px);
+  --bl-y: repeating-linear-gradient(180deg, rgb(24 184 216 / 42%) 0 6px, transparent 6px 9px);
+  --bl-stops:
+    #ff3d9a 0 1.2%, transparent 1.2% 1.8%, #ff6fb5 1.8% 3%, transparent 3% 3.6%, #ffa6d2 3.6% 4.8%,
+    transparent 4.8% 5.4%, #fff 5.4% 6.6%, transparent 6.6%;
+  --bl-per: 504px;
+  --bl-dur: 30s;
+  --bl-ease: steps(56);
+}
+
+:root[data-motion='hive'][data-bar-lines='trim'] {
+  --bl-cross:
+    color-mix(in srgb, var(--accent) 60%, transparent), color-mix(in srgb, var(--accent) 36%, var(--glow-2)) 50%,
+    var(--glow-2);
+  --bl-stops: transparent 18%, var(--accent-2) 50%, transparent 82%;
+  --bl-per: 340px;
+  --bl-dur: 30s;
+}
+
+:root[data-motion='gliders'][data-bar-lines='trim'] {
+  --bl-x: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 16px) 0 50% / 100% 1px no-repeat;
+  --bl-y: repeating-linear-gradient(180deg, var(--accent) 0 8px, transparent 8px 16px) 50% 0 / 1px 100% no-repeat;
+  --bl-stops: transparent 30%, rgb(255 255 255 / 80%) 60%, transparent 60.6%;
+}
+
+:root[data-motion='contour'][data-bar-lines='trim'] {
+  --bl-cross:
+    color-mix(in srgb, var(--accent) 60%, transparent) 0 33%, transparent 33% 66%,
+    color-mix(in srgb, var(--accent) 35%, transparent) 66%;
+}
+
+:root[data-motion='jellies'][data-bar-lines='trim'] {
+  --bl-cross: var(--accent), color-mix(in srgb, var(--accent) 30%, transparent);
+  --bl-stops: transparent 20%, var(--accent-2) 48%, #fff 50%, transparent 54%;
+}
+
+/* ---- The active channel in the favorites (lib/Sidebar.svelte) ------------ */
+.fav-marker {
+  display: none;
+}
+
+:root[data-motion] .sidebar .fav--active {
+  isolation: isolate;
+  background: transparent;
+  border-left-color: transparent;
+}
+
+:root[data-motion] .sidebar .fav--active:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+:root[data-motion] .fav-marker {
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 -3px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 26%, transparent),
+    color-mix(in srgb, var(--accent) 5%, transparent)
+  );
+}
+
+:root[data-motion] .fav-marker::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  box-shadow: 0 0 10px var(--accent);
+}
+
+.fav-marker > i {
+  position: absolute;
+  overflow: hidden;
+}
+
+.fav-marker u {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  /* Longhands: a shorthand without a name is minified to `none`. */
+  animation-duration: 5.2s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.fm-t,
+.fm-b {
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+
+.fm-l,
+.fm-r {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+
+.fm-t {
+  top: 0;
+}
+
+.fm-b {
+  bottom: 0;
+}
+
+.fm-l {
+  left: 0;
+}
+
+.fm-r {
+  right: 0;
+}
+
+.fm-t > u {
+  background: linear-gradient(90deg, transparent, var(--accent) 70%, #fff) right / 80px 100% no-repeat;
+  animation-name: fm-t;
+}
+
+.fm-r > u {
+  background: linear-gradient(180deg, transparent, var(--accent) 70%, #fff) bottom / 100% 80px no-repeat;
+  animation-name: fm-r;
+}
+
+.fm-b > u {
+  background: linear-gradient(270deg, transparent, var(--accent) 70%, #fff) left / 80px 100% no-repeat;
+  animation-name: fm-b;
+}
+
+.fm-l > u {
+  background: linear-gradient(0deg, transparent, var(--accent) 70%, #fff) top / 100% 80px no-repeat;
+  animation-name: fm-l;
+}
+
+@keyframes fm-t {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  40% {
+    transform: translateX(0);
+  }
+
+  54%,
+  100% {
+    transform: translateX(80px);
+  }
+}
+
+@keyframes fm-r {
+  0%,
+  40% {
+    transform: translateY(-100%);
+  }
+
+  50% {
+    transform: translateY(0);
+  }
+
+  64%,
+  100% {
+    transform: translateY(80px);
+  }
+}
+
+@keyframes fm-b {
+  0%,
+  50% {
+    transform: translateX(100%);
+  }
+
+  90% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(-60px);
+  }
+}
+
+@keyframes fm-l {
+  0% {
+    transform: translateY(0);
+  }
+
+  14% {
+    transform: translateY(-80px);
+  }
+
+  14.01%,
+  90% {
+    transform: translateY(100%);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* ---- Keyboard focus (lib/FocusBrackets.svelte) --------------------------- */
+:root[data-motion].ks-focus-brackets :focus-visible {
+  outline: none !important;
+}
+
+.focus-brackets {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9500;
+  visibility: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px var(--accent));
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    width 180ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    height 180ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.focus-brackets > i {
+  position: absolute;
+  width: min(10px, 50%);
+  height: min(10px, 50%);
+  box-sizing: border-box;
+  border: 2px solid var(--accent-2, var(--accent));
+}
+
+.focus-brackets > :nth-child(1) {
+  left: 0;
+  top: 0;
+  border-right: none;
+  border-bottom: none;
+}
+
+.focus-brackets > :nth-child(2) {
+  right: 0;
+  top: 0;
+  border-left: none;
+  border-bottom: none;
+}
+
+.focus-brackets > :nth-child(3) {
+  right: 0;
+  bottom: 0;
+  border-left: none;
+  border-top: none;
+}
+
+.focus-brackets > :nth-child(4) {
+  left: 0;
+  bottom: 0;
+  border-right: none;
+  border-top: none;
+}
+
+/* Reduced motion keeps every frame, line and marker and stops what moves. */
+@media (prefers-reduced-motion: reduce) {
+  .tf,
+  .tf *,
+  .tf::before,
+  .tf::after,
+  .tf *::before,
+  .tf *::after,
+  .bar-edge::after,
+  .bar-edge u,
+  .fav-marker u {
+    animation: none !important;
+  }
+
+  .seam-light {
+    display: none;
+  }
+
+  .focus-brackets {
+    transition: none;
+  }
+}

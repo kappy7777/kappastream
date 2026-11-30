@@ -14,6 +14,7 @@
     type ThemeId,
     type ThemeMeta,
   } from './settings.svelte.ts'
+  import type { BarLines, ThemeFrameSize } from './theme-fx'
   import { favoritesStore, type FavoriteStatus } from './favorites.svelte'
   import { dialogFocus } from './dialog-focus'
   import { sleepTimer, formatSleepRemaining, SLEEP_PRESETS } from './sleep-timer.svelte'
@@ -164,6 +165,19 @@
     section = 'appearance'
     collapseThemeGroups()
   }
+
+  // The animated themes' opt-in extras (theme-frames.css).
+  const FRAME_CHOICES: ReadonlyArray<{ id: ThemeFrameSize; label: () => string }> = [
+    { id: 'off', label: () => t('settings_frameOff') },
+    { id: 'slim', label: () => t('settings_frameSlim') },
+    { id: 'full', label: () => t('settings_frameFull') },
+  ]
+  const BAR_LINE_CHOICES: ReadonlyArray<{ id: BarLines; label: () => string }> = [
+    { id: 'off', label: () => t('settings_frameOff') },
+    { id: 'line', label: () => t('settings_barLinesLine') },
+    { id: 'outline', label: () => t('settings_barLinesOutline') },
+    { id: 'trim', label: () => t('settings_barLinesTrim') },
+  ]
 
   // ---- Custom themes ---------------------------------------------------------
   // undefined = editor closed; null = creating a NEW theme; a CustomTheme =
@@ -771,6 +785,51 @@
                 </div>
               {/if}
             {/each}
+
+            <div class="subgroup-label">{t('settings_animExtras')}</div>
+            <p class="sort-hint">{t('settings_animExtrasHint')}</p>
+            <div class="extra-row">
+              <div class="toggle-label" id="theme-frame-label">
+                {t('settings_themeFrame')}
+                <span class="toggle-hint">{t('settings_themeFrameHint')}</span>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="theme-frame-label">
+                {#each FRAME_CHOICES as choice (choice.id)}
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    class:seg-btn--active={settings.themeFrame === choice.id}
+                    role="radio"
+                    aria-checked={settings.themeFrame === choice.id}
+                    onclick={() => settings.setThemeFrame(choice.id)}>{choice.label()}</button
+                  >
+                {/each}
+              </div>
+            </div>
+            <div class="extra-row">
+              <div class="toggle-label" id="bar-lines-label">{t('settings_barLines')}</div>
+              <div class="seg" role="radiogroup" aria-labelledby="bar-lines-label">
+                {#each BAR_LINE_CHOICES as choice (choice.id)}
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    class:seg-btn--active={settings.barLines === choice.id}
+                    role="radio"
+                    aria-checked={settings.barLines === choice.id}
+                    onclick={() => settings.setBarLines(choice.id)}>{choice.label()}</button
+                  >
+                {/each}
+              </div>
+            </div>
+            {#if settings.barLines !== 'off'}
+              {@render toggleRow(
+                'bar-lines-motion-label',
+                t('settings_barLinesMotion'),
+                t('settings_barLinesMotionHint'),
+                settings.barLinesMotion,
+                () => settings.toggleBarLinesMotion(),
+              )}
+            {/if}
 
             <div class="subgroup-label">{t('settings_customThemes')}</div>
             <div class="seg" role="group" aria-label={t('settings_customThemes')}>
@@ -1865,6 +1924,14 @@
     border: 1px solid var(--border);
     border-radius: 4px;
     overflow: hidden;
+  }
+
+  /* A choice row of the animated theme extras: label above its segments. */
+  .extra-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 0;
   }
 
   .seg-btn {
