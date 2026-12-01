@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { THEMES } from './settings.svelte'
-import { applyThemeExtras, FRAME_SPEED_MAX, FRAME_SPEED_MIN, THEME_FRAME_INSET } from './theme-fx'
+import { applyThemeExtras, BAR_LINES, FRAME_SPEED_MAX, FRAME_SPEED_MIN, THEME_FRAME_INSET } from './theme-fx'
 import {
   easePace,
   frameAnimationRate,
@@ -66,6 +66,21 @@ describe('theme frames', () => {
     for (const m of css.matchAll(/([^{}]*\.edge-host[^{}]*)\{([^{}]*)\}/g)) {
       expect(m[2], m[1].trim()).not.toMatch(/background|opacity|filter/)
     }
+  })
+
+  it('the bar lines all change together and none runs past the video', () => {
+    const lines = css.slice(css.indexOf('.bar-edge {'), css.indexOf('.fav-marker {'))
+    for (const bar of ['title', 'side', 'chat', 'status'])
+      for (const m of lines.matchAll(new RegExp(`[^{}]*bar-edge--${bar}[^{}]*\\{([^{}]*)\\}`, 'g')))
+        expect(m[1], m[0].trim()).not.toMatch(/animation-(name|delay|duration)/)
+    const used = [...lines.matchAll(/animation: (bl-[\w-]+) (\S+)/g)].map((m) => [m[1], m[2]])
+    expect(new Set(used.map(([name]) => name))).toEqual(new Set(['bl-breathe', 'bl-hue-x', 'bl-hue-y']))
+    for (const [name, duration] of used)
+      if (duration!.endsWith('s')) expect(parseFloat(duration!), name).toBeGreaterThan(15)
+  })
+
+  it('every bar line style has its block', () => {
+    for (const style of BAR_LINES.filter((l) => l !== 'off')) expect(css).toContain(`[data-bar-lines='${style}']`)
   })
 
   it('a still frame runs no animation, and shows no runner of its own accord', () => {

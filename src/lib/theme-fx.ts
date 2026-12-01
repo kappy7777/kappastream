@@ -42,8 +42,8 @@ export type MvFrames = 'gallery' | 'thin' | 'grid'
 export const MV_FRAMES: readonly MvFrames[] = ['gallery', 'thin', 'grid']
 
 /** The style of the lines around the app's bars under an animated theme. */
-export type BarLines = 'off' | 'line' | 'outline' | 'trim'
-export const BAR_LINES: readonly BarLines[] = ['off', 'line', 'outline', 'trim']
+export type BarLines = 'off' | 'line' | 'slow' | 'outline' | 'corners' | 'trim'
+export const BAR_LINES: readonly BarLines[] = ['off', 'line', 'slow', 'outline', 'corners', 'trim']
 
 /** The room a frame takes on each side of the video, in css px: its own
  *  thickness plus the gap to the bars (--tf-f and --tf-g in theme-frames.css,

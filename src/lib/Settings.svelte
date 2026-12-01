@@ -225,7 +225,9 @@
   const BAR_LINE_CHOICES: ReadonlyArray<{ id: BarLines; label: () => string }> = [
     { id: 'off', label: () => t('settings_frameOff') },
     { id: 'line', label: () => t('settings_barLinesLine') },
+    { id: 'slow', label: () => t('settings_barLinesSlow') },
     { id: 'outline', label: () => t('settings_barLinesOutline') },
+    { id: 'corners', label: () => t('settings_barLinesCorners') },
     { id: 'trim', label: () => t('settings_barLinesTrim') },
   ]
 
@@ -977,7 +979,12 @@
                 <span id="bar-lines-label">{t('settings_barLines')}</span>
                 <span class="toggle-hint" id="bar-lines-hint">{t('settings_barLinesHint')}</span>
               </div>
-              <div class="seg" role="radiogroup" aria-labelledby="bar-lines-label" aria-describedby="bar-lines-hint">
+              <div
+                class="seg seg--grid"
+                role="radiogroup"
+                aria-labelledby="bar-lines-label"
+                aria-describedby="bar-lines-hint"
+              >
                 {#each BAR_LINE_CHOICES as choice (choice.id)}
                   <button
                     type="button"
@@ -2168,6 +2175,20 @@
 
   .seg-btn:last-child {
     border-right: none;
+  }
+
+  /* Too many choices for one row: three to a row. */
+  .seg--grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .seg--grid .seg-btn:nth-child(3n) {
+    border-right: none;
+  }
+
+  .seg--grid .seg-btn:nth-child(-n + 3) {
+    border-bottom: 1px solid var(--border);
   }
 
   .seg-btn:hover:not(.seg-btn--active) {

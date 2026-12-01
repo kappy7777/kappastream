@@ -89,7 +89,6 @@
   import ThemeBackdrop from './lib/ThemeBackdrop.svelte'
   import ThemeFrame from './lib/ThemeFrame.svelte'
   import BarEdge from './lib/BarEdge.svelte'
-  import SeamLight from './lib/SeamLight.svelte'
   import FocusBrackets from './lib/FocusBrackets.svelte'
   import StartStage from './lib/StartStage.svelte'
   import {
@@ -1381,16 +1380,6 @@
     const r = nativeVideoActive && nativeSurfaceRect ? nativeSurfaceRect : videoContentRect
     return r.w < 2 || r.h < 2 ? null : frameRectIn(r, foldBox, zoomK)
   })
-  // The area the bars enclose, for the light of the "Line" bar lines.
-  const seamRect = $derived.by(() => {
-    if (settings.barLines !== 'line' || !settings.barLinesMotion) return null
-    if (settings.themeMotion === undefined || isFullscreen) return null
-    // Scrolled, the fold's top seam is gone under the title bar: no loop.
-    if (!multiView && foldBox.y < stageClipTop - 1) return null
-    const r = multiView ? themeFocus() : foldBox
-    return r && r.w > 240 && r.h > 240 ? frameRectIn(r, { x: 0, y: 0 }, zoomK) : null
-  })
-
   // The animated themes frame the video picture (lib/theme-focus.svelte.ts).
   // Multi-view publishes its grid instead; playerBox goes stale while the
   // single view is unmounted, so the player entry clears there.
@@ -3952,9 +3941,6 @@
     </div>
   {/if}
 
-  {#if seamRect}
-    <SeamLight {...seamRect} />
-  {/if}
   <FocusBrackets {zoomK} />
 
   <!-- Hidden probe used to measure the zoom factor (see zoomK). Never visible. -->

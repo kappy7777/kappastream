@@ -1998,9 +1998,10 @@
 
 /* ---- The lines around the bars (lib/BarEdge.svelte) ----------------------
 
-   Three opt-in styles. The bars' own fills stay as they are. Each bar marks
-   its host with .edge-host; a seam between two bars is drawn once, and the
-   four seams around the video are the ones that move. */
+   Five opt-in styles. The bars' own fills stay as they are. Each bar marks
+   its host with .edge-host; a seam between two bars is drawn once. What moves
+   stays in the corner of the eye for hours, so nothing runs past the video:
+   the lines change slowly, all of them together. */
 .bar-edge {
   display: none;
 }
@@ -2017,7 +2018,8 @@
   pointer-events: none;
 }
 
-:root[data-motion][data-bar-lines]:is([data-bar-lines='line'], [data-bar-lines='trim']) .edge-host {
+:root[data-motion][data-bar-lines]:is([data-bar-lines='line'], [data-bar-lines='slow'], [data-bar-lines='trim'])
+  .edge-host {
   border-color: var(--bl-border, transparent);
 }
 
@@ -2041,8 +2043,22 @@
   display: block;
 }
 
+.bar-edge u {
+  display: none;
+  position: absolute;
+}
+
 .bar-edge--outline > i {
   display: none !important;
+}
+
+/* The seams around the video, for the styles that draw them as strips. */
+.bar-edge:is(.bar-edge--line, .bar-edge--slow, .bar-edge--trim).bar-edge--title > .be-b,
+.bar-edge:is(.bar-edge--line, .bar-edge--slow, .bar-edge--trim).bar-edge--side > .be-r,
+.bar-edge:is(.bar-edge--line, .bar-edge--slow, .bar-edge--trim).bar-edge--status > .be-t,
+.bar-edge:is(.bar-edge--line, .bar-edge--slow, .bar-edge--trim).bar-edge--chat:not(.bar-edge--stacked) > .be-l,
+.bar-edge:is(.bar-edge--line, .bar-edge--slow, .bar-edge--trim).bar-edge--stacked > .be-t {
+  display: block;
 }
 
 .be-t,
@@ -2075,90 +2091,187 @@
   right: 0;
 }
 
-/* Line: the bars' own hairlines in the theme's colour. Its light is
-   lib/SeamLight.svelte. */
+/* Line: the bars' own hairlines in the theme's colour, brightening and dimming
+   together. The seams' strips only carry that light; the hairline is the
+   bar's border. */
 .bar-edge--line > i {
   background: color-mix(in srgb, var(--accent) 62%, transparent);
 }
 
-.seam-light {
-  position: fixed;
-  z-index: 1;
-  pointer-events: none;
+.bar-edge--line.bar-edge--title > .be-b,
+.bar-edge--line.bar-edge--side > .be-r,
+.bar-edge--line.bar-edge--status > .be-t,
+.bar-edge--line.bar-edge--chat:not(.bar-edge--stacked) > .be-l,
+.bar-edge--line.bar-edge--stacked > .be-t {
+  background: none;
 }
 
-.seam-light > i {
-  position: absolute;
-  overflow: hidden;
-}
-
-.seam-light u {
-  position: absolute;
+.bar-edge--line u {
   inset: 0;
+  background: var(--accent-2);
+  opacity: 0;
+}
+
+/* The light's glow reaches a little way into the bar. */
+:root[data-motion][data-bar-lines='line'] .bar-edge--title > .be-b,
+:root[data-motion][data-bar-lines='line'] .bar-edge--status > .be-t,
+:root[data-motion][data-bar-lines='line'] .bar-edge--stacked > .be-t {
+  height: 7px;
+}
+
+:root[data-motion][data-bar-lines='line'] .bar-edge--side > .be-r,
+:root[data-motion][data-bar-lines='line'] .bar-edge--chat:not(.bar-edge--stacked) > .be-l {
+  width: 7px;
+}
+
+.bar-edge--line {
+  --bl-light: var(--accent-2) 0 1px, color-mix(in srgb, var(--accent) 48%, transparent) 1px, transparent;
+}
+
+.bar-edge--line.bar-edge--title > .be-b > u {
+  background: linear-gradient(0deg, var(--bl-light));
+}
+
+.bar-edge--line.bar-edge--status > .be-t > u,
+.bar-edge--line.bar-edge--stacked > .be-t > u {
+  background: linear-gradient(180deg, var(--bl-light));
+}
+
+.bar-edge--line.bar-edge--side > .be-r > u {
+  background: linear-gradient(270deg, var(--bl-light));
+}
+
+.bar-edge--line.bar-edge--chat:not(.bar-edge--stacked) > .be-l > u {
+  background: linear-gradient(90deg, var(--bl-light));
+}
+
+:root[data-bar-motion] .bar-edge--line u {
+  display: block;
+  will-change: opacity;
+  animation: bl-breathe 22s ease-in-out infinite;
+}
+
+@keyframes bl-breathe {
+  50% {
+    opacity: 0.85;
+  }
+}
+
+/* Slow colour: the hairlines run through the theme's colours, so slowly that
+   the change only shows after looking away. */
+:root[data-motion][data-bar-lines='slow'] {
+  --bl-size: 2px;
+  --bl-hues: var(--accent), var(--glow-1) 25%, var(--accent-2) 50%, var(--glow-1) 75%, var(--accent);
+}
+
+.bar-edge--slow u {
+  display: block;
+}
+
+.bar-edge--slow :is(.be-t, .be-b) > u {
+  inset: 0 -100% 0 0;
+  background: linear-gradient(90deg, var(--bl-hues)) 0 0 / 50% 100% repeat-x;
+}
+
+.bar-edge--slow :is(.be-l, .be-r) > u {
+  inset: 0 0 -100%;
+  background: linear-gradient(180deg, var(--bl-hues)) 0 0 / 100% 50% repeat-y;
+}
+
+:root[data-bar-motion] .bar-edge--slow :is(.be-t, .be-b) > u {
   will-change: transform;
+  animation: bl-hue-x 100s linear infinite;
 }
 
-/* Each strip ends where the video's side begins. */
-.sl-t,
-.sl-b {
+:root[data-bar-motion] .bar-edge--slow :is(.be-l, .be-r) > u {
+  will-change: transform;
+  animation: bl-hue-y 100s linear infinite;
+}
+
+@keyframes bl-hue-x {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes bl-hue-y {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+/* Corners: brackets in each bar's corners. With motion on they close into a
+   frame while the pointer is over the bar. */
+:root[data-motion][data-bar-lines='corners'] .bar-edge {
+  inset: 3px;
+}
+
+:root[data-motion][data-bar-lines='corners'] .bar-edge--title {
+  inset: 2px;
+}
+
+:root[data-motion][data-bar-lines='corners'] .bar-edge--status {
+  inset: 2px 3px;
+}
+
+/* Before a channel is joined the status bar is an empty strip. */
+:root[data-motion][data-bar-lines='corners'] .stream-info:not(:has(> .stream-info-row)) > .bar-edge {
+  visibility: hidden;
+}
+
+:root[data-motion][data-bar-lines='corners'] .bar-edge > i {
+  inset: auto;
+  display: block;
+  overflow: visible;
+  box-sizing: border-box;
+  width: min(14px, 50%);
+  height: min(14px, 50%);
+  border: 0 solid color-mix(in srgb, var(--accent) 85%, transparent);
+}
+
+:root[data-motion][data-bar-lines='corners'] .bar-edge > .be-t {
   left: 0;
-  right: 0;
-  height: 6px;
-}
-
-.sl-l,
-.sl-r {
   top: 0;
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 7px;
+}
+
+:root[data-motion][data-bar-lines='corners'] .bar-edge > .be-r {
+  right: 0;
+  top: 0;
+  border-width: 2px 2px 0 0;
+  border-top-right-radius: 7px;
+}
+
+:root[data-motion][data-bar-lines='corners'] .bar-edge > .be-b {
+  right: 0;
   bottom: 0;
-  width: 6px;
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 7px;
 }
 
-.sl-t {
-  bottom: 100%;
+:root[data-motion][data-bar-lines='corners'] .bar-edge > .be-l {
+  left: 0;
+  bottom: 0;
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 7px;
 }
 
-.sl-b {
-  top: 100%;
+:root[data-motion][data-bar-lines='corners'][data-bar-motion] .bar-edge > i {
+  transition:
+    width 700ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 700ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 700ms;
 }
 
-.sl-l {
-  right: 100%;
-}
-
-.sl-r {
-  left: 100%;
-}
-
-.sl-t > u {
-  background:
-    linear-gradient(90deg, transparent, var(--accent) 75%, #fff) right bottom / 200px 2px no-repeat,
-    linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) right bottom / 200px 6px
-      no-repeat;
-}
-
-.sl-r > u {
-  background:
-    linear-gradient(180deg, transparent, var(--accent) 75%, #fff) left bottom / 2px 200px no-repeat,
-    linear-gradient(180deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) left bottom / 6px 200px
-      no-repeat;
-}
-
-.sl-b > u {
-  background:
-    linear-gradient(270deg, transparent, var(--accent) 75%, #fff) left top / 200px 2px no-repeat,
-    linear-gradient(270deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) left top / 200px 6px
-      no-repeat;
-}
-
-.sl-l > u {
-  background:
-    linear-gradient(0deg, transparent, var(--accent) 75%, #fff) right top / 2px 200px no-repeat,
-    linear-gradient(0deg, transparent 20%, color-mix(in srgb, var(--accent) 42%, transparent)) right top / 6px 200px
-      no-repeat;
+:root[data-motion][data-bar-lines='corners'][data-bar-motion] .edge-host:hover > .bar-edge > i {
+  width: 50%;
+  height: 50%;
+  border-color: var(--accent-2);
 }
 
 /* Outline: each bar's own rounded outline, a little way in; its content moves
-   in to clear it. A glow passes from bar to bar, clockwise. */
+   in to clear it. All four glow up and down together, in one colour. */
 :root[data-motion][data-bar-lines='outline'] :is(.sidebar, .chat, .mv-chat, .mv-statusbar).edge-host {
   box-sizing: border-box;
   padding: 6px;
@@ -2186,92 +2299,20 @@
   content: '';
   position: absolute;
   inset: -1px;
-  border: 2px solid var(--accent-2);
+  border: 1px solid var(--accent);
   border-radius: inherit;
   box-shadow:
-    0 0 14px 1px var(--accent),
-    inset 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent);
+    0 0 14px color-mix(in srgb, var(--accent) 52%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--accent) 24%, transparent);
   opacity: 0;
-  animation: bl-pass 10s ease-in-out infinite;
-}
-
-:root[data-motion][data-bar-lines='outline'][data-bar-motion] .bar-edge--chat::after {
-  animation-name: bl-pass-chat;
-}
-
-:root[data-motion][data-bar-lines='outline'][data-bar-motion] .bar-edge--status::after {
-  animation-name: bl-pass-status;
-}
-
-:root[data-motion][data-bar-lines='outline'][data-bar-motion] .bar-edge--side::after {
-  animation-name: bl-pass-side;
-}
-
-/* One clock for all four bars, so each has its own quarter in its keyframes. */
-@keyframes bl-pass {
-  14% {
-    opacity: 1;
-  }
-
-  38% {
-    opacity: 0;
-  }
-}
-
-@keyframes bl-pass-chat {
-  25% {
-    opacity: 0;
-  }
-
-  39% {
-    opacity: 1;
-  }
-
-  63% {
-    opacity: 0;
-  }
-}
-
-@keyframes bl-pass-status {
-  50% {
-    opacity: 0;
-  }
-
-  64% {
-    opacity: 1;
-  }
-
-  88% {
-    opacity: 0;
-  }
-}
-
-@keyframes bl-pass-side {
-  0% {
-    opacity: 0.5;
-  }
-
-  13% {
-    opacity: 0;
-  }
-
-  75% {
-    opacity: 0;
-  }
-
-  89% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0.5;
-  }
+  will-change: opacity;
+  animation: bl-breathe 20s ease-in-out infinite;
 }
 
 /* Trim: a thin strip of the theme's frame material. --bl-cross is the strip's
-   cross section (or --bl-x / --bl-y whole patterns); --bl-stops the light that
-   creeps along the seams, one per --bl-per, over --bl-dur. Slow and sparse on
-   purpose: the bars are always in view. */
+   cross section (or --bl-x / --bl-y whole patterns); --bl-stops the light on
+   the seams, one per --bl-per. It stays where it is and comes and goes over
+   --bl-dur. */
 :root[data-motion][data-bar-lines='trim'] {
   --bl-size: 3px;
   --bl-cross: color-mix(in srgb, var(--accent) 70%, transparent), var(--glow-1);
@@ -2279,8 +2320,7 @@
   --bl-y: linear-gradient(90deg, var(--bl-cross));
   --bl-stops: transparent 30%, var(--accent-2) 50%, transparent 70%;
   --bl-per: 420px;
-  --bl-dur: 34s;
-  --bl-ease: linear;
+  --bl-dur: 26s;
 }
 
 .bar-edge--trim > :is(.be-t, .be-b) {
@@ -2291,50 +2331,25 @@
   background: var(--bl-y);
 }
 
-.bar-edge--trim.bar-edge--title > .be-b,
-.bar-edge--trim.bar-edge--side > .be-r,
-.bar-edge--trim.bar-edge--status > .be-t,
-.bar-edge--trim.bar-edge--chat:not(.bar-edge--stacked) > .be-l,
-.bar-edge--trim.bar-edge--stacked > .be-t {
-  display: block;
-}
-
-.bar-edge u {
-  display: none;
-  position: absolute;
-}
-
 :root[data-bar-motion] .bar-edge--trim.bar-edge--title > .be-b > u,
 :root[data-bar-motion] .bar-edge--trim.bar-edge--side > .be-r > u,
 :root[data-bar-motion] .bar-edge--trim.bar-edge--status > .be-t > u,
 :root[data-bar-motion] .bar-edge--trim.bar-edge--chat > .be-l > u,
 :root[data-bar-motion] .bar-edge--trim.bar-edge--stacked > .be-t > u {
   display: block;
-  will-change: transform;
+  opacity: 0;
+  will-change: opacity;
+  animation: bl-breathe var(--bl-dur) ease-in-out infinite;
 }
 
-.bar-edge :is(.be-t, .be-b) > u {
-  inset: 0 0 0 calc(var(--bl-per) * -1);
-  background: linear-gradient(90deg, var(--bl-stops)) 0 0 / var(--bl-per) 100% repeat-x;
-  animation: bl-creep-x var(--bl-dur) var(--bl-ease) infinite;
+.bar-edge--trim :is(.be-t, .be-b) > u {
+  inset: 0;
+  background: linear-gradient(90deg, var(--bl-stops)) 50% 0 / var(--bl-per) 100% repeat-x;
 }
 
-.bar-edge :is(.be-l, .be-r) > u {
-  inset: calc(var(--bl-per) * -1) 0 0;
-  background: linear-gradient(180deg, var(--bl-stops)) 0 0 / 100% var(--bl-per) repeat-y;
-  animation: bl-creep-y var(--bl-dur) var(--bl-ease) infinite;
-}
-
-@keyframes bl-creep-x {
-  to {
-    transform: translateX(var(--bl-per));
-  }
-}
-
-@keyframes bl-creep-y {
-  to {
-    transform: translateY(var(--bl-per));
-  }
+.bar-edge--trim :is(.be-l, .be-r) > u {
+  inset: 0;
+  background: linear-gradient(180deg, var(--bl-stops)) 0 50% / 100% var(--bl-per) repeat-y;
 }
 
 :root[data-motion='drift'][data-bar-lines='trim'] {
@@ -2383,7 +2398,6 @@
   --bl-cross: #b5841f, #8a6212 55%, #4a340a;
   --bl-stops: transparent 38%, #fffdf2 50%, transparent 62%;
   --bl-per: 900px;
-  --bl-dur: 40s;
 }
 
 :root[data-motion='grid'][data-bar-lines='trim'] {
@@ -2400,7 +2414,6 @@
   --bl-cross: #9aa0aa, #5d626c 50%, #2b2e34;
   --bl-stops: transparent 20%, rgb(255 255 255 / 70%) 50%, transparent 80%;
   --bl-per: 620px;
-  --bl-dur: 46s;
 }
 
 :root[data-motion='snow'][data-bar-lines='trim'] {
@@ -2428,7 +2441,6 @@
 :root[data-motion='warp'][data-bar-lines='trim'] {
   --bl-cross: transparent, var(--accent) 50%, transparent;
   --bl-stops: transparent 20%, #fff 70%, transparent 70.6%;
-  --bl-dur: 26s;
 }
 
 :root[data-motion='radar'][data-bar-lines='trim'] {
@@ -2444,7 +2456,6 @@
   );
   --bl-stops: transparent 40%, var(--accent) 80%, #fff 82%, transparent 82.4%;
   --bl-per: 620px;
-  --bl-dur: 36s;
 }
 
 :root[data-motion='tide'][data-bar-lines='trim'] {
@@ -2459,7 +2470,6 @@
   --bl-cross: #35552a, #17291a;
   --bl-stops: transparent 46%, var(--accent) 49%, #fff 50%, var(--accent) 51%, transparent 54%;
   --bl-per: 380px;
-  --bl-dur: 44s;
 }
 
 :root[data-motion='fireworks'][data-bar-lines='trim'] {
@@ -2467,7 +2477,6 @@
   --bl-y: repeating-linear-gradient(30deg, #c9a24d 0 3px, #6d5420 3px 6px);
   --bl-stops: transparent 70%, #b34a10 78%, #ff9d2e 88%, #fff 90%, transparent 90.4%;
   --bl-per: 760px;
-  --bl-dur: 50s;
 }
 
 :root[data-motion='rain'][data-bar-lines='trim'] {
@@ -2480,7 +2489,6 @@
   --bl-cross: #8d5a4a, #5d3a30;
   --bl-stops: transparent 20%, var(--accent) 21% 24%, transparent 25% 60%, var(--accent-2) 61% 63%, transparent 64%;
   --bl-per: 300px;
-  --bl-dur: 40s;
 }
 
 :root[data-motion='sand'][data-bar-lines='trim'] {
@@ -2495,7 +2503,6 @@
     color-mix(in srgb, var(--accent) 70%, transparent) 66.6%;
   --bl-stops: transparent 0 40%, var(--accent-2) 40% 42%, transparent 42% 44%, var(--accent-2) 44% 50%, transparent 50%;
   --bl-per: 480px;
-  --bl-ease: steps(60);
 }
 
 :root[data-motion='prism'][data-bar-lines='trim'] {
@@ -2523,7 +2530,6 @@
   --bl-cross: #7a1c34, #7a1c34;
   --bl-stops: transparent 18%, #ff6a3d 42%, #ffd9a0 50%, #ff6a3d 58%, transparent 82%;
   --bl-per: 260px;
-  --bl-dur: 22s;
 }
 
 :root[data-motion='lanterns'][data-bar-lines='trim'] {
@@ -2553,7 +2559,6 @@
     color-mix(in srgb, var(--accent) 46%, transparent);
   --bl-stops: transparent 34%, rgb(255 255 255 / 85%) 50%, transparent 66%;
   --bl-per: 640px;
-  --bl-dur: 38s;
 }
 
 :root[data-motion='equalizer'][data-bar-lines='trim'] {
@@ -2563,8 +2568,6 @@
     #ff3d9a 0 1.2%, transparent 1.2% 1.8%, #ff6fb5 1.8% 3%, transparent 3% 3.6%, #ffa6d2 3.6% 4.8%,
     transparent 4.8% 5.4%, #fff 5.4% 6.6%, transparent 6.6%;
   --bl-per: 504px;
-  --bl-dur: 30s;
-  --bl-ease: steps(56);
 }
 
 :root[data-motion='hive'][data-bar-lines='trim'] {
@@ -2573,7 +2576,6 @@
     var(--glow-2);
   --bl-stops: transparent 18%, var(--accent-2) 50%, transparent 82%;
   --bl-per: 340px;
-  --bl-dur: 30s;
 }
 
 :root[data-motion='gliders'][data-bar-lines='trim'] {
@@ -2824,8 +2826,8 @@
     animation: none !important;
   }
 
-  .seam-light {
-    display: none;
+  .bar-edge > i {
+    transition: none !important;
   }
 
   .focus-brackets {
