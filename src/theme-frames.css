@@ -330,17 +330,6 @@
   }
 }
 
-@keyframes tf-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-
-  30%,
-  100% {
-    transform: translateX(100%);
-  }
-}
-
 /* ---- Nebula Drift: a band of lit dust, two depths of stars, a comet ------ */
 :root[data-frame-art='drift'] .tf {
   --tf-rail: linear-gradient(
@@ -685,7 +674,7 @@
   }
 }
 
-/* ---- Gilded Sheen: one band of polished gold, light sliding round it ----- */
+/* ---- Gilded Sheen: one band of polished gold that glows up and down ------- */
 :root[data-frame-art='sheen'] .tf {
   --tf-radius: 11px;
 }
@@ -716,29 +705,16 @@
     linear-gradient(#000 0 0);
 }
 
-:root[data-frame-art='sheen'] .tf-rail {
-  -webkit-mask: linear-gradient(transparent 28%, #000 28% 58%, transparent 58%);
-  mask: linear-gradient(transparent 28%, #000 28% 58%, transparent 58%);
-}
-
-:root[data-frame-art='sheen'] .tf-rail > b {
+:root[data-frame-art='sheen'] .tf::after {
   display: block;
-  left: 0;
-  background: linear-gradient(100deg, transparent 30%, rgb(255 253 242 / 72%) 50%, transparent 70%);
-  transform: translateX(-100%);
-  animation: tf-sweep 10s ease-in-out infinite;
-}
-
-:root[data-frame-art='sheen'] .tf-r > b {
-  animation-delay: 1.6s;
-}
-
-:root[data-frame-art='sheen'] .tf-b > b {
-  animation-delay: 2.6s;
-}
-
-:root[data-frame-art='sheen'] .tf-l > b {
-  animation-delay: 4.2s;
+  inset: calc(var(--tf-f) * 0.28);
+  border: calc(var(--tf-f) * 0.3) solid rgb(255 244 208 / 34%);
+  border-radius: 11px;
+  box-shadow:
+    0 0 9px 1px rgb(255 214 110 / 62%),
+    inset 0 0 9px 1px rgb(255 214 110 / 48%);
+  --tf-low: 0.08;
+  animation: tf-breathe 11s ease-in-out infinite;
 }
 
 /* ---- Synthwave Grid: a lit lane between a pink and a blue rail ----------- */
@@ -1987,7 +1963,8 @@
 }
 
 /* Too fine for the art at this size. */
-:root[data-frame-art='sheen'][data-frame='slim'] .tf--thin::before {
+:root[data-frame-art='sheen'][data-frame='slim'] .tf--thin::before,
+:root[data-frame-art='sheen'][data-frame='slim'] .tf--thin::after {
   inset: 1px;
   border-width: 2px;
 }
