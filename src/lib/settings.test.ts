@@ -552,6 +552,17 @@ describe('theme extras settings', () => {
     expect(S.settings.keepAwake).toBe(true)
   })
 
+  it('keeps the channel out of the media controls unless turned on', async () => {
+    expect(S.settings.mediaChannel).toBe(false)
+    S.settings.toggleMediaChannel()
+    expect(localStorage.getItem('app-media-channel-v1')).toBe('true')
+    await reload()
+    expect(S.settings.mediaChannel).toBe(true)
+    localStorage.setItem('app-media-channel-v1', 'garbage')
+    await reload()
+    expect(S.settings.mediaChannel).toBe(false)
+  })
+
   it('the multi-view frames default to the gallery', async () => {
     expect(S.settings.mvFrames).toBe('gallery')
     S.settings.setMvFrames('grid')

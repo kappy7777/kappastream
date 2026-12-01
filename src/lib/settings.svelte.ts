@@ -531,6 +531,12 @@ function readCloseToTray(): boolean {
   return safeRead(STORAGE_KEYS.closeToTray) === 'true'
 }
 
+// Default OFF: any program of the user's session can read the system's media
+// controls, and some pass on what they read there.
+function readMediaChannel(): boolean {
+  return safeRead(STORAGE_KEYS.mediaChannel) === 'true'
+}
+
 function readCheckUpdates(): boolean {
   // Default ON: the updater check has run on every launch since v0.2.6. Only
   // an explicit 'false' opts out — this is the one outbound request that is
@@ -717,6 +723,8 @@ class SettingsStore {
   mpvEngine: boolean = $state(readMpvEngine())
   mpvHwdec: MpvHwdec = $state(readMpvHwdec())
   closeToTray: boolean = $state(readCloseToTray())
+  /** Whether the system's media controls name the channel. */
+  mediaChannel: boolean = $state(readMediaChannel())
   checkUpdates: boolean = $state(readCheckUpdates())
   chatNoticesSub: boolean = $state(readChatNoticesSub())
   chatNoticesGift: boolean = $state(readChatNoticesGift())
@@ -1023,6 +1031,11 @@ class SettingsStore {
 
   toggleCloseToTray(): void {
     this.setCloseToTray(!this.closeToTray)
+  }
+
+  toggleMediaChannel(): void {
+    this.mediaChannel = !this.mediaChannel
+    safeWrite(STORAGE_KEYS.mediaChannel, this.mediaChannel ? 'true' : 'false')
   }
 
   setCheckUpdates(v: boolean): void {

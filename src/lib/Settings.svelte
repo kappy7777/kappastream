@@ -1371,6 +1371,13 @@
               settings.checkUpdates,
               () => settings.toggleCheckUpdates(),
             )}
+            {@render toggleRow(
+              'media-channel-label',
+              t('settings_mediaChannel'),
+              t('settings_mediaChannelHint'),
+              settings.mediaChannel,
+              () => settings.toggleMediaChannel(),
+            )}
             <div class="subgroup-label">{t('settings_language')}</div>
             <div class="lang-grid" role="radiogroup" aria-label={t('settings_language')}>
               {#each LOCALES as loc (loc.id)}

@@ -1050,6 +1050,13 @@ pub fn mpris_set_authority(id: Option<u32>) {
     mpris::set_authority(engine_id(id).unwrap_or(0));
 }
 
+/// Whether the desktop's media controls may name what plays and show its
+/// picture (the setting, sent by the main window; off until it is).
+#[tauri::command]
+pub fn mpris_set_named(on: bool) {
+    mpris::set_named(on);
+}
+
 /// Cover art for an engine's desktop media-widget entry (MPRIS
 /// mpris:artUrl): the frontend sends the channel's avatar URL (null
 /// clears). The service downloads it into the app cache and serves a

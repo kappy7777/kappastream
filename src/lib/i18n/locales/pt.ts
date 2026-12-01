@@ -277,6 +277,8 @@ export const pt: Record<TKey, string> = {
   settings_closeToTrayHint: 'continuar a correr + notificações quando a janela é fechada',
   settings_checkUpdates: 'Procurar atualizações',
   settings_checkUpdatesHint: 'procurar novas versões no arranque',
+  settings_mediaChannel: 'Mostrar o canal nos controlos multimédia',
+  settings_mediaChannelHint: 'nome e imagem nos controlos multimédia do sistema, onde outros programas os podem ler',
   settings_sleepTimer: 'Temporizador',
   settings_sleepDurationAria: 'Duração do temporizador',
   settings_sleepCustomPlaceholder: 'personalizado',

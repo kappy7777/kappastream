@@ -63,7 +63,9 @@ commands plus one custom URI scheme to its WebView. The complete surface
   service below.
 - **MPRIS D-Bus service** (Linux) — the
   `org.mpris.MediaPlayer2.kappastream` name exposes Play, Pause and
-  Stop against the native engine, nothing more. Its cover art comes
+  Stop against the native engine, nothing more. It names the channel and
+  shows its picture only while the setting for that is on
+  (`mpris_set_named`, off by default). Its cover art comes
   from `mpris_set_art`, which downloads an https avatar from
   `static-cdn.jtvnw.net` only, time- and size-bounded, into the app
   cache. Flatpak builds additionally take webview-player reports via

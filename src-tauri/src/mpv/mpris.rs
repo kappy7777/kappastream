@@ -115,6 +115,22 @@ fn arts() -> &'static Mutex<HashMap<u32, Art>> {
     MAP.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// What media controls show in place of the channel while it is kept private.
+const PRIVATE_TITLE: &str = "Kappastream";
+
+/// Whether media controls may name what plays and show its picture. Any
+/// program of the session can read them, so nothing is named until the page
+/// sends the setting.
+fn named() -> &'static AtomicBool {
+    static NAMED: AtomicBool = AtomicBool::new(false);
+    &NAMED
+}
+
+/// Take over the setting; the service announces the change on its next tick.
+pub(super) fn set_named(on: bool) {
+    named().store(on, Ordering::Relaxed);
+}
+
 /// The engine desktop media controls act on: the AUDIO-AUTHORITY mirror
 /// (see the module doc). 0 — the single-view player — is the neutral
 /// default, so a frontend that never speaks targets single view.
@@ -528,8 +544,13 @@ fn snapshot() -> Option<(Target, Status)> {
 }
 
 /// Title + art for whoever is serving: engines read their own maps, the
-/// page reads its serving note and the page art slot.
-fn media_of(target: &Target) -> (Option<String>, Option<String>) {
+/// page reads its serving note and the page art slot. Unless it is `named`,
+/// neither says what plays; a title stays, as some widgets hide a player
+/// without one.
+fn media_of(target: &Target, named: bool) -> (Option<String>, Option<String>) {
+    if !named {
+        return (Some(PRIVATE_TITLE.to_string()), None);
+    }
     match target {
         Target::Engine(id) => (title_of(*id), art_of(*id)),
         Target::Page(label) => {
@@ -764,7 +785,10 @@ impl Player {
     }
     #[zbus(property)]
     fn metadata(&self) -> HashMap<String, OwnedValue> {
-        metadata_for(snapshot().as_ref().map(|(target, _)| target))
+        metadata_for(
+            snapshot().as_ref().map(|(target, _)| target),
+            named().load(Ordering::Relaxed),
+        )
     }
     #[zbus(property)]
     fn volume(&self) -> f64 {
@@ -849,14 +873,14 @@ fn metadata_with(
 /// Metadata for the serving target (or the empty shell when nothing is
 /// live). Engines keep their per-id track ids; the webview player has its
 /// own.
-fn metadata_for(target: Option<&Target>) -> HashMap<String, OwnedValue> {
+fn metadata_for(target: Option<&Target>, named: bool) -> HashMap<String, OwnedValue> {
+    let Some(target) = target else {
+        return metadata_with("0", None, None);
+    };
+    let (title, art) = media_of(target, named);
     match target {
-        Some(Target::Engine(id)) => metadata_with(&id.to_string(), title_of(*id), art_of(*id)),
-        Some(Target::Page(label)) => {
-            let (title, art) = media_of(&Target::Page(label.clone()));
-            metadata_with("page", title, art)
-        }
-        None => metadata_with("0", None, None),
+        Target::Engine(id) => metadata_with(&id.to_string(), title, art),
+        Target::Page(_) => metadata_with("page", title, art),
     }
 }
 
@@ -997,10 +1021,11 @@ async fn run(app: &tauri::AppHandle) -> zbus::Result<()> {
             }
         }
         // The serving player, its title, or its art changed (authority
-        // moved, a load replaced the media, or the art download landed):
-        // re-announce so widgets re-render.
+        // moved, a load replaced the media, the art download landed, or the
+        // setting that names them was flipped): re-announce so widgets
+        // re-render.
         let meta = snap.map(|(target, _)| {
-            let (title, art) = media_of(&target);
+            let (title, art) = media_of(&target, named().load(Ordering::Relaxed));
             (target, title, art)
         });
         if owned && meta != announced_meta {
@@ -1059,20 +1084,61 @@ mod tests {
         cleanup(&[40, 41]);
         set_title(40, Some("somechannel".to_string()));
         set_title(41, None);
-        let with = metadata_for(Some(&Target::Engine(40)));
+        let with = metadata_for(Some(&Target::Engine(40)), true);
         assert_eq!(str_of(&with, "xesam:title").as_deref(), Some("somechannel"));
         assert!(with.contains_key("mpris:trackid"));
         // No title recorded: the key is absent, not an empty string.
-        let without = metadata_for(Some(&Target::Engine(41)));
+        let without = metadata_for(Some(&Target::Engine(41)), true);
         assert!(!without.contains_key("xesam:title"));
         assert!(without.contains_key("mpris:trackid"));
         cleanup(&[40, 41]);
     }
 
     #[test]
+    fn unnamed_metadata_says_neither_channel_nor_picture() {
+        cleanup(&[45]);
+        set_title(45, Some("somechannel".to_string()));
+        lock_or_recover(arts()).insert(
+            45,
+            Art {
+                wanted: "https://static-cdn.jtvnw.net/x.png".to_string(),
+                local: Some("file:///cache/mpris/engine-45-00000000000000ab.png".to_string()),
+                published: None,
+            },
+        );
+        record_page_note(
+            true,
+            "test-unnamed",
+            Some(Status::Playing),
+            Some("somechannel".to_string()),
+            None,
+        );
+        for target in [
+            Target::Engine(45),
+            Target::Engine(46),
+            Target::Page("test-unnamed".to_string()),
+        ] {
+            let map = metadata_for(Some(&target), false);
+            assert_eq!(str_of(&map, "xesam:title").as_deref(), Some(PRIVATE_TITLE));
+            assert!(!map.contains_key("mpris:artUrl"));
+            assert!(map.contains_key("mpris:trackid"));
+        }
+        assert_eq!(
+            str_of(
+                &metadata_for(Some(&Target::Engine(45)), true),
+                "xesam:title"
+            )
+            .as_deref(),
+            Some("somechannel")
+        );
+        drop_page_note("test-unnamed");
+        cleanup(&[45]);
+    }
+
+    #[test]
     fn track_ids_differ_per_engine() {
-        let a = metadata_for(Some(&Target::Engine(40)));
-        let b = metadata_for(Some(&Target::Engine(41)));
+        let a = metadata_for(Some(&Target::Engine(40)), true);
+        let b = metadata_for(Some(&Target::Engine(41)), true);
         let path = |m: &HashMap<String, OwnedValue>| match &**m.get("mpris:trackid").unwrap() {
             Value::ObjectPath(p) => p.to_string(),
             _ => panic!("trackid is not an object path"),
@@ -1113,7 +1179,7 @@ mod tests {
                 published: None,
             },
         );
-        assert!(!metadata_for(Some(&Target::Engine(44))).contains_key("mpris:artUrl"));
+        assert!(!metadata_for(Some(&Target::Engine(44)), true).contains_key("mpris:artUrl"));
         lock_or_recover(arts()).insert(
             44,
             Art {
@@ -1122,7 +1188,7 @@ mod tests {
                 published: None,
             },
         );
-        let with = metadata_for(Some(&Target::Engine(44)));
+        let with = metadata_for(Some(&Target::Engine(44)), true);
         assert_eq!(
             str_of(&with, "mpris:artUrl").as_deref(),
             Some("file:///cache/mpris/engine-44-00000000000000ab.png")
@@ -1469,7 +1535,7 @@ mod tests {
                 art: None,
             },
         );
-        let page = metadata_for(Some(&Target::Page("test-pagemeta".to_string())));
+        let page = metadata_for(Some(&Target::Page("test-pagemeta".to_string())), true);
         assert_eq!(str_of(&page, "xesam:title").as_deref(), Some("somechannel"));
         let track = |m: &HashMap<String, OwnedValue>| match &**m.get("mpris:trackid").unwrap() {
             Value::ObjectPath(p) => p.to_string(),
@@ -1477,7 +1543,7 @@ mod tests {
         };
         assert_ne!(
             track(&page),
-            track(&metadata_for(Some(&Target::Engine(40))))
+            track(&metadata_for(Some(&Target::Engine(40)), true))
         );
         cleanup_pages(&["test-pagemeta"]);
     }

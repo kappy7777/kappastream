@@ -299,6 +299,8 @@ export const en = {
   settings_closeToTrayHint: 'keep running + notifications when the window is closed',
   settings_checkUpdates: 'Check for updates',
   settings_checkUpdatesHint: 'check for new versions on startup',
+  settings_mediaChannel: 'Show channel in media controls',
+  settings_mediaChannelHint: "name and picture in the system's media controls, where other programs can read them",
   settings_sleepTimer: 'Sleep timer',
   settings_sleepDurationAria: 'Sleep timer duration',
   settings_sleepCustomPlaceholder: 'custom',

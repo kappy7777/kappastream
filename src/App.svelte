@@ -671,10 +671,12 @@
   // Desktop media controls show the stream they would act on: title plus
   // cover art (the channel avatar). This feeds the WEBVIEW's own media
   // session (the hls engine's bridge); native playback gets its art
-  // through the MPRIS cache below.
+  // through the MPRIS cache below. Unless the setting is on they only show
+  // the app's name, which keeps the controls and the media keys working.
   function mediaMetadata(): { title: string | null; artUrl: string | null } {
     const authority = multiView ? tileStore.authority : null
     const title = channelJoined ?? authority?.channel ?? null
+    if (!settings.mediaChannel) return { title: title === null ? null : 'Kappastream', artUrl: null }
     const live = multiView ? (authority?.liveStatus ?? null) : activeStatus
     return { title, artUrl: avatarOf(live) }
   }
@@ -693,13 +695,19 @@
     void invoke('mpris_set_authority', { id }).catch(() => {})
   })
 
+  // The MPRIS service holds back titles and art by the same setting.
+  $effect(() => {
+    if (isTauri()) void invoke('mpris_set_named', { on: settings.mediaChannel }).catch(() => {})
+  })
+
   // Cover art for the SINGLE-PLAYER native engine (engine 0): the MPRIS
   // service downloads the avatar to the app cache and reports it as
   // mpris:artUrl. Reject-safe, and inert in multi-view (engine 0 is idle
   // there — the per-tile art feed lives in Tile.svelte).
   $effect(() => {
     if (!isTauri() || multiView) return
-    void invoke('mpris_set_art', { id: 0, url: avatarOf(activeStatus) }).catch(() => {})
+    const url = settings.mediaChannel ? avatarOf(activeStatus) : null
+    void invoke('mpris_set_art', { id: 0, url }).catch(() => {})
   })
 
   // Inside the flatpak the webview's own media-session bridge never

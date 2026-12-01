@@ -82,6 +82,7 @@ export const STORAGE_KEYS = {
   // ---- App behaviour
   closeToTray: 'app-close-to-tray-v1',
   checkUpdates: 'app-check-updates-v1',
+  mediaChannel: 'app-media-channel-v1',
   mvStatusBarHidden: 'app-mv-statusbar-hidden-v1',
 
   // ---- Launch & language

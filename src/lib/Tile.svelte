@@ -715,7 +715,8 @@
   $effect(() => {
     if (!mpvEnabled) return
     const s = tile.liveStatus
-    const url = s.state === 'live' || s.state === 'offline' ? s.avatarUrl || null : null
+    const known = settings.mediaChannel && (s.state === 'live' || s.state === 'offline')
+    const url = known ? s.avatarUrl || null : null
     void invoke('mpris_set_art', { id: mpvId, url }).catch(() => {})
   })
 

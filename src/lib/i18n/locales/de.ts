@@ -279,6 +279,8 @@ export const de: Record<TKey, string> = {
   settings_closeToTrayHint: 'weiterlaufen + Benachrichtigungen, wenn das Fenster geschlossen wird',
   settings_checkUpdates: 'Nach Updates suchen',
   settings_checkUpdatesHint: 'beim Start nach neuen Versionen suchen',
+  settings_mediaChannel: 'Kanal in Mediensteuerung zeigen',
+  settings_mediaChannelHint: 'Name und Bild in der Mediensteuerung des Systems, wo andere Programme sie lesen können',
   settings_sleepTimer: 'Sleep-Timer',
   settings_sleepDurationAria: 'Sleep-Timer-Dauer',
   settings_sleepCustomPlaceholder: 'eigene',

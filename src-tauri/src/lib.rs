@@ -224,6 +224,8 @@ pub fn run() {
             #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
             mpv::mpris_set_authority,
             #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            mpv::mpris_set_named,
+            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
             mpv::mpris_set_art,
             #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
             mpv::mpris_note_page,
