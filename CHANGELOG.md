@@ -5,6 +5,56 @@ All notable changes to **kappastream** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Video frames can hold still, and gradient themes have them too.**
+  Every gradient theme wears the frame of its animated twin as a still
+  image. On animated themes a new switch stops the frame's motion.
+
+- **Frame speed and bar opacity** (Settings → Appearance). The frame runs
+  at 25 to 200% of its own pace, and the glass bars can be made more or
+  less see-through. Both start out as before, and holding a slider clears
+  the dark background so the change shows live.
+
+- **Presets per theme.** Save the theme extras for one theme, and they
+  come back whenever you pick it. They can be restored or removed at any
+  time; themes without a preset share the general settings.
+
+- **Keep the screen awake** (Settings → Playback, on by default). The
+  screen no longer times out and the computer no longer goes to sleep
+  while something plays, with the mpv engine too. (#79)
+
+### Changed
+
+- **Multi-view frames every stream,** not only the one you hear. Choose
+  between a gallery where the others are still and dimmed, a thick and
+  thin version, and one frame around the whole grid with a light that
+  moves to the stream you hear.
+
+- **Neon Skyline's tubes glow instead of flickering.** The two fade
+  slowly between each other's colours.
+
+- **Frames follow the chat gradually.** Their speed comes from a rolling
+  average of the chat's activity instead of jumping every few seconds.
+
+- **Calmer details on animated themes:** softer highlights on Starlight
+  Warp, Monsoon Rain, Magma Lamp, Amber Radar and Gilded Sheen, a softer
+  spark on New Year, a softer cursor on Terminal Cascade, a smaller swing
+  on Pulse Equalizer, and a slower light around the active favorite.
+
+### Fixed
+
+- **Animated frames no longer stutter.** A frame whose speed differed
+  from its own pace was drawn by the page instead of the graphics card,
+  and so were animations that ran backwards. Both now stay on the
+  graphics card.
+
+- **The play button over a playing stream is gone.** On Linux with the
+  power saver on and the mpv engine, the first stream in multi-view
+  showed one that never went away.
+
 ## [1.2.2] - 2026-11-30
 
 ### Added
