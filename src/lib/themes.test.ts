@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { THEMES } from './settings.svelte'
+import { glassOpacityOf } from './theme-fx'
 import { CUSTOM_THEME_PROPS, DERIVED_THEME_PROPS } from './custom-themes.svelte'
 
 /*
@@ -100,6 +101,16 @@ describe('gradient and animated themes', () => {
     }
   })
 
+  it('a gradient theme wears the frame of the animated theme that shares its palette block', () => {
+    for (const t of byGroup('animated')) expect(t.frameArt, t.id).toBe(t.motion)
+    for (const t of byGroup('solid')) expect(t.frameArt, t.id).toBeUndefined()
+    for (const g of byGroup('gradient')) {
+      const twin = byGroup('animated').find((a) => blocks.get(a.id) === blocks.get(g.id))
+      expect(twin, g.id).toBeDefined()
+      expect(g.frameArt, g.id).toBe(twin!.motion)
+    }
+  })
+
   it('Christmas is animated only, falling snow', () => {
     const christmas = THEMES.filter((t) => /christmas/i.test(t.id + t.label))
     expect(christmas).toHaveLength(1)
@@ -157,8 +168,8 @@ describe('gradient and animated themes', () => {
 
   it('the chrome keeps one glass under gradient and animated themes', () => {
     const base = fxCss.slice(fxCss.indexOf(':root[data-gradient] {'), fxCss.indexOf(":root[data-theme='opal']"))
-    expect(base).toContain('--glass-panel: color-mix(in srgb, var(--bg-panel) 70%, transparent);')
-    expect(base).toContain('--glass-app: color-mix(in srgb, var(--bg-app) 70%, transparent);')
+    expect(base).toContain('--glass-panel: color-mix(in srgb, var(--bg-panel) var(--glass-opacity, 70%), transparent);')
+    expect(base).toContain('--glass-app: color-mix(in srgb, var(--bg-app) var(--glass-opacity, 70%), transparent);')
     for (const [file, sel, fill] of [
       ['src/App.svelte', '.bar', 'var(--bar-image), var(--glass-panel)'],
       ['src/App.svelte', '.stream-info', 'var(--glass-app)'],
@@ -174,6 +185,27 @@ describe('gradient and animated themes', () => {
       expect(source, `${file} ${sel}`).not.toMatch(
         new RegExp(String.raw`\[data-motion\]\) ${sel.replace('.', String.raw`\.`)}(?=\s*[,{])`),
       )
+    }
+  })
+
+  it('every glass fill takes the opacity setting, and the script knows each theme’s own', () => {
+    const fills = [...fxCss.matchAll(/--glass-(panel|app|strip): ([^;]+);/g)]
+    expect(fills).toHaveLength(9)
+    for (const [, name, value] of fills) {
+      expect(value).toContain(name === 'strip' ? 'var(--glass-strip-opacity, ' : 'var(--glass-opacity, ')
+    }
+    const own = (selector: string): number | undefined => {
+      const at = fxCss.search(new RegExp(String.raw`${selector}(?:,\s*:root\[[^\]]+\])* \{[^}]*--glass-panel`))
+      return at < 0 ? undefined : Number(fxCss.slice(at).match(/--glass-panel:[^;]*, (\d+)%\)/)?.[1])
+    }
+    const base = own(String.raw`:root\[data-gradient\]`)
+    expect(base).toBe(70)
+    for (const t of [...byGroup('gradient'), ...byGroup('animated')]) {
+      const styled =
+        own(String.raw`:root\[data-theme='${t.id}'\]`) ??
+        (t.motion && own(String.raw`:root\[data-motion='${t.motion}'\]`)) ??
+        base
+      expect(glassOpacityOf(t), t.id).toBe(styled)
     }
   })
 

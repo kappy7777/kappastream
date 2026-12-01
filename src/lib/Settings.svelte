@@ -14,7 +14,18 @@
     type ThemeId,
     type ThemeMeta,
   } from './settings.svelte.ts'
-  import type { BarLines, ThemeFrameSize } from './theme-fx'
+  import {
+    FRAME_SPEED_DEFAULT,
+    FRAME_SPEED_MAX,
+    FRAME_SPEED_MIN,
+    FRAME_SPEED_STEP,
+    GLASS_OPACITY_MAX,
+    GLASS_OPACITY_MIN,
+    GLASS_OPACITY_STEP,
+    type BarLines,
+    type MvFrames,
+    type ThemeFrameSize,
+  } from './theme-fx'
   import { favoritesStore, type FavoriteStatus } from './favorites.svelte'
   import { dialogFocus } from './dialog-focus'
   import { sleepTimer, formatSleepRemaining, SLEEP_PRESETS } from './sleep-timer.svelte'
@@ -166,12 +177,51 @@
     collapseThemeGroups()
   }
 
-  // The animated themes' opt-in extras (theme-frames.css).
+  // The theme extras (theme-frames.css).
   const FRAME_CHOICES: ReadonlyArray<{ id: ThemeFrameSize; label: () => string }> = [
     { id: 'off', label: () => t('settings_frameOff') },
     { id: 'slim', label: () => t('settings_frameSlim') },
     { id: 'full', label: () => t('settings_frameFull') },
   ]
+  const MV_FRAME_CHOICES: ReadonlyArray<{ id: MvFrames; label: () => string }> = [
+    { id: 'gallery', label: () => t('settings_mvFramesGallery') },
+    { id: 'thin', label: () => t('settings_mvFramesThin') },
+    { id: 'grid', label: () => t('settings_mvFramesGrid') },
+  ]
+  // The preset's and the sliders' buttons can end up with nothing to do by
+  // their own press. They stay focusable then (aria-disabled), so the keyboard
+  // does not lose its place in the panel.
+  const themeLabel = $derived(THEMES.find((theme) => theme.id === settings.theme)?.label ?? '')
+  interface PercentRow {
+    id: string
+    label: string
+    hint: string
+    value: number
+    min: number
+    max: number
+    step: number
+    oninput: (value: number) => void
+    resetLabel: string
+    onreset: () => void
+    atDefault: boolean
+    disabled?: boolean
+  }
+  // The theme extras' sliders are set by eye, so holding one clears the scrim.
+  // A click on the track is over too soon for that.
+  const SLIDER_HOLD_MS = 300
+  let sliderHeld = $state(false)
+  let sliderTimer: ReturnType<typeof setTimeout> | null = null
+  function releaseSlider(): void {
+    if (sliderTimer) clearTimeout(sliderTimer)
+    sliderTimer = null
+    sliderHeld = false
+  }
+  function holdSlider(e: PointerEvent): void {
+    if (e.button !== 0) return
+    releaseSlider()
+    sliderTimer = setTimeout(() => (sliderHeld = true), SLIDER_HOLD_MS)
+  }
+
   const BAR_LINE_CHOICES: ReadonlyArray<{ id: BarLines; label: () => string }> = [
     { id: 'off', label: () => t('settings_frameOff') },
     { id: 'line', label: () => t('settings_barLinesLine') },
@@ -540,6 +590,53 @@
   </div>
 {/snippet}
 
+{#snippet percentRow(row: PercentRow)}
+  <div class="extra-row">
+    <div class="scale-head">
+      <div class="toggle-label">
+        <label for={row.id}>{row.label}</label>
+        <span class="toggle-hint" id="{row.id}-hint">{row.hint}</span>
+      </div>
+      <span class="scale-value">{t('settings_percent', { n: row.value })}</span>
+    </div>
+    <input
+      type="range"
+      id={row.id}
+      class="live-range"
+      min={row.min}
+      max={row.max}
+      step={row.step}
+      value={row.value}
+      disabled={row.disabled}
+      style="--fill: {((row.value - row.min) / (row.max - row.min)) * 100}%"
+      aria-describedby="{row.id}-hint"
+      aria-valuetext={t('settings_percent', { n: row.value })}
+      oninput={(e) => row.oninput(e.currentTarget.valueAsNumber)}
+      onpointerdown={holdSlider}
+      onkeydown={(e) => {
+        if (e.repeat && e.key.startsWith('Arrow')) sliderHeld = true
+      }}
+      onblur={releaseSlider}
+    />
+    <div class="scale-foot">
+      <span class="scale-foot-label">{t('settings_percent', { n: row.min })}</span>
+      <button
+        type="button"
+        class="scale-reset"
+        onclick={() => {
+          if (!row.atDefault && !row.disabled) row.onreset()
+        }}
+        aria-disabled={row.atDefault || row.disabled}>{row.resetLabel}</button
+      >
+      <span class="scale-foot-label">{t('settings_percent', { n: row.max })}</span>
+    </div>
+  </div>
+{/snippet}
+
+<!-- On the window: the slider misses a release outside of it, or after the
+     panel closed under it. -->
+<svelte:window onpointerup={releaseSlider} onpointercancel={releaseSlider} onkeyup={releaseSlider} />
+
 <div class="settings-wrap">
   <button
     type="button"
@@ -558,7 +655,12 @@
   </button>
 
   {#if open}
-    <div class="settings-backdrop" onclick={closePanel} role="presentation"></div>
+    <div
+      class="settings-backdrop"
+      class:settings-backdrop--clear={sliderHeld}
+      onclick={closePanel}
+      role="presentation"
+    ></div>
     <div
       class="settings-modal settings-panel"
       role="dialog"
@@ -789,11 +891,16 @@
             <div class="subgroup-label">{t('settings_animExtras')}</div>
             <p class="sort-hint">{t('settings_animExtrasHint')}</p>
             <div class="extra-row">
-              <div class="toggle-label" id="theme-frame-label">
-                {t('settings_themeFrame')}
-                <span class="toggle-hint">{t('settings_themeFrameHint')}</span>
+              <div class="toggle-label">
+                <span id="theme-frame-label">{t('settings_themeFrame')}</span>
+                <span class="toggle-hint" id="theme-frame-hint">{t('settings_themeFrameHint')}</span>
               </div>
-              <div class="seg" role="radiogroup" aria-labelledby="theme-frame-label">
+              <div
+                class="seg"
+                role="radiogroup"
+                aria-labelledby="theme-frame-label"
+                aria-describedby="theme-frame-hint"
+              >
                 {#each FRAME_CHOICES as choice (choice.id)}
                   <button
                     type="button"
@@ -806,9 +913,71 @@
                 {/each}
               </div>
             </div>
+            {#if settings.themeFrame !== 'off'}
+              <div class="extra-row">
+                <div class="toggle-label">
+                  <span id="mv-frames-label">{t('settings_mvFrames')}</span>
+                  <span class="toggle-hint" id="mv-frames-hint">{t('settings_mvFramesHint')}</span>
+                </div>
+                <div class="seg" role="radiogroup" aria-labelledby="mv-frames-label" aria-describedby="mv-frames-hint">
+                  {#each MV_FRAME_CHOICES as choice (choice.id)}
+                    <button
+                      type="button"
+                      class="seg-btn"
+                      class:seg-btn--active={settings.mvFrames === choice.id}
+                      role="radio"
+                      aria-checked={settings.mvFrames === choice.id}
+                      onclick={() => settings.setMvFrames(choice.id)}>{choice.label()}</button
+                    >
+                  {/each}
+                </div>
+              </div>
+            {/if}
+            {#if settings.themeFrame !== 'off' && settings.themeMotion !== undefined}
+              {@render toggleRow(
+                'theme-frame-motion-label',
+                t('settings_frameMotion'),
+                t('settings_frameMotionHint'),
+                settings.themeFrameMotion,
+                () => settings.toggleThemeFrameMotion(),
+              )}
+            {/if}
+            {#if settings.themeFrame !== 'off' && settings.themeFrameMotion && settings.themeMotion !== undefined}
+              {@render percentRow({
+                id: 'frame-speed',
+                label: t('settings_frameSpeed'),
+                hint: t('settings_frameSpeedHint'),
+                value: settings.themeFrameSpeed,
+                min: FRAME_SPEED_MIN,
+                max: FRAME_SPEED_MAX,
+                step: FRAME_SPEED_STEP,
+                oninput: (v) => settings.setThemeFrameSpeed(v),
+                resetLabel: t('settings_frameSpeedReset', { n: FRAME_SPEED_DEFAULT }),
+                onreset: () => settings.setThemeFrameSpeed(FRAME_SPEED_DEFAULT),
+                atDefault: settings.themeFrameSpeed === FRAME_SPEED_DEFAULT,
+              })}
+            {/if}
+            {@render percentRow({
+              id: 'glass-opacity',
+              label: t('settings_glassOpacity'),
+              hint: t('settings_glassOpacityHint'),
+              value: settings.shownGlassOpacity,
+              min: GLASS_OPACITY_MIN,
+              max: GLASS_OPACITY_MAX,
+              step: GLASS_OPACITY_STEP,
+              oninput: (v) => settings.setGlassOpacity(v),
+              resetLabel: t('settings_glassOpacityReset'),
+              onreset: () => settings.resetGlassOpacity(),
+              atDefault: settings.glassOpacity === null,
+              // Solid and custom themes have no glass.
+              disabled: settings.themeFrameArt === undefined,
+            })}
             <div class="extra-row">
-              <div class="toggle-label" id="bar-lines-label">{t('settings_barLines')}</div>
-              <div class="seg" role="radiogroup" aria-labelledby="bar-lines-label">
+              <div class="toggle-label">
+                <span id="bar-lines-label">{t('settings_barLines')}</span>
+                <span class="toggle-hint" id="bar-lines-hint">{t('settings_barLinesHint')}</span>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="bar-lines-label" aria-describedby="bar-lines-hint">
                 {#each BAR_LINE_CHOICES as choice (choice.id)}
                   <button
                     type="button"
@@ -821,7 +990,7 @@
                 {/each}
               </div>
             </div>
-            {#if settings.barLines !== 'off'}
+            {#if settings.barLines !== 'off' && settings.themeMotion !== undefined}
               {@render toggleRow(
                 'bar-lines-motion-label',
                 t('settings_barLinesMotion'),
@@ -829,6 +998,41 @@
                 settings.barLinesMotion,
                 () => settings.toggleBarLinesMotion(),
               )}
+            {/if}
+
+            {#if settings.themeFrameArt !== undefined}
+              <div class="extra-row">
+                <div class="toggle-label">
+                  <span id="theme-preset-label">{t('settings_preset', { name: themeLabel })}</span>
+                  <span class="toggle-hint" role="status"
+                    >{settings.themePreset === undefined
+                      ? t('settings_presetNone')
+                      : settings.themePresetChanged
+                        ? t('settings_presetChanged')
+                        : t('settings_presetSaved')}</span
+                  >
+                </div>
+                <div class="seg" role="group" aria-labelledby="theme-preset-label">
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    aria-disabled={settings.themePreset !== undefined && !settings.themePresetChanged}
+                    onclick={() => settings.saveThemePreset()}>{t('settings_presetSave')}</button
+                  >
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    aria-disabled={!settings.themePresetChanged}
+                    onclick={() => settings.restoreThemePreset()}>{t('settings_presetRestore')}</button
+                  >
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    aria-disabled={settings.themePreset === undefined}
+                    onclick={() => settings.removeThemePreset()}>{t('settings_presetRemove')}</button
+                  >
+                </div>
+              </div>
             {/if}
 
             <div class="subgroup-label">{t('settings_customThemes')}</div>
@@ -1288,6 +1492,11 @@
     inset: 0;
     background: var(--bg-overlay-strong);
     z-index: 1000;
+    transition: opacity 160ms;
+  }
+
+  .settings-backdrop--clear {
+    opacity: 0;
   }
 
   .settings-modal {
@@ -1926,7 +2135,7 @@
     overflow: hidden;
   }
 
-  /* A choice row of the animated theme extras: label above its segments. */
+  /* A row of the theme extras: label above its control. */
   .extra-row {
     display: flex;
     flex-direction: column;
@@ -1964,13 +2173,13 @@
     color: var(--on-accent);
   }
 
-  .seg-btn[disabled] {
+  .seg-btn:is([disabled], [aria-disabled='true']) {
     color: var(--text-dim);
     cursor: not-allowed;
     opacity: 0.7;
   }
 
-  .seg-btn[disabled]:hover {
+  .seg-btn:is([disabled], [aria-disabled='true']):hover {
     background: transparent;
     color: var(--text-dim);
   }
@@ -2101,6 +2310,45 @@
     font-weight: 700;
   }
 
+  /* A native range in the scale line's look. */
+  .live-range {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    height: 20px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+  }
+  .live-range:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .live-range:focus-visible {
+    border-radius: 4px;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .live-range::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 2px;
+    background:
+      var(--progress-fill, linear-gradient(var(--accent), var(--accent))) 0 0 / var(--fill) 100% no-repeat,
+      var(--border);
+  }
+  .live-range::-webkit-slider-thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5.5px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--bg-app);
+    border: 2px solid var(--accent);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  }
+
   .scale-foot {
     display: flex;
     align-items: center;
@@ -2130,12 +2378,12 @@
       color 150ms;
   }
 
-  .scale-reset:hover:not(:disabled) {
+  .scale-reset:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--bg-hover);
     color: var(--text-primary);
   }
 
-  .scale-reset:disabled {
+  .scale-reset:is(:disabled, [aria-disabled='true']) {
     color: var(--text-dim);
     cursor: default;
     opacity: 0.6;

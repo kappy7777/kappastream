@@ -1,6 +1,6 @@
 // Reactive props for theme-frame-mount.test.ts ($state compiles only here).
 
-import type { FrameState } from './theme-frame'
+import type { FrameRank, FrameState } from './theme-frame'
 import type { VideoBackend } from './video-backend'
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
   state: FrameState
   channel: string | null
   backend: VideoBackend | null
-  glideKey: string | null
+  rank: FrameRank
 }
 
 export function frameProps(patch: Partial<Props>): Props {
@@ -23,7 +23,7 @@ export function frameProps(patch: Partial<Props>): Props {
     state: 'idle',
     channel: null,
     backend: null,
-    glideKey: null,
+    rank: 'lead',
     ...patch,
   })
   return props

@@ -480,6 +480,18 @@ describe('gradient and animated theme effects (document attributes)', () => {
     expect(root().dataset.motion).toBe('snow')
   })
 
+  it('names the frame art of both groups, on the root and reactively', () => {
+    S.settings.setTheme('nebula')
+    expect(root().dataset.frameArt).toBe('drift')
+    expect([S.settings.themeFrameArt, S.settings.themeMotion]).toEqual(['drift', undefined])
+    S.settings.setTheme('jade-koi')
+    expect(root().dataset.frameArt).toBe('koi')
+    expect([S.settings.themeFrameArt, S.settings.themeMotion]).toEqual(['koi', 'koi'])
+    S.settings.setTheme('nord')
+    expect(root().dataset.frameArt).toBeUndefined()
+    expect(S.settings.themeFrameArt).toBeUndefined()
+  })
+
   it('switching back to a solid theme clears both attributes', () => {
     S.settings.setTheme('aurora-curtains')
     S.settings.setTheme('nord')
@@ -506,5 +518,96 @@ describe('gradient and animated theme effects (document attributes)', () => {
     S.settings.reapplyTheme()
     expect(root().dataset.gradient).toBe('')
     expect(root().dataset.motion).toBe('rise')
+  })
+})
+
+describe('theme extras settings', () => {
+  const opacity = () => [
+    document.documentElement.style.getPropertyValue('--glass-opacity'),
+    document.documentElement.style.getPropertyValue('--glass-strip-opacity'),
+  ]
+  const reload = async () => {
+    vi.resetModules()
+    S = await import('./settings.svelte')
+  }
+
+  it('the frame moves unless it was switched off', async () => {
+    expect(S.settings.themeFrameMotion).toBe(true)
+    S.settings.toggleThemeFrameMotion()
+    expect(localStorage.getItem('app-theme-frame-motion-v1')).toBe('false')
+    await reload()
+    expect(S.settings.themeFrameMotion).toBe(false)
+    localStorage.setItem('app-theme-frame-motion-v1', 'garbage')
+    await reload()
+    expect(S.settings.themeFrameMotion).toBe(true)
+  })
+
+  it('the multi-view frames default to the gallery', async () => {
+    expect(S.settings.mvFrames).toBe('gallery')
+    S.settings.setMvFrames('grid')
+    await reload()
+    expect(S.settings.mvFrames).toBe('grid')
+    localStorage.setItem('app-mv-frames-v1', 'garbage')
+    await reload()
+    expect(S.settings.mvFrames).toBe('gallery')
+  })
+
+  it('the frame’s speed is stepped, bounded and kept', async () => {
+    expect(S.settings.themeFrameSpeed).toBe(100)
+    S.settings.setThemeFrameSpeed(62)
+    expect(S.settings.themeFrameSpeed).toBe(60)
+    await reload()
+    expect(S.settings.themeFrameSpeed).toBe(60)
+    S.settings.setThemeFrameSpeed(400)
+    expect(S.settings.themeFrameSpeed).toBe(200)
+    S.settings.setThemeFrameSpeed(0)
+    expect(S.settings.themeFrameSpeed).toBe(25)
+    for (const [stored, read] of [
+      ['999', 200],
+      ['garbage', 100],
+      ['-40', 100],
+    ] as const) {
+      localStorage.setItem('app-theme-frame-speed-v1', stored)
+      await reload()
+      expect(S.settings.themeFrameSpeed, stored).toBe(read)
+    }
+  })
+
+  it('the bars keep the theme’s own opacity until it is set', async () => {
+    expect(S.settings.glassOpacity).toBeNull()
+    expect(opacity()).toEqual(['', ''])
+    S.settings.setTheme('nebula-drift')
+    expect(S.settings.shownGlassOpacity).toBe(70)
+    S.settings.setTheme('jade-koi')
+    expect(S.settings.shownGlassOpacity).toBe(60)
+
+    S.settings.setGlassOpacity(40)
+    expect(opacity()).toEqual(['40%', '26%'])
+    expect(S.settings.shownGlassOpacity).toBe(40)
+    await reload()
+    expect(S.settings.glassOpacity).toBe(40)
+    expect(opacity()).toEqual(['40%', '26%'])
+
+    S.settings.resetGlassOpacity()
+    expect(opacity()).toEqual(['', ''])
+    expect(localStorage.getItem('app-glass-opacity-v1')).toBeNull()
+  })
+
+  it('an opacity is stepped and clamped, and junk reads as the theme’s own', async () => {
+    S.settings.setGlassOpacity(43)
+    expect(S.settings.glassOpacity).toBe(45)
+    S.settings.setGlassOpacity(0)
+    expect(S.settings.glassOpacity).toBe(10)
+    S.settings.setGlassOpacity(Number.NaN)
+    expect(S.settings.glassOpacity).toBe(10)
+    for (const junk of ['', 'abc', '-5', '1e3', '0.4']) {
+      localStorage.setItem('app-glass-opacity-v1', junk)
+      await reload()
+      expect(S.settings.glassOpacity, junk).toBeNull()
+    }
+    localStorage.setItem('app-glass-opacity-v1', '999')
+    await reload()
+    expect(S.settings.glassOpacity).toBe(100)
+    S.settings.resetGlassOpacity()
   })
 })

@@ -77,6 +77,7 @@ afterEach(() => {
   tileStore.exitAll()
   settings.setMpvEngine(false)
   settings.setThemeFrame('off')
+  settings.setMvFrames('gallery')
   settings.setTheme('amethyst')
   chatMock.__constructed.length = 0
   chatMock.__disposed.length = 0
@@ -103,9 +104,9 @@ function mountView(mpvAvailable: boolean): void {
   })
 }
 
-describe('MultiView with the animated themes’ frame', () => {
+describe('MultiView with a theme’s frame', () => {
   for (const native of [false, true]) {
-    it(`${native ? 'native' : 'hls'} tiles: frames the audible tile in a gutter and settles`, async () => {
+    it(`${native ? 'native' : 'hls'} tiles: frames every tile in the gutters and settles`, async () => {
       settings.setMpvEngine(native)
       settings.setTheme('magma-lamp')
       settings.setThemeFrame('full')
@@ -118,19 +119,46 @@ describe('MultiView with the animated themes’ frame', () => {
       const tiles = [...document.querySelectorAll<HTMLElement>('[data-tile-id]')]
       expect(tiles).toHaveLength(2)
       const gutter = document.querySelector<HTMLElement>('.mv-gutter')
-      expect(gutter?.querySelectorAll('.tf')).toHaveLength(1)
+      const ranks = (): string[] =>
+        [...gutter!.querySelectorAll('.tf')].map((f) => f.className.match(/tf--(lead|dim|thin)/)?.[1] ?? '')
+      expect(ranks()).toEqual(['dim', 'lead'])
+      expect(gutter!.querySelector('.tf-ring')).toBeNull()
       expect(document.querySelector('.mv-backdrop')).toBeNull()
       // Below the tiles, so their pictures paint over the frame's glow.
       expect(gutter!.compareDocumentPosition(tiles[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       // On native tiles the gutter is clipped to the backdrop's region.
       expect(gutter!.style.clipPath !== '').toBe(native)
+      // The frames stay where they are when the sound moves: only their rank changes.
+      const before = [...gutter!.querySelectorAll('.tf')]
+      tileStore.focusTileKeepChat(tileStore.tiles[0].id)
+      await sleep(60)
+      expect(ranks()).toEqual(['lead', 'dim'])
+      expect([...gutter!.querySelectorAll('.tf')]).toEqual(before)
+      settings.setMvFrames('thin')
+      await sleep(60)
+      expect(ranks()).toEqual(['lead', 'thin'])
+      settings.setMvFrames('grid')
+      await sleep(60)
+      expect(ranks()).toEqual(['lead'])
+      expect(gutter!.querySelectorAll('.tf-ring')).toHaveLength(1)
       settings.setThemeFrame('off')
       await sleep(60)
       expect(document.querySelector('.mv-gutter')).toBeNull()
     })
   }
 
-  it('is off under a theme that is not animated', async () => {
+  it('one frame around the whole grid needs no ring with a single tile', async () => {
+    settings.setTheme('magma')
+    settings.setThemeFrame('slim')
+    settings.setMvFrames('grid')
+    mountView(false)
+    tileStore.addOrReplace('chan1', 'best', 1)
+    await sleep(100)
+    expect(document.querySelectorAll('.mv-gutter .tf--still')).toHaveLength(1)
+    expect(document.querySelector('.tf-ring')).toBeNull()
+  })
+
+  it('is off under a solid theme', async () => {
     settings.setTheme('midnight')
     settings.setThemeFrame('full')
     mountView(false)

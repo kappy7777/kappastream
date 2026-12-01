@@ -36,10 +36,11 @@
     linear-gradient(160deg, var(--glow-deep) 0%, var(--bg-app) 55%, color-mix(in srgb, var(--bg-app) 50%, #000) 100%);
 
   /* See-through chrome: the panel colours at 70 %, with a glow layer that
-     fades in from the panel's leading edge. */
-  --glass-panel: color-mix(in srgb, var(--bg-panel) 70%, transparent);
-  --glass-app: color-mix(in srgb, var(--bg-app) 70%, transparent);
-  --glass-strip: color-mix(in srgb, var(--bg-app) 45%, transparent);
+     fades in from the panel's leading edge. --glass-opacity is the setting
+     (applyGlassOpacity in lib/theme-fx.ts), unset until it is changed. */
+  --glass-panel: color-mix(in srgb, var(--bg-panel) var(--glass-opacity, 70%), transparent);
+  --glass-app: color-mix(in srgb, var(--bg-app) var(--glass-opacity, 70%), transparent);
+  --glass-strip: color-mix(in srgb, var(--bg-app) var(--glass-strip-opacity, 45%), transparent);
   --rail-image: linear-gradient(
     180deg,
     color-mix(in srgb, var(--glow-2) 40%, transparent) 0%,
@@ -66,9 +67,9 @@
 /* Opal lets a little more of its spectrum through the chrome. */
 :root[data-theme='opal'],
 :root[data-theme='opal-prism'] {
-  --glass-panel: color-mix(in srgb, var(--bg-panel) 60%, transparent);
-  --glass-app: color-mix(in srgb, var(--bg-app) 60%, transparent);
-  --glass-strip: color-mix(in srgb, var(--bg-app) 38%, transparent);
+  --glass-panel: color-mix(in srgb, var(--bg-panel) var(--glass-opacity, 60%), transparent);
+  --glass-app: color-mix(in srgb, var(--bg-app) var(--glass-opacity, 60%), transparent);
+  --glass-strip: color-mix(in srgb, var(--bg-app) var(--glass-strip-opacity, 38%), transparent);
 }
 
 /* Moving art makes a bare gap between the chrome and the video obvious: a
@@ -1249,6 +1250,14 @@
   }
 }
 
+/* Backwards as keyframes of their own, here and for the waves: WebKit takes a
+   reversed animation off the compositor. */
+@keyframes amb-corona-back {
+  from {
+    transform: rotate(360deg);
+  }
+}
+
 /* Curtains: three tall bands of light hang from the top edge and sway,
    skewing as they go. They spread across the framed rect (--focus-*) and
    reach halfway down it, so their bright upper parts fill the band above
@@ -1287,7 +1296,7 @@
     color-mix(in srgb, color-mix(in srgb, var(--glow-1) 55%, #8b5cf6) 48%, transparent),
     transparent 76%
   );
-  animation: amb-sway-a 30s ease-in-out -17s infinite alternate-reverse;
+  animation: amb-sway-a 30s ease-in-out -47s infinite alternate;
 }
 
 @keyframes amb-sway-a {
@@ -1494,7 +1503,7 @@
   height: 70cqh;
   border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-2) 45%, transparent), transparent);
-  animation: amb-breathe 17s ease-in-out -6s infinite alternate-reverse;
+  animation: amb-breathe 17s ease-in-out -23s infinite alternate;
 }
 
 @keyframes amb-sheen {
@@ -2097,7 +2106,7 @@
 
 :root[data-motion='tide'] .theme-backdrop > i:nth-child(2) {
   top: calc(var(--sea) + 14px);
-  animation: amb-bob 7s ease-in-out -3s infinite alternate-reverse;
+  animation: amb-bob 7s ease-in-out -10s infinite alternate;
 }
 
 :root[data-motion='tide'] .theme-backdrop > i:nth-child(1)::before,
@@ -2143,7 +2152,7 @@
   mask:
     url('/waves.svg') 0 0 / 640px 80px repeat-x,
     linear-gradient(#000 0 0) 0 79px / 100% 100% no-repeat;
-  animation: amb-tide-640 19s linear infinite reverse;
+  animation: amb-tide-640-back 19s linear infinite;
 }
 
 :root[data-motion='tide'] .theme-backdrop > i:nth-child(2)::before {
@@ -2226,6 +2235,12 @@
 
 @keyframes amb-tide-640 {
   to {
+    transform: translateX(-640px);
+  }
+}
+
+@keyframes amb-tide-640-back {
+  from {
     transform: translateX(-640px);
   }
 }
@@ -3017,7 +3032,7 @@
       rgb(140 255 150 / 12%),
       rgb(90 220 255 / 14%)
     );
-  animation: amb-corona 140s linear infinite reverse;
+  animation: amb-corona-back 140s linear infinite;
 }
 
 :root[data-motion='prism'] .theme-backdrop > i:nth-child(3) {
@@ -3045,9 +3060,9 @@
 :root[data-motion='lava'],
 :root[data-motion='jellies'],
 :root[data-motion='gliders'] {
-  --glass-panel: color-mix(in srgb, var(--bg-panel) 60%, transparent);
-  --glass-app: color-mix(in srgb, var(--bg-app) 60%, transparent);
-  --glass-strip: color-mix(in srgb, var(--bg-app) 38%, transparent);
+  --glass-panel: color-mix(in srgb, var(--bg-panel) var(--glass-opacity, 60%), transparent);
+  --glass-app: color-mix(in srgb, var(--bg-app) var(--glass-opacity, 60%), transparent);
+  --glass-strip: color-mix(in srgb, var(--bg-app) var(--glass-strip-opacity, 38%), transparent);
 }
 
 /* Koi: two pairs of koi (public/koi.svg, a mask) swim the columns beside

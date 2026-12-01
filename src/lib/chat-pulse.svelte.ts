@@ -27,10 +27,35 @@ export function chatRaidCount(channel: string): number {
   return raids.get(channel) ?? 0
 }
 
+/** The seconds a chat's speed is averaged over. */
+const AVERAGE_S = 30
+
 /**
- * The frame's playback rate for a chat speed: a quiet chat lets it idle
- * slightly below its own pace, a fast one speeds it up, and it levels off so
- * the busiest chats do not turn it into a strobe.
+ * A channel's chat speed in messages per second, as a rolling average that
+ * starts now. Each call takes in what arrived since the one before.
+ */
+export function chatSpeedMeter(channel: string): () => number {
+  let total = chatMessageTotal(channel)
+  let at = performance.now()
+  let span = 0
+  let average = 0
+  return () => {
+    const now = performance.now()
+    const seconds = (now - at) / 1000
+    if (seconds <= 0) return average
+    const count = chatMessageTotal(channel)
+    span = Math.min(AVERAGE_S, span + seconds)
+    average += ((count - total) / seconds - average) * Math.min(1, seconds / span)
+    total = count
+    at = now
+    return average
+  }
+}
+
+/**
+ * The frame's pace for a chat speed: a quiet chat lets it idle slightly below
+ * its own, a fast one speeds it up, and it levels off so the busiest chats do
+ * not turn it into a strobe.
  */
 export function frameRateFor(messagesPerSecond: number): number {
   if (!(messagesPerSecond > 0)) return 0.85

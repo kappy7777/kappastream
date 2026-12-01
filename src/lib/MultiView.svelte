@@ -30,8 +30,9 @@
   import { pinnedChat } from './pinned-chat.svelte'
   import { activeRoomModes } from './irc'
   import { apertureHoles, backdropClipPath, backdropRects, type ApertureRect } from './native-aperture.svelte'
-  import { frameRectIn, frameStateFor, tileGutter, type FrameRect } from './theme-frame'
+  import { frameRectIn, frameStateFor, tileGutter, unionRect, type FrameRect } from './theme-frame'
   import ThemeFrame from './ThemeFrame.svelte'
+  import FrameRing from './FrameRing.svelte'
   import BarEdge from './BarEdge.svelte'
   import { setThemeFocus } from './theme-focus.svelte'
   import ChatModesPill from './ChatModesPill.svelte'
@@ -321,35 +322,46 @@
   })
   const fmtBackdropPx = (v: number): string => String(+(v / (zoomK || 1)).toFixed(2))
 
-  // ---- The frame around the audible tile (animated themes, opt-in) ----------
-  // The tiles give up a gutter for it, so it marks the audio authority without
-  // painting over any video, native or not. It glides between tiles.
-  const framed = $derived(settings.themeFrame !== 'off' && settings.themeMotion !== undefined && tileStore.count > 0)
-  // With the tile's id: the glide must start from the render that moves the
-  // rect, which lands a frame after the authority itself changes.
-  let authorityRect = $state<(FrameRect & { id: string }) | null>(null)
+  // ---- The frames around the tiles (gradient and animated themes) -----------
+  // The tiles give up gutters for the frames, so no frame paints over a video,
+  // native or not. The audible tile's is the one that moves (settings.mvFrames
+  // has the three styles).
+  const framed = $derived(settings.themeFrame !== 'off' && settings.themeFrameArt !== undefined && tileStore.count > 0)
+  const gridFramed = $derived(framed && settings.mvFrames === 'grid')
+  // Per tile id, all measured in one pass: the ring's glide must start from the
+  // render that moves the rect, which lands a frame after the authority itself
+  // changes.
+  let tileRects = $state.raw<ReadonlyMap<string, FrameRect>>(new Map())
+  let ringId = $state<string | null>(null)
   $effect(() => {
     const grid = gridEl
-    const id = tileStore.authority?.id
-    if (!framed || !grid || !id) {
-      authorityRect = null
+    if (!framed || !grid) {
+      tileRects = new Map()
       return
     }
     // A reorder moves tiles without resizing any of them.
     void tileStore.tiles.map((tile) => tile.id).join()
     void zoomK
+    const authority = tileStore.authority?.id ?? null
     let frame = 0
     const measure = (): void => {
       frame = 0
-      const tile = grid.querySelector<HTMLElement>(`[data-tile-id="${id}"]`)
-      if (!tile) return
-      const r = tile.getBoundingClientRect()
       const g = grid.getBoundingClientRect()
-      const rect = frameRectIn({ x: r.left, y: r.top, w: r.width, h: r.height }, { x: g.left, y: g.top }, zoomK)
-      const next = { ...rect, id }
-      const cur = untrack(() => authorityRect)
-      if (!cur || cur.id !== id || cur.x !== next.x || cur.y !== next.y || cur.w !== next.w || cur.h !== next.h)
-        authorityRect = next
+      const next = new Map<string, FrameRect>()
+      for (const tile of grid.querySelectorAll<HTMLElement>('[data-tile-id]')) {
+        const r = tile.getBoundingClientRect()
+        next.set(
+          tile.dataset.tileId ?? '',
+          frameRectIn({ x: r.left, y: r.top, w: r.width, h: r.height }, { x: g.left, y: g.top }, zoomK),
+        )
+      }
+      ringId = authority
+      const cur = untrack(() => tileRects)
+      const same = (id: string, r: FrameRect): boolean => {
+        const c = cur.get(id)
+        return c !== undefined && c.x === r.x && c.y === r.y && c.w === r.w && c.h === r.h
+      }
+      if (cur.size !== next.size || [...next].some(([id, r]) => !same(id, r))) tileRects = next
     }
     const schedule = (): void => {
       if (!frame) frame = requestAnimationFrame(measure)
@@ -363,11 +375,17 @@
       ro.disconnect()
     }
   })
-  const authorityBackend = $derived.by((): VideoBackend | null => {
-    const id = tileStore.authority?.id
+  const gridFrameRect = $derived(gridFramed ? unionRect([...tileRects.values()]) : null)
+  const ringRect = $derived(gridFramed && tileStore.count > 1 && ringId ? (tileRects.get(ringId) ?? null) : null)
+  // One wrapper per element: what follows a tile re-subscribes when it changes.
+  const htmlBackends = new WeakMap<HTMLVideoElement, HtmlVideoBackend>()
+  function tileBackend(id: string | undefined): VideoBackend | null {
     const h = id ? tileHandles.get(id) : undefined
-    return h?.backend ?? (h?.video ? new HtmlVideoBackend(h.video) : null)
-  })
+    if (!h?.video || h.backend) return h?.backend ?? null
+    const backend = htmlBackends.get(h.video) ?? new HtmlVideoBackend(h.video)
+    htmlBackends.set(h.video, backend)
+    return backend
+  }
   // On native tiles the gutter's fill and the frame share the backdrop's
   // region, so neither reaches into a tile's hole.
   const gutterClip = $derived.by(() => {
@@ -938,22 +956,35 @@
         class:mv-grid--3={count === 3}
         class:mv-grid--4={count === 4}
         class:mv-grid--framed={framed}
+        class:mv-grid--ringed={gridFramed}
         bind:this={gridEl}
         style={gridStyle}
       >
         {#if framed}
           <div class="mv-gutter" style:clip-path={gutterClip} aria-hidden="true">
-            {#if authorityRect}
+            {#if gridFrameRect}
               <ThemeFrame
-                x={authorityRect.x}
-                y={authorityRect.y}
-                w={authorityRect.w}
-                h={authorityRect.h}
+                {...gridFrameRect}
                 state={frameStateFor(tileStore.authority?.status ?? 'idle')}
                 channel={tileStore.authority?.channel ?? null}
-                backend={authorityBackend}
-                glideKey={authorityRect.id}
+                backend={tileBackend(tileStore.authority?.id)}
               />
+              {#if ringRect && ringId}
+                <FrameRing {...ringRect} glideKey={ringId} />
+              {/if}
+            {:else if !gridFramed}
+              {#each tileStore.tiles as tile (tile.id)}
+                {@const rect = tileRects.get(tile.id)}
+                {#if rect}
+                  <ThemeFrame
+                    {...rect}
+                    state={frameStateFor(tile.status)}
+                    channel={tile.channel}
+                    backend={tileBackend(tile.id)}
+                    rank={tileStore.isAuthority(tile.id) ? 'lead' : settings.mvFrames === 'thin' ? 'thin' : 'dim'}
+                  />
+                {/if}
+              {/each}
             {/if}
           </div>
         {:else if tilesNative && mvGridBox}
@@ -982,7 +1013,7 @@
             onTileActivate={activateTile}
             onTileDragStart={startDrag}
             gridArea={tileGridArea(i)}
-            gutter={framed ? tileGutter(tileSeams(i)) : ''}
+            gutter={framed ? tileGutter(tileSeams(i), settings.mvFrames) : ''}
             mpvEnabled={tilesNative && mpvIds.get(tile.id) !== undefined}
             mpvId={mpvIds.get(tile.id) ?? 0}
             seams={framed ? NO_SEAM : tileSeams(i)}
@@ -1484,12 +1515,15 @@
     background: var(--accent);
   }
 
-  /* With a frame on, the tiles sit in gutters that carry the animated theme's
-     tint instead of the grid's black, and the seam lines only show in use. */
+  /* With a frame on, the tiles sit in gutters that show the theme (an animated
+     one through its tint) instead of the grid's black, and the seam lines only
+     show in use, or where one frame around the whole grid leaves them to part
+     the tiles. */
   .mv-grid--framed {
     background: transparent;
   }
   .mv-gutter {
+    isolation: isolate;
     position: absolute;
     inset: 0;
     overflow: clip;
@@ -1498,6 +1532,19 @@
   }
   .mv-grid--framed .mv-splitter:not(:hover):not(.mv-splitter--active) {
     background: transparent;
+  }
+  .mv-grid--ringed .mv-splitter:not(:hover):not(.mv-splitter--active) {
+    --seam: linear-gradient(color-mix(in srgb, var(--accent) 34%, transparent) 0 0);
+  }
+  /* Short of the frame; the upper tiles' seam of three ends at the row's. */
+  .mv-grid--ringed .mv-splitter--col:not(:hover):not(.mv-splitter--active) {
+    background: var(--seam) 0 var(--tf-room) / 100% calc(100% - 2 * var(--tf-room)) no-repeat;
+  }
+  .mv-grid--ringed.mv-grid--3 .mv-splitter--col:not(:hover):not(.mv-splitter--active) {
+    background-size: 100% calc(100% - var(--tf-room));
+  }
+  .mv-grid--ringed .mv-splitter--row:not(:hover):not(.mv-splitter--active) {
+    background: var(--seam) var(--tf-room) 0 / calc(100% - 2 * var(--tf-room)) 100% no-repeat;
   }
 
   /* Status bar — all streams, focused row prominent. */

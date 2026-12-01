@@ -39,8 +39,14 @@ export const STORAGE_KEYS = {
   theme: 'app-theme-v1',
   customThemes: 'app-custom-themes-v1',
   uiScale: 'app-ui-scale-v1',
-  // Opt-in extras of the animated themes (theme-frames.css)
+  // Extras of the gradient and animated themes (theme-frames.css, theme-fx.css)
   themeFrame: 'app-theme-frame-v1',
+  themeFrameMotion: 'app-theme-frame-motion-v1',
+  themeFrameSpeed: 'app-theme-frame-speed-v1',
+  mvFrames: 'app-mv-frames-v1',
+  glassOpacity: 'app-glass-opacity-v1',
+  // The extras above, saved per theme
+  themePresets: 'app-theme-presets-v1',
   barLines: 'app-bar-lines-v1',
   barLinesMotion: 'app-bar-lines-motion-v1',
   // Historical name (predates the app- prefix); see header note.

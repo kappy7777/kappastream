@@ -122,16 +122,29 @@ import {
   clearThemeProperties,
   type CustomThemeId,
 } from './custom-themes.svelte'
-import { appliedMotion } from './applied-motion.svelte'
+import { appliedFrameArt, appliedMotion } from './applied-motion.svelte'
 import { STORAGE_KEYS, type StorageKey, type StorageKeyArg } from './storage-keys'
 import {
+  applyGlassOpacity,
   applyThemeExtras,
   applyThemeFx,
   BAR_LINES,
+  FRAME_SPEED_DEFAULT,
+  glassOpacityOf,
+  MV_FRAMES,
   THEME_FRAME_SIZES,
   type BarLines,
+  type MvFrames,
   type ThemeFrameSize,
 } from './theme-fx'
+import {
+  clampFrameSpeed,
+  clampGlassOpacity,
+  parseThemePresets,
+  sameLook,
+  type ThemeLook,
+  type ThemePresets,
+} from './theme-presets'
 
 export type SortMode = 'auto' | 'manual'
 
@@ -184,6 +197,8 @@ export interface ThemeMeta {
   preview?: string
   /** Animated themes: the backdrop motion. */
   motion?: ThemeMotion
+  /** Gradient and animated themes: the motion whose video frame it wears. */
+  frameArt?: ThemeMotion
 }
 
 const SOLID_THEMES: ReadonlyArray<{ id: SolidThemeId; label: string; swatch: string }> = [
@@ -335,6 +350,7 @@ function animatedTheme(spec: (typeof ANIMATED_SPECS)[number]): ThemeMeta {
     group: 'animated',
     preview: gradientPreview(c),
     motion: spec.motion,
+    frameArt: spec.motion,
   }
 }
 
@@ -346,6 +362,7 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     swatch: g.accent,
     group: 'gradient',
     preview: gradientPreview(g),
+    frameArt: ANIMATED_SPECS.find((a) => a.palette === g.id)?.motion,
   })),
   ...ANIMATED_SPECS.map(animatedTheme),
 ]
@@ -394,6 +411,14 @@ function safeRead(key: StorageKeyArg): string | null {
 function safeWrite(key: StorageKeyArg, value: string): void {
   try {
     localStorage.setItem(key, value)
+  } catch {
+    /* ignore */
+  }
+}
+
+function safeRemove(key: StorageKeyArg): void {
+  try {
+    localStorage.removeItem(key)
   } catch {
     /* ignore */
   }
@@ -565,10 +590,30 @@ function readMutedUsers(): string[] {
   }
 }
 
-// The animated themes' opt-in extras. Both default to off; junk reads as off.
+// The gradient and animated themes' opt-in extras. Both default to off; junk
+// reads as off.
 function readThemeFrame(): ThemeFrameSize {
   const v = safeRead(STORAGE_KEYS.themeFrame)
   return THEME_FRAME_SIZES.find((f) => f === v) ?? 'off'
+}
+function readMvFrames(): MvFrames {
+  const v = safeRead(STORAGE_KEYS.mvFrames)
+  return MV_FRAMES.find((f) => f === v) ?? 'gallery'
+}
+function readThemeFrameMotion(): boolean {
+  return safeRead(STORAGE_KEYS.themeFrameMotion) !== 'false'
+}
+function readPercent(key: StorageKey): number | null {
+  const v = safeRead(key)
+  return v && /^\d{1,3}$/.test(v) ? Number(v) : null
+}
+function readFrameSpeed(): number {
+  return clampFrameSpeed(readPercent(STORAGE_KEYS.themeFrameSpeed) ?? FRAME_SPEED_DEFAULT)
+}
+/** null: each theme's own. */
+function readGlassOpacity(): number | null {
+  const v = readPercent(STORAGE_KEYS.glassOpacity)
+  return v === null ? null : clampGlassOpacity(v)
 }
 function readBarLines(): BarLines {
   const v = safeRead(STORAGE_KEYS.barLines)
@@ -576,6 +621,10 @@ function readBarLines(): BarLines {
 }
 function readBarLinesMotion(): boolean {
   return safeRead(STORAGE_KEYS.barLinesMotion) !== 'false'
+}
+
+function readThemePresets(): ThemePresets {
+  return parseThemePresets(safeRead(STORAGE_KEYS.themePresets))
 }
 
 function readSortMode(): SortMode {
@@ -647,20 +696,26 @@ class SettingsStore {
   // parsing" architecture as the Tier 2 toggles.
   mutedUsers: string[] = $state(readMutedUsers())
   themeFrame: ThemeFrameSize = $state(readThemeFrame())
+  themeFrameMotion: boolean = $state(readThemeFrameMotion())
+  mvFrames: MvFrames = $state(readMvFrames())
+  /** A moving frame's speed, in percent of its own. */
+  themeFrameSpeed: number = $state(readFrameSpeed())
+  /** The glass bars' opacity in percent; null leaves it to the theme. */
+  glassOpacity: number | null = $state(readGlassOpacity())
   barLines: BarLines = $state(readBarLines())
   barLinesMotion: boolean = $state(readBarLinesMotion())
+  /** The extras' values per theme that has its own. While such a theme is on,
+   *  changing them leaves both its preset and the shared values alone. */
+  themePresets: ThemePresets = $state.raw(readThemePresets())
+  private sharedLook: ThemeLook = this.look
   theaterMode: boolean = $state(false)
 
   constructor() {
     if (this.volume > 0) this.lastNonZeroVolume = this.volume
     this.applyTheme(this.theme)
     this.applyUiScale(this.uiScale)
-    this.applyExtras()
-    try {
-      localStorage.removeItem(STORAGE_KEYS.legacyTheater)
-    } catch {
-      /* ignore */
-    }
+    this.applyLook(this.themePreset ?? this.sharedLook)
+    safeRemove(STORAGE_KEYS.legacyTheater)
   }
 
   /**
@@ -692,27 +747,135 @@ class SettingsStore {
     applyThemeExtras(this.themeFrame, this.barLines, this.barLinesMotion)
   }
 
+  /** The extras' current values. */
+  get look(): ThemeLook {
+    return {
+      frame: this.themeFrame,
+      mvFrames: this.mvFrames,
+      frameMotion: this.themeFrameMotion,
+      frameSpeed: this.themeFrameSpeed,
+      glass: this.glassOpacity,
+      lines: this.barLines,
+      linesMotion: this.barLinesMotion,
+    }
+  }
+
+  private applyLook(look: ThemeLook): void {
+    this.themeFrame = look.frame
+    this.mvFrames = look.mvFrames
+    this.themeFrameMotion = look.frameMotion
+    this.themeFrameSpeed = look.frameSpeed
+    this.glassOpacity = look.glass
+    this.barLines = look.lines
+    this.barLinesMotion = look.linesMotion
+    this.applyExtras()
+    applyGlassOpacity(look.glass)
+  }
+
+  /** Keep a change, unless the theme's preset is what it changed. */
+  private keepLook(key: StorageKey, value: string | null): void {
+    if (this.themePreset) return
+    this.sharedLook = this.look
+    if (value === null) safeRemove(key)
+    else safeWrite(key, value)
+  }
+
+  /** The current theme's preset, if it has one. */
+  get themePreset(): ThemeLook | undefined {
+    return Object.hasOwn(this.themePresets, this.theme) ? this.themePresets[this.theme] : undefined
+  }
+
+  /** Whether the extras were changed since the theme's preset was saved. */
+  get themePresetChanged(): boolean {
+    const preset = this.themePreset
+    return preset !== undefined && !sameLook(preset, this.look)
+  }
+
+  saveThemePreset(): void {
+    if (THEMES.find((t) => t.id === this.theme)?.frameArt === undefined) return
+    this.storePresets({ ...this.themePresets, [this.theme]: this.look })
+  }
+
+  restoreThemePreset(): void {
+    if (this.themePreset) this.applyLook(this.themePreset)
+  }
+
+  /** Drop the theme's preset and go back to the shared values. */
+  removeThemePreset(): void {
+    if (!this.themePreset) return
+    const rest: Record<string, ThemeLook> = { ...this.themePresets }
+    delete rest[this.theme]
+    this.storePresets(rest)
+    this.applyLook(this.sharedLook)
+  }
+
+  private storePresets(presets: ThemePresets): void {
+    this.themePresets = presets
+    if (Object.keys(presets).length === 0) safeRemove(STORAGE_KEYS.themePresets)
+    else safeWrite(STORAGE_KEYS.themePresets, JSON.stringify(presets))
+  }
+
   setThemeFrame(v: ThemeFrameSize): void {
     this.themeFrame = v
-    safeWrite(STORAGE_KEYS.themeFrame, v)
+    this.keepLook(STORAGE_KEYS.themeFrame, v)
     this.applyExtras()
+  }
+
+  setMvFrames(v: MvFrames): void {
+    this.mvFrames = v
+    this.keepLook(STORAGE_KEYS.mvFrames, v)
+  }
+
+  toggleThemeFrameMotion(): void {
+    this.themeFrameMotion = !this.themeFrameMotion
+    this.keepLook(STORAGE_KEYS.themeFrameMotion, this.themeFrameMotion ? 'true' : 'false')
+  }
+
+  setThemeFrameSpeed(percent: number): void {
+    if (!Number.isFinite(percent)) return
+    this.themeFrameSpeed = clampFrameSpeed(percent)
+    this.keepLook(STORAGE_KEYS.themeFrameSpeed, String(this.themeFrameSpeed))
+  }
+
+  setGlassOpacity(percent: number): void {
+    if (!Number.isFinite(percent)) return
+    this.glassOpacity = clampGlassOpacity(percent)
+    this.keepLook(STORAGE_KEYS.glassOpacity, String(this.glassOpacity))
+    applyGlassOpacity(this.glassOpacity)
+  }
+
+  /** Hand the bars' opacity back to the theme. */
+  resetGlassOpacity(): void {
+    this.glassOpacity = null
+    this.keepLook(STORAGE_KEYS.glassOpacity, null)
+    applyGlassOpacity(null)
+  }
+
+  /** The bars' opacity on screen, in percent. */
+  get shownGlassOpacity(): number {
+    return this.glassOpacity ?? glassOpacityOf(THEMES.find((t) => t.id === this.theme))
   }
 
   setBarLines(v: BarLines): void {
     this.barLines = v
-    safeWrite(STORAGE_KEYS.barLines, v)
+    this.keepLook(STORAGE_KEYS.barLines, v)
     this.applyExtras()
   }
 
   toggleBarLinesMotion(): void {
     this.barLinesMotion = !this.barLinesMotion
-    safeWrite(STORAGE_KEYS.barLinesMotion, this.barLinesMotion ? 'true' : 'false')
+    this.keepLook(STORAGE_KEYS.barLinesMotion, this.barLinesMotion ? 'true' : 'false')
     this.applyExtras()
   }
 
   /** The backdrop motion on screen; undefined unless an animated theme shows. */
   get themeMotion(): ThemeMotion | undefined {
     return appliedMotion()
+  }
+
+  /** The motion whose video frame the theme on screen wears, if it has one. */
+  get themeFrameArt(): ThemeMotion | undefined {
+    return appliedFrameArt()
   }
 
   /** Re-apply the current theme (used after a live-preview editor closes). */
@@ -727,9 +890,12 @@ class SettingsStore {
   }
 
   setTheme(id: ThemeId): void {
+    const switched = id !== this.theme
     this.theme = id
     safeWrite(STORAGE_KEYS.theme, id)
     this.applyTheme(id)
+    // Picking the theme that is on keeps what was changed in its preset.
+    if (switched) this.applyLook(this.themePreset ?? this.sharedLook)
   }
 
   setChatVisible(v: boolean): void {

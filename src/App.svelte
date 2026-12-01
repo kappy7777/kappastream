@@ -1361,13 +1361,13 @@
     return { x: playerBox.x + c.x, y: playerBox.y + c.y, w: c.w, h: c.h }
   })
 
-  // The opt-in frame around the picture (animated themes). The fold gives up
-  // the room for it, so the player shrinks and the frame stays clear of the
-  // bars. Fullscreen is the picture alone and the start screen has none: no
-  // frame there.
+  // The opt-in frame around the picture (gradient and animated themes). The
+  // fold gives up the room for it, so the player shrinks and the frame stays
+  // clear of the bars. Fullscreen is the picture alone and the start screen
+  // has none: no frame there.
   const playerFramed = $derived(
     settings.themeFrame !== 'off' &&
-      settings.themeMotion !== undefined &&
+      settings.themeFrameArt !== undefined &&
       (channelJoined !== null || playback.kind !== 'live') &&
       !isFullscreen,
   )
@@ -4636,16 +4636,19 @@
   /* The room for the frame (theme-frames.css). Margins on the player, not
      padding on the fold: WebKit derives the player's height from the fold's
      outer width, so inside padding its box would grow past the picture. */
-  :global(:root[data-motion]) .player-fold--framed .player {
+  :global(:root[data-frame-art]) .player-fold--framed {
+    position: relative;
+  }
+  :global(:root[data-frame-art]) .player-fold--framed .player {
     width: calc(100% - 2 * var(--tf-room));
     max-height: calc(100% - 2 * var(--tf-room));
     margin: auto;
   }
   /* The frame sits on the picture, so what stands in for it stays inside. */
-  :global(:root[data-motion]) .player-fold--framed .player-overlay {
+  :global(:root[data-frame-art]) .player-fold--framed .player-overlay {
     inset: var(--video-top, 0%) var(--video-right, 0%) var(--video-bottom, 0%) var(--video-left, 0%);
   }
-  :global(:root[data-motion]) .main--stacked .player-fold--framed .player {
+  :global(:root[data-frame-art]) .main--stacked .player-fold--framed .player {
     max-height: calc(min(70vh, calc(100vw * 9 / 16)) / var(--ui-zoom, 1));
     margin: var(--tf-room);
   }
