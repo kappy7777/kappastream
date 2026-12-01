@@ -258,6 +258,18 @@ export class PlaybackSession {
         finish({ ok: true })
       })
 
+      // hls.js re-attaches the element itself when a codec change needs a new
+      // MediaSource, and that leaves it paused.
+      let attached = false
+      instance.on(Hls.Events.MEDIA_ATTACHED, () => {
+        if (attached && !this.userPaused && opts.isCurrent()) {
+          void opts.video.play().catch(() => {
+            if (opts.isCurrent()) opts.onPlayBlocked?.()
+          })
+        }
+        attached = true
+      })
+
       instance.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return
         try {

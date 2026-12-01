@@ -27,7 +27,11 @@ const hlsMock = vi.hoisted(() => {
 
 vi.mock('hls.js', () => {
   class FakeHls {
-    static readonly Events = { MANIFEST_PARSED: 'hlsManifestParsed', ERROR: 'hlsError' }
+    static readonly Events = {
+      MANIFEST_PARSED: 'hlsManifestParsed',
+      MEDIA_ATTACHED: 'hlsMediaAttached',
+      ERROR: 'hlsError',
+    }
     static isSupported = vi.fn((): boolean => true)
     on = vi.fn()
     loadSource = vi.fn()
@@ -116,6 +120,20 @@ describe('PlaybackSession.attachHls', () => {
     expect(events).toEqual(['manifest', 'played'])
     expect(inst.loadSource).toHaveBeenCalledWith('https://example.test/playlist.m3u8')
     expect(inst.attachMedia).toHaveBeenCalledWith(video)
+  })
+
+  it('plays on when hls.js re-attaches the element, unless the user paused', async () => {
+    const video = makeVideo()
+    const session = new PlaybackSession()
+    void session.attachHls(baseOpts(video))
+    const inst = lastInstance()
+    emit(inst, 'hlsMediaAttached', {})
+    expect(video.play).not.toHaveBeenCalled()
+    emit(inst, 'hlsMediaAttached', {})
+    expect(video.play).toHaveBeenCalledTimes(1)
+    session.userPaused = true
+    emit(inst, 'hlsMediaAttached', {})
+    expect(video.play).toHaveBeenCalledTimes(1)
   })
 
   it('resolves a stale generation to the stale error instead of playing', async () => {

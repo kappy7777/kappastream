@@ -166,6 +166,16 @@ describe('MultiView mount (effect-loop regression)', () => {
     expect(tileStore.count).toBe(2)
   })
 
+  // WebKit forces its own play button onto an autoplaying video while the
+  // system saves power, and nothing ever plays it away on a native tile.
+  it('no tile’s video asks to autoplay', async () => {
+    settings.setMpvEngine(true)
+    mountView(true)
+    tileStore.addOrReplace('chan1', 'best', 1)
+    await sleep(60)
+    expect(document.querySelector<HTMLVideoElement>('.mv-video')?.autoplay).toBe(false)
+  })
+
   // The mpv id allocator must react to tiles added AFTER mount (the store
   // pushes in place — a $state property read alone never fires). When it
   // didn't, every post-mount tile found mpvEnabled=false and silently fell

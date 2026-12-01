@@ -271,9 +271,8 @@
         isCurrent: current,
         onManifestParsed: () => tileStore.setStatus(tile.id, 'loading'),
         onPlayed: () => tileStore.setStatus(tile.id, 'playing'),
-        // A blocked autoplay still counts as "playing" for a tile (the tile
-        // <video> is autoplay+muted; the overlay only covers
-        // loading/offline/error) — the old local copy did the same.
+        // A blocked start still counts as "playing" for a tile: the overlay
+        // only covers loading/offline/error.
         onPlayBlocked: () => tileStore.setStatus(tile.id, 'playing'),
         // Mid-playback death: same policy as the native engine's 'error'
         // handler. 'error' (not 'offline') because hls.js cannot tell a
@@ -796,10 +795,11 @@
        covers exactly this rect). The control bar / label / drag handle are
        page UI painting over either engine (htmlControls). -->
   <div class="mv-video-area" bind:this={areaEl}>
+    <!-- No `autoplay`: while the system saves power, WebKit forces its own play
+         button onto such an element, and a native tile never plays it away. -->
     <video
       bind:this={videoEl}
       class="mv-video"
-      autoplay
       muted
       playsinline
       onwaiting={onWaiting}
