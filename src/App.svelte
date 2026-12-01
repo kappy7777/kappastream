@@ -86,6 +86,7 @@
   import { setThemeFocus, themeFocus } from './lib/theme-focus.svelte'
   import { THEME_FRAME_INSET } from './lib/theme-fx'
   import { frameRectIn, frameStateFor } from './lib/theme-frame'
+  import ThemeBackdrop from './lib/ThemeBackdrop.svelte'
   import ThemeFrame from './lib/ThemeFrame.svelte'
   import BarEdge from './lib/BarEdge.svelte'
   import SeamLight from './lib/SeamLight.svelte'
@@ -93,7 +94,6 @@
   import StartStage from './lib/StartStage.svelte'
   import {
     apertureHoles,
-    backdropClipPath,
     backdropRects,
     clearApertureHole,
     frameClipPath,
@@ -1486,13 +1486,13 @@
     return `--stage-fill-clip: ${frameClipPath(foldBox, r, fmtBackdropPx, window.devicePixelRatio)}`
   })
   // The gradient/animated theme backdrop (theme-fx.css) paints the whole
-  // window just above the native backdrop, so in native mode it is clipped
-  // to that backdrop's region and never covers a hole. Before the window box
-  // is measured the native backdrop paints nothing, so neither does it.
-  const themeBackdropClip = $derived.by(() => {
-    if (!anyNativeSurface) return undefined
-    if (visualWinBox.w <= 0 || visualWinBox.h <= 0) return 'inset(50%)'
-    return backdropClipPath(appBackdropRects, fmtBackdropPx)
+  // window just above the native backdrop, so in native mode it is held to
+  // that backdrop's region and never covers a hole. Before the window box is
+  // measured the native backdrop paints nothing, so neither does it.
+  const themeBackdropRects = $derived.by(() => {
+    if (!anyNativeSurface) return null
+    if (visualWinBox.w <= 0 || visualWinBox.h <= 0) return []
+    return appBackdropRects
   })
   // The framed rect as the layer's --focus-* custom properties, in the
   // layer's own px (the same zoom division as the backdrop rects). Unset
@@ -3321,14 +3321,8 @@
       {/each}
     </div>
   {/if}
-  <!-- The gradient and animated themes' backdrop (theme-fx.css): hidden under
-       every other theme; its three children carry an animated theme's
-       motion. Stays mounted so a theme switch never remounts it. -->
-  <div class="theme-backdrop" aria-hidden="true" style={themeFocusStyle} style:clip-path={themeBackdropClip}>
-    <i></i>
-    <i></i>
-    <i></i>
-  </div>
+  <!-- Stays mounted so a theme switch never remounts it. -->
+  <ThemeBackdrop focusStyle={themeFocusStyle} rects={themeBackdropRects} win={visualWinBox} fmt={fmtBackdropPx} />
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <!-- Double-click on empty title-bar space toggles maximize (mouse-only
        convenience; the dedicated maximize button is the accessible path). -->
@@ -4693,7 +4687,7 @@
     pointer-events: none;
     animation: var(--fx-live-pulse);
   }
-  .app--fullscreen .theme-backdrop {
+  .app--fullscreen :global(.theme-backdrop) {
     display: none;
   }
 

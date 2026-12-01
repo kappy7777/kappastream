@@ -80,6 +80,21 @@
 // UI (dialogs, dropdowns, tooltips, toasts) renders above the video by
 // DOM order alone.
 //
+// PAINTING stays on the GPU. Left to itself GTK3 draws bottom to top: the
+// floor and the window background are filled in software, the part of that
+// software surface over the video is cleared again once the GLArea has
+// painted, and because the webview's texture has alpha the whole of it is
+// uploaded to be blended under the page. That is several window-sized fills
+// plus a window-sized upload for every frame of the page, which at 4K does
+// not fit into a 60 Hz frame: the window drops to every second one and each
+// animation with it. So the floor and the video are drawn from GL inside the
+// webview's own draw pass, right before WebKit's (draw_beneath): GDK then
+// has the whole window flushed to GL and nothing left to fill or upload.
+// That only holds while WebKit paints the page through GL too: what it draws
+// in software (X11, or with its DMA-BUF renderer off) would never reach the
+// screen over a flushed window. So the ordinary painting is the starting
+// point, and it comes back the moment the page is not GL (page_paint.rs).
+//
 // mpv renders through the render API into the GLArea's framebuffer on the
 // GLArea's `render` signal: GTK binds the area's own FBO before emitting it,
 // so the draw-FBO binding is read via glGetIntegerv and handed to mpv
@@ -112,6 +127,17 @@ use super::VideoSurface;
 // GL_DRAW_FRAMEBUFFER_BINDING (== GL_FRAMEBUFFER_BINDING, 0x8CA6): the FBO
 // GTK bound for this GLArea's render pass.
 const GL_DRAW_FRAMEBUFFER_BINDING: i32 = 0x8CA6;
+
+// For the floor texture.
+const GL_TEXTURE: i32 = 0x1702;
+const GL_TEXTURE_2D: u32 = 0x0DE1;
+const GL_TEXTURE_MAG_FILTER: u32 = 0x2800;
+const GL_TEXTURE_MIN_FILTER: u32 = 0x2801;
+const GL_NEAREST: i32 = 0x2600;
+const GL_UNPACK_ALIGNMENT: u32 = 0x0CF5;
+const GL_RGB: u32 = 0x1907;
+const GL_RGB8: i32 = 0x8051;
+const GL_UNSIGNED_BYTE: u32 = 0x1401;
 
 // ---------------------------------------------------------------------------
 // GL symbol resolution (GLVND libGL / libOpenGL)
@@ -237,6 +263,121 @@ struct OverlayBootstrap {
     fixed: MainThread<gtk::Fixed>,
 }
 static OVERLAY_BOOTSTRAP: std::sync::OnceLock<OverlayBootstrap> = std::sync::OnceLock::new();
+
+// ---------------------------------------------------------------------------
+// Painting beneath the page
+
+/// One black pixel without alpha, repeated over the window. Set once the
+/// first engine's GL context exists; the window's GL contexts all share it.
+static FLOOR_TEXTURE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+/// The floor texture while the floor and the videos are drawn in the
+/// webview's pass; `None` while GTK paints the stack the ordinary way.
+fn gl_floor() -> Option<u32> {
+    if !crate::page_paint::in_gl() {
+        return None;
+    }
+    FLOOR_TEXTURE.get().copied()
+}
+
+/// Create the floor texture in the current GL context.
+fn create_floor_texture(gl: &GlLib) -> Option<u32> {
+    type GenTextures = unsafe extern "C" fn(c_int, *mut u32);
+    type BindTexture = unsafe extern "C" fn(u32, u32);
+    type PixelStorei = unsafe extern "C" fn(u32, c_int);
+    type TexParameteri = unsafe extern "C" fn(u32, u32, c_int);
+    type TexImage2D =
+        unsafe extern "C" fn(u32, c_int, c_int, c_int, c_int, c_int, u32, u32, *const c_void);
+
+    let symbols = [
+        gl.get("glGenTextures"),
+        gl.get("glBindTexture"),
+        gl.get("glPixelStorei"),
+        gl.get("glTexParameteri"),
+        gl.get("glTexImage2D"),
+    ];
+    if symbols.iter().any(|symbol| symbol.is_null()) {
+        return None;
+    }
+    let black = [0u8; 4];
+    let mut texture = 0u32;
+    // SAFETY: non-null dlsym results for the documented signatures, called
+    // with a current context; the pixel outlives the upload.
+    unsafe {
+        let gen_textures: GenTextures = std::mem::transmute(symbols[0]);
+        let bind_texture: BindTexture = std::mem::transmute(symbols[1]);
+        let pixel_store: PixelStorei = std::mem::transmute(symbols[2]);
+        let tex_parameter: TexParameteri = std::mem::transmute(symbols[3]);
+        let tex_image: TexImage2D = std::mem::transmute(symbols[4]);
+        gen_textures(1, &mut texture);
+        bind_texture(GL_TEXTURE_2D, texture);
+        pixel_store(GL_UNPACK_ALIGNMENT, 4);
+        tex_parameter(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        tex_parameter(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        tex_image(
+            GL_TEXTURE_2D,
+            0,
+            GL_RGB8,
+            1,
+            1,
+            0,
+            GL_RGB,
+            GL_UNSIGNED_BYTE,
+            black.as_ptr().cast(),
+        );
+        bind_texture(GL_TEXTURE_2D, 0);
+    }
+    (texture != 0).then_some(texture)
+}
+
+/// Draw the floor and every shown video where the webview is about to draw
+/// the page (see the module header). `gtk_widget_draw` marks the cairo
+/// context as drawn by hand, which keeps GTK from treating the video as
+/// something the next widget has to be blended over in software.
+fn draw_beneath(
+    webview: &webkit2gtk::WebView,
+    fixed: &gtk::Fixed,
+    context: &gtk::cairo::Context,
+    floor: u32,
+) {
+    let Some(window) = webview.window() else {
+        return;
+    };
+    let scale = webview.scale_factor();
+    let alloc = webview.allocation();
+    // SAFETY: the texture is never deleted and belongs to this window's
+    // share group; the pass runs inside GTK's paint.
+    unsafe {
+        context.draw_from_gl(
+            &window,
+            floor as i32,
+            GL_TEXTURE,
+            scale,
+            0,
+            0,
+            alloc.width() * scale,
+            alloc.height() * scale,
+        );
+    }
+    for video_box in fixed.children() {
+        let Some(area) = video_box
+            .downcast_ref::<gtk::EventBox>()
+            .and_then(|video_box| video_box.child())
+        else {
+            continue;
+        };
+        if !area.is_drawable() {
+            continue;
+        }
+        let Some((x, y)) = area.translate_coordinates(webview, 0, 0) else {
+            continue;
+        };
+        let _ = context.save();
+        context.translate(f64::from(x), f64::from(y));
+        area.draw(context);
+        let _ = context.restore();
+    }
+}
 
 // ---------------------------------------------------------------------------
 // The surface
@@ -471,8 +612,10 @@ fn init_on_main_thread(
         floor.set_hexpand(true);
         floor.set_vexpand(true);
         floor.connect_draw(|_, context| {
-            context.set_source_rgb(0.0, 0.0, 0.0);
-            let _ = context.paint();
+            if gl_floor().is_none() {
+                context.set_source_rgb(0.0, 0.0, 0.0);
+                let _ = context.paint();
+            }
             gtk::glib::Propagation::Stop
         });
 
@@ -488,6 +631,19 @@ fn init_on_main_thread(
         fixed.set_hexpand(true);
         fixed.set_vexpand(true);
         fixed.set_can_focus(false);
+        // Drawn in the webview's pass instead.
+        fixed.connect_draw(|_, _| match gl_floor() {
+            Some(_) => gtk::glib::Propagation::Stop,
+            None => gtk::glib::Propagation::Proceed,
+        });
+        {
+            let fixed = fixed.clone();
+            crate::page_paint::draw_beneath_page(move |webview, context| {
+                if let Some(floor) = gl_floor() {
+                    draw_beneath(webview, &fixed, context, floor);
+                }
+            });
+        }
 
         // The whole "HTML above mpv" mechanism in one call: the webview's
         // own backing layer becomes transparent, so wherever the page does
@@ -607,6 +763,12 @@ fn init_on_main_thread(
             gl_area.is_realized(),
             gl_area.context().is_some(),
         ));
+    }
+
+    if FLOOR_TEXTURE.get().is_none() {
+        if let Some(texture) = create_floor_texture(gl) {
+            let _ = FLOOR_TEXTURE.set(texture);
+        }
     }
 
     // mpv render context: resolves every GL symbol it needs through the

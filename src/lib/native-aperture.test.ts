@@ -160,15 +160,16 @@ describe('backdropClipPath', () => {
 })
 
 // The theme backdrop paints the whole window just above the native
-// backdrop: in native mode it must carry the clip, or it would cover every
-// aperture hole.
-describe('theme backdrop clipping (App.svelte source contract)', () => {
+// backdrop: in native mode it must be held to the same region, or it would
+// cover every aperture hole. (What it does with the rects:
+// theme-backdrop.test.ts.)
+describe('theme backdrop region (App.svelte source contract)', () => {
   const source = readFileSync(join(process.cwd(), 'src/App.svelte'), 'utf8')
 
-  it('clips the theme backdrop to the backdrop region in native mode', () => {
-    expect(source).toMatch(/class="theme-backdrop"[^>]*style:clip-path=\{themeBackdropClip\}/)
-    expect(source).toMatch(/if \(!anyNativeSurface\) return undefined/)
-    expect(source).toMatch(/backdropClipPath\(appBackdropRects, fmtBackdropPx\)/)
+  it('hands the theme backdrop the native backdrop rects in native mode', () => {
+    expect(source).toMatch(/<ThemeBackdrop [^>]*rects=\{themeBackdropRects\}/)
+    expect(source).toMatch(/if \(!anyNativeSurface\) return null/)
+    expect(source).toMatch(/return appBackdropRects/)
   })
 })
 

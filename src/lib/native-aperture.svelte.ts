@@ -156,6 +156,10 @@ export function backdropRects(box: ApertureRect, openHoles: readonly ApertureRec
   return rects
 }
 
+/** Up to this many backdrop rects the theme backdrop is shown through one
+ *  plain rectangle each; around a single video there are at most four. */
+export const MAX_SLICES = 4
+
 /**
  * The same painted region as a CSS `clip-path` value: one closed rectangle
  * subpath per backdrop rect (they never overlap, so the default nonzero fill

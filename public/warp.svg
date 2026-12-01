@@ -1,8 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="-500 -500 1000 1000">
-  <!-- The Starlight Warp theme's streak field (theme-fx.css): a mask, so
-       only the alpha counts. Streaks stay inside the circle, so the square
-       never shows an edge. -->
-  <g stroke="#fff" stroke-linecap="round">
+  <!-- The Starlight Warp theme's streak field (theme-fx.css), in the colours
+       of its palette: white at the middle running into the accent. Streaks
+       stay inside the circle, so the square never shows an edge. -->
+  <defs>
+    <radialGradient id="g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="500">
+      <stop offset=".15" stop-color="#fff"/>
+      <stop offset=".4" stop-color="#d6deff"/>
+      <stop offset=".75" stop-color="#8c9eff"/>
+    </radialGradient>
+  </defs>
+  <g stroke="url(#g)" stroke-linecap="round">
     <line x1="112.9" y1="8.3" x2="139.7" y2="10.3" stroke-width="1.09" stroke-opacity="0.8"/>
     <line x1="-261.9" y1="-35.5" x2="-308" y2="-41.8" stroke-width="1.6" stroke-opacity="0.51"/>
     <line x1="-359.7" y1="-125.3" x2="-414" y2="-144.2" stroke-width="2" stroke-opacity="0.45"/>

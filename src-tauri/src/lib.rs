@@ -19,6 +19,8 @@ mod vod_proxy;
 // gating rules and Linux libmpv packaging.
 #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
 mod mpv;
+#[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+mod page_paint;
 
 // The honest availability probe for every build WITHOUT the Linux engine
 // (Windows, macOS, and --no-default-features builds): it must still
@@ -171,6 +173,8 @@ pub fn run() {
             // setup), so the restore has already fired by the time we show.
             #[cfg(desktop)]
             if let Some(window) = app.get_webview_window(tray::MAIN_WINDOW) {
+                #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+                let _ = window.with_webview(|webview| page_paint::install(&webview.inner()));
                 let _ = window.show();
             }
             Ok(())

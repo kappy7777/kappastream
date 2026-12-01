@@ -820,8 +820,9 @@
 
 /* It stays mounted under every theme (App.svelte) and shows only for the
    gradient and animated ones. Its z-index sits just above the native-video
-   backdrop (App.svelte), and in native-video mode App clips it to the same
-   region that backdrop paints, so it never covers an aperture hole. */
+   backdrop (App.svelte), and in native-video mode it shows only in the region
+   that backdrop paints (ThemeBackdrop.svelte), so it never covers an aperture
+   hole. */
 .theme-backdrop {
   display: none;
 }
@@ -866,6 +867,12 @@
   --side-r: max(0px, var(--focus-r));
   --col-l: min(var(--side-l) / 2, 130px);
   --col-r: min(var(--side-r) / 2, 170px);
+}
+
+/* One of the copies: the window's size and place, seen through its slice. */
+:root[data-gradient] .theme-backdrop--sliced {
+  position: absolute;
+  inset: auto;
 }
 
 /* The static gradient themes (no motion) add a soft glow framed on the
@@ -1862,8 +1869,9 @@
    ship at light speed. Three copies of one streak field (public/warp.svg)
    start small behind the picture and grow past the window edges in turn,
    each turned to its own angle so their streaks never line up; growing
-   carries every streak outward and stretches it. The art is a mask over
-   the palette's colours; a cold glow breathes around the picture. */
+   carries every streak outward and stretches it. The art carries the
+   palette's colours itself: as a mask, three growing layers had to be drawn
+   twice over for every frame. A cold glow breathes around the picture. */
 :root[data-motion='warp'] .theme-backdrop > i:nth-child(-n + 2),
 :root[data-motion='warp'] .theme-backdrop > i:nth-child(3)::before {
   --warp: calc(var(--focus-span) * 1.5);
@@ -1872,9 +1880,7 @@
   width: var(--warp);
   height: var(--warp);
   margin: calc(var(--warp) / -2) 0 0 calc(var(--warp) / -2);
-  background: radial-gradient(closest-side, #fff 15%, var(--accent-2) 40%, var(--accent) 75%);
-  -webkit-mask: url('/warp.svg') center / 100% 100% no-repeat;
-  mask: url('/warp.svg') center / 100% 100% no-repeat;
+  background: url('/warp.svg') center / 100% 100% no-repeat;
   opacity: 0;
   animation: amb-warp 7.5s cubic-bezier(0.6, 0, 0.9, 0.5) infinite;
 }
