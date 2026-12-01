@@ -157,7 +157,7 @@ export const theme: ArtTheme = {
         cur(w * 0.34, 0, w * 0.7, h * 0.8, 3, 'ac-a', 26, -11, 0.32, 0.82) +
         cur(w * 0.05, h * 0.4, w * 0.7, h * 0.5, 0, 'ac-c', 29, -17, 0.26, 0.8) +
         cur(w - 16, 0, 18, h, 2, 'ac-c', 17, -5, 0.95, 0.9, 6) +
-        svg(w, h, firs(0, w, h, 0.2, 0.45, 21, 11).replace('<path', '<path'))
+        svg(w, h, firs(0, w, h, 0.2, 0.45, 21, 11))
     }
     if (L.status) {
       const { w, h, free, low } = L.status,
