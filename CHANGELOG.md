@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Frames follow the chat gradually.** Their speed comes from a rolling
   average of the chat's activity instead of jumping every few seconds.
 
+- **Media controls keep the channel private.** The system's media
+  controls, which other programs can read, now show only "Kappastream".
+  Settings → General brings back the channel's name and picture.
+
 ### Fixed
 
 - **Animated themes stay smooth at 4K on Linux.** The window was partly
