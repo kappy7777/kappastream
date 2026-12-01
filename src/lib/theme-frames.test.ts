@@ -298,6 +298,18 @@ describe('the chat’s speed', () => {
   })
 })
 
+describe('corner bar lines', () => {
+  const frames = readFileSync('src/theme-frames.css', 'utf8')
+  const rule = (selector: string): string =>
+    frames.slice(frames.indexOf(`:root[data-motion][data-bar-lines='corners'] ${selector} {`)).split('}')[0]
+
+  it('end the chat messages at the upper line, not above it', () => {
+    const inset = Number(/inset: (\d+)px/.exec(rule('.bar-edge'))![1])
+    const line = Number(/border-width: (\d+)px/.exec(rule('.bar-edge > .be-t'))![1])
+    expect(rule('.chat.edge-host')).toContain(`padding-block: ${inset + line}px`)
+  })
+})
+
 describe('preview images', () => {
   it('fills the size template and adds the tick', () => {
     const tpl = 'https://example.test/live_user_somechannel-{width}x{height}.jpg'

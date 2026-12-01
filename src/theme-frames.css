@@ -2300,6 +2300,15 @@
   inset: 2px 3px;
 }
 
+/* The messages end at the corners' lines (inset and width), not above them. */
+:root[data-motion][data-bar-lines='corners'] .chat.edge-host {
+  padding-block: 5px;
+}
+
+:root[data-motion][data-bar-lines='corners'] .mv-chat.edge-host {
+  padding-bottom: 5px;
+}
+
 /* Before a channel is joined the status bar is an empty strip. */
 :root[data-motion][data-bar-lines='corners'] .stream-info:not(:has(> .stream-info-row)) > .bar-edge {
   visibility: hidden;
