@@ -212,6 +212,8 @@ STREAMLINK_BIN=/opt/bin/streamlink ./kappastream.AppImage
 
 kappastream reports a clear error when the binary cannot be found.
 
+streamlink reads its own configuration file, just as it does on the command line. If you have put a Twitch token there, streamlink sends it to Twitch when it resolves a stream or hands one to mpv. kappastream itself neither reads nor sets a token, and the Flatpak's streamlink only sees the configuration inside its sandbox.
+
 ## 🔒 Privacy
 
 kappastream has no server, account system, analytics, telemetry, advertising SDK, cloud sync, or crash-reporting service.
