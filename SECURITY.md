@@ -97,6 +97,13 @@ commands plus one custom URI scheme to its WebView. The complete surface
   custom theme) the user chooses.
 - **Platform query** (`target_os`) — returns the compile-time target OS
   string (read-only, no side effects).
+- **Keep-awake** (`set_keep_awake`, `note_playing`) — two on/off values
+  from the page: the setting, and whether the calling window plays
+  something. While both are on, the app holds one sleep inhibitor: the
+  `org.freedesktop.ScreenSaver` D-Bus service or the desktop portal on
+  Linux (only the portal in the flatpak), a power assertion on macOS,
+  the thread execution state on Windows. The desktop is given a fixed
+  app name and reason, never a channel or a title.
 - **Window / Picture-in-Picture controls and OS notifications** — core
   window APIs (Picture-in-Picture is a second always-on-top webview,
   running under its own reduced permission set: only the window and
