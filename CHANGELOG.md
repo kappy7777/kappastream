@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Animated themes know the layout.** Instead of one picture behind the
+  whole window, each bar gets a part of its own. The art also fills the
+  space around the video, works in multi-view, and rests while you pause.
+
+- **Live favorites are marked in the theme's own style,** along the lower
+  edge of their card: a string of tiny lanterns, a lapping wave, icicles
+  under the snow.
+
+- **Four new animated themes:** Chladni, sand that gathers into sound
+  figures; Kintsugi, lacquer mended with gold; Neon Coast, a city at
+  sunset by the water; and Silver Snowfall, snow in several depths.
+
+- **Two more bar line styles.** Slow color drifts a thin line through the
+  theme's colours, and Corners puts brackets in each bar's corners that
+  close into a frame under the pointer.
+
 - **Video frames can hold still, and gradient themes have them too.**
   Every gradient theme wears the frame of its animated twin as a still
   image. On animated themes a new switch stops the frame's motion.
@@ -28,23 +44,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Bar lines no longer run past the video.** Line, Outline and Trim
+  brighten and dim slowly, all bars together and in one colour.
+
 - **Multi-view frames every stream,** not only the one you hear. Choose
   between a gallery where the others are still and dimmed, a thick and
   thin version, and one frame around the whole grid with a light that
   moves to the stream you hear.
 
-- **Neon Skyline's tubes glow instead of flickering.** The two fade
-  slowly between each other's colours.
-
 - **Frames follow the chat gradually.** Their speed comes from a rolling
   average of the chat's activity instead of jumping every few seconds.
 
-- **Calmer details on animated themes:** softer highlights on Starlight
-  Warp, Monsoon Rain, Magma Lamp, Amber Radar and Gilded Sheen, a softer
-  spark on New Year, a softer cursor on Terminal Cascade, a smaller swing
-  on Pulse Equalizer, and a slower light around the active favorite.
-
 ### Fixed
+
+- **Animated themes stay smooth at 4K on Linux.** The window was partly
+  painted by the processor for every frame, which did not fit into
+  60 Hz, with the mpv engine above all.
 
 - **Animated frames no longer stutter.** A frame whose speed differed
   from its own pace was drawn by the page instead of the graphics card,
