@@ -41,6 +41,27 @@ export interface VersionNotes {
 }
 
 export const RELEASE_NOTES: Record<string, VersionNotes> = {
+  '1.3.0': {
+    added: [
+      '🎨 Animated themes know the app now — each bar gets its own part of the scene, the art fills the space around the video, works in multi-view and rests while you pause.',
+      "⭐ Live favorites wear a marker in the theme's own style.",
+      '✨ Four new animated themes: Chladni, Kintsugi, Neon Coast and Silver Snowfall.',
+      "🖼️ Every gradient theme wears its animated twin's frame as a still image, animated themes can hold theirs still, and a preset per theme brings the extras back whenever you pick it.",
+      "🎚️ New in Settings → Appearance: the frame's speed, the glass bars' opacity, and two more bar line styles — a slow colour drift, and corner brackets that close into a frame under the pointer.",
+      '☕ The screen stays awake while something plays — on by default under Settings → Playback.',
+    ],
+    changed: [
+      '🎼 Bar lines no longer run past the video — Line, Outline and Trim brighten and dim slowly.',
+      '🎦 Multi-view frames every stream — a still and dimmed gallery, thick and thin variants, or one frame around the whole grid with a light that follows the stream you hear.',
+      '🎬 Frames follow the chat gradually — a rolling average of its activity instead of a jump every few seconds.',
+      "🔒 The system's media controls keep the channel private by default; Settings → General brings back the name and picture.",
+    ],
+    fixed: [
+      '⚡ Animated themes stay smooth at 4K on Linux — the window was partly painted by the processor every frame, the mpv engine above all.',
+      '🎞️ Frames no longer stutter when their speed or direction differs — everything stays on the graphics card.',
+      '▶️ The play button WebKit forced over the first multi-view stream is gone (Linux power saver + mpv engine).',
+    ],
+  },
   '1.2.2': {
     added: [
       '🖼️ Animated themes can frame the video — slim or full size, each of the 32 themes with its own. Off by default, and it reacts: faster while a stream connects, dim while paused, a flare when a raid comes in.',
