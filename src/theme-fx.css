@@ -3030,12 +3030,20 @@
    at different speeds, so where they overlap the hues keep shifting like
    the play of colour in an opal; faint white rays ride the slower one, and
    a rainbow sheen glides across the window now and then. */
+/* The discs' masks lie on what does not move, inside what does: a mask on the
+   moving layer itself is an extra pass over it in every frame. */
 :root[data-motion='prism'] .theme-backdrop > i:nth-child(-n + 2) {
   left: var(--focus-cx);
   top: var(--focus-cy);
   width: var(--p);
   height: var(--p);
   margin: calc(var(--p) / -2) 0 0 calc(var(--p) / -2);
+}
+
+:root[data-motion='prism'] .theme-backdrop > i:nth-child(-n + 2)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
   -webkit-mask: radial-gradient(closest-side, #000 30%, transparent 100%);
   mask: radial-gradient(closest-side, #000 30%, transparent 100%);
@@ -3043,6 +3051,10 @@
 
 :root[data-motion='prism'] .theme-backdrop > i:nth-child(1) {
   --p: calc(var(--focus-span) * 2.2);
+  animation: amb-corona 90s linear infinite;
+}
+
+:root[data-motion='prism'] .theme-backdrop > i:nth-child(1)::before {
   background: conic-gradient(
     from 0deg,
     rgb(255 110 130 / 18%),
@@ -3053,11 +3065,14 @@
     rgb(230 120 255 / 17%),
     rgb(255 110 130 / 18%)
   );
-  animation: amb-corona 90s linear infinite;
 }
 
 :root[data-motion='prism'] .theme-backdrop > i:nth-child(2) {
   --p: calc(var(--focus-span) * 1.7);
+  animation: amb-corona-back 140s linear infinite;
+}
+
+:root[data-motion='prism'] .theme-backdrop > i:nth-child(2)::before {
   background:
     repeating-conic-gradient(
       from 0deg,
@@ -3073,7 +3088,6 @@
       rgb(140 255 150 / 12%),
       rgb(90 220 255 / 14%)
     );
-  animation: amb-corona-back 140s linear infinite;
 }
 
 :root[data-motion='prism'] .theme-backdrop > i:nth-child(3) {
