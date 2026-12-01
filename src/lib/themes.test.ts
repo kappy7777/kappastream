@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { THEMES } from './settings.svelte'
 import { glassOpacityOf } from './theme-fx'
 import { CUSTOM_THEME_PROPS, DERIVED_THEME_PROPS } from './custom-themes.svelte'
@@ -72,10 +72,10 @@ describe('gradient and animated themes', () => {
   const blocks = parseThemeBlocks()
   const byGroup = (g: string) => THEMES.filter((t) => t.group === g)
 
-  it('keeps the 34 solid themes and adds 29 gradient + 32 animated ones', () => {
+  it('keeps the 34 solid themes and adds 29 gradient + 35 animated ones', () => {
     expect(byGroup('solid')).toHaveLength(34)
     expect(byGroup('gradient')).toHaveLength(29)
-    expect(byGroup('animated')).toHaveLength(32)
+    expect(byGroup('animated')).toHaveLength(35)
   })
 
   it('solid themes carry no preview or motion; the others a gradient preview', () => {
@@ -90,15 +90,74 @@ describe('gradient and animated themes', () => {
     for (const t of byGroup('animated')) expect(t.motion, t.id).toBeDefined()
   })
 
-  it('each animated theme but the seasonal ones shares its palette block with a gradient twin', () => {
-    const SEASONAL = ['christmas', 'new-year', 'sakura']
+  it('each animated theme shares its palette block with a gradient twin or has one of its own', () => {
+    const OWN = new Set<string>([...['christmas', 'new-year', 'sakura', 'neon-coast'], ...['chladni', 'kintsugi']])
     const gradientBodies = byGroup('gradient').map((g) => blocks.get(g.id))
     for (const t of byGroup('animated')) {
       const own = blocks.get(t.id)
       expect(own, t.id).toBeDefined()
-      if (SEASONAL.includes(t.id)) expect(gradientBodies, t.id).not.toContain(own)
+      if (OWN.has(t.id)) expect(gradientBodies, t.id).not.toContain(own)
       else expect(gradientBodies, t.id).toContain(own)
     }
+  })
+
+  it('every animated swatch shows the colours of its palette block', () => {
+    for (const t of byGroup('animated')) {
+      const at = css.indexOf(`[data-theme='${t.id}']`)
+      const body = css.slice(at, css.indexOf('}', at)).toLowerCase()
+      expect(body, t.id).toContain(`--accent: ${t.swatch.toLowerCase()};`)
+      const [, accent2, deep] = /\(135deg, (#\w+) 0%, #\w+ 45%, (#\w+) 100%\)/.exec(t.preview!.toLowerCase())!
+      expect(body, t.id).toContain(`--accent-2: ${accent2};`)
+      expect(body, t.id).toContain(`--glow-deep: ${deep};`)
+    }
+  })
+
+  // What makes the compositor draw a moving layer into a surface of its own,
+  // every frame: a mask, a clip-path, a filter, a blend mode, or an opacity on
+  // a parent of moving layers. And a bitmap alone in its layer is drawn from
+  // the source every frame.
+  it('the newer scenes cost the compositor only finished plates', () => {
+    const at = fxCss.indexOf('/* Chladni, Kintsugi and Neon Coast ----')
+    expect(at).toBeGreaterThan(0)
+    const scenes = fxCss.slice(at).replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(scenes).toContain('.theme-backdrop')
+    expect(scenes).not.toMatch(/mask|clip-path|filter|mix-blend/)
+    for (const m of scenes.matchAll(/([^;{]*)url\('\/scenes\/[\w-]+\.webp'\)/g))
+      expect(m[1], m[0]).toMatch(/var\(--plate\),\s*$/)
+    const fades = new Set<string>()
+    for (const m of scenes.matchAll(/@keyframes (amb-[\w-]+) \{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g))
+      for (const [, prop] of m[2]!.matchAll(/([\w-]+):/g)) {
+        expect(['transform', 'opacity'], m[1]).toContain(prop)
+        if (prop === 'opacity') fades.add(m[1]!)
+      }
+    for (const m of scenes.matchAll(/> i(?::nth-child\([^)]*\))*(?:,[^{]*)?\s*\{([^}]*)\}/g)) {
+      expect(m[1], m[0]).not.toMatch(/(?:^|\s)opacity:/)
+      for (const [, name] of m[1]!.matchAll(/(amb-[\w-]+)/g)) expect([...fades], m[0]).not.toContain(name)
+    }
+  })
+
+  it('only the older scenes mask their art', () => {
+    const rules = fxCss
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '')
+    const masked = new Set<string>()
+    for (const m of rules.matchAll(/([^{}]*\.theme-backdrop[^{}]*)\{([^{}]*)\}/g))
+      if (/mask:/.test(m[2]!)) for (const x of m[1]!.matchAll(/data-motion='(\w+)'/g)) masked.add(x[1]!)
+    const OLDER =
+      'bloom cascade caustics contour eclipse equalizer fireworks gliders grid hive jellies koi lanterns petals prism radar rain rise sand skyline tide'
+    for (const motion of masked) expect(OLDER.split(' ')).toContain(motion)
+  })
+
+  it('a scene’s art stays small, and none is left over', () => {
+    const sizes = new Map<string, number>()
+    for (const file of readdirSync('public/scenes')) {
+      expect(fxCss, file).toContain(`/scenes/${file}`)
+      const bytes = statSync(`public/scenes/${file}`).size
+      expect(bytes, file).toBeLessThan(160_000)
+      const scene = file.split(/[-.]/)[0]!
+      sizes.set(scene, (sizes.get(scene) ?? 0) + bytes)
+    }
+    for (const [scene, bytes] of sizes) expect(bytes, scene).toBeLessThan(600_000)
   })
 
   it('a gradient theme wears the frame of the animated theme that shares its palette block', () => {
@@ -141,7 +200,7 @@ describe('gradient and animated themes', () => {
   })
 
   it('every art tile theme-fx.css references exists in public/', () => {
-    const urls = [...fxCss.matchAll(/url\('\/([\w.-]+)'\)/g)].map((m) => m[1]!)
+    const urls = [...fxCss.matchAll(/url\('\/([\w./-]+)'\)/g)].map((m) => m[1]!)
     expect(urls.length).toBeGreaterThan(0)
     for (const file of new Set(urls)) expect(existsSync(`public/${file}`), file).toBe(true)
   })

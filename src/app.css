@@ -1814,3 +1814,90 @@
   --glow-2: #5e2150;
   --glow-deep: #22091c;
 }
+
+:root[data-theme='chladni'] {
+  --bg-app: #0b0e13;
+  --bg-panel: #141921;
+  --bg-chat: #11161d;
+  --bg-input: #1f2630;
+  --bg-hover: #2c3644;
+  --bg-deep: #06070a;
+  --border: #2a323e;
+  --text-primary: #f4f1e8;
+  --text-secondary: #bdb9ab;
+  --text-dim: #8b897f;
+  --accent: #f0cf8a;
+  --accent-hover: #e9b954;
+  --on-accent: #16151c;
+  --live: #eb0400;
+  --on-live: #ffffff;
+  --track: #393a3a;
+  --track-hover: #4b4c49;
+  --track-buffered: rgba(244, 241, 232, 0.22);
+  --bg-overlay: rgba(11, 14, 19, 0.85);
+  --bg-overlay-strong: rgba(11, 14, 19, 0.92);
+  --bg-hover-faint: rgba(244, 241, 232, 0.1);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --accent-2: #fff0cc;
+  --glow-1: #4a5a70;
+  --glow-2: #2c3440;
+  --glow-deep: #10151c;
+}
+
+:root[data-theme='kintsugi'] {
+  --bg-app: #060d0c;
+  --bg-panel: #0c1917;
+  --bg-chat: #0a1614;
+  --bg-input: #152824;
+  --bg-hover: #1e3933;
+  --bg-deep: #030606;
+  --border: #1a302b;
+  --text-primary: #eaf3ee;
+  --text-secondary: #a5bfb5;
+  --text-dim: #76928a;
+  --accent: #e6b95a;
+  --accent-hover: #dfa62e;
+  --on-accent: #16151c;
+  --live: #eb0400;
+  --on-live: #ffffff;
+  --track: #2e3d39;
+  --track-hover: #3e504b;
+  --track-buffered: rgba(234, 243, 238, 0.22);
+  --bg-overlay: rgba(6, 13, 12, 0.85);
+  --bg-overlay-strong: rgba(6, 13, 12, 0.92);
+  --bg-hover-faint: rgba(234, 243, 238, 0.1);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --accent-2: #fff0c4;
+  --glow-1: #2f6a5e;
+  --glow-2: #12423a;
+  --glow-deep: #0b211d;
+}
+
+:root[data-theme='neon-coast'] {
+  --bg-app: #0a0710;
+  --bg-panel: #130e1e;
+  --bg-chat: #100b19;
+  --bg-input: #221a33;
+  --bg-hover: #302548;
+  --bg-deep: #050408;
+  --border: #2b223f;
+  --text-primary: #f1eff6;
+  --text-secondary: #bcb5ca;
+  --text-dim: #877d9b;
+  --accent: #ff6fa8;
+  --accent-hover: #ff3485;
+  --on-accent: #16151c;
+  --live: #eb0400;
+  --on-live: #ffffff;
+  --track: #373142;
+  --track-hover: #484256;
+  --track-buffered: rgba(241, 239, 246, 0.22);
+  --bg-overlay: rgba(10, 7, 16, 0.85);
+  --bg-overlay-strong: rgba(10, 7, 16, 0.92);
+  --bg-hover-faint: rgba(241, 239, 246, 0.1);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --accent-2: #ffc27a;
+  --glow-1: #c8387a;
+  --glow-2: #4a2a8c;
+  --glow-deep: #110b1e;
+}

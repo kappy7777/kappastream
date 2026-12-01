@@ -1857,6 +1857,87 @@
   );
 }
 
+/* Frames of Chladni, Kintsugi and Neon Coast */
+
+/* ---- Kintsugi: glazed clay, its seam filled with gold ---- */
+:root[data-frame-art='kintsugi'] .tf {
+  --tf-rail: linear-gradient(#2f6a5e, #24544d 40%, #12302c);
+  --tf-flow-on: block;
+  --tf-per: 640px;
+  --tf-dur: 34s;
+  --tf-flow: linear-gradient(90deg, transparent 30%, rgb(255 246 214 / 34%) 50%, transparent 70%);
+  --tf-corner:
+    radial-gradient(circle, #fff0c4 0 10%, var(--accent) 26%, #8a5a18 44%, transparent 47%),
+    linear-gradient(#24544d, #12302c);
+}
+
+:root[data-frame-art='kintsugi'] .tf-rail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #a56d1f, #f3d486 30%, #b27a28 55%, #ffe9ae 80%, #a56d1f) 0 0 / 260px 100%;
+  -webkit-mask: url('/frame-seam.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-seam.svg') 0 0 / auto 100% repeat-x;
+}
+
+/* ---- Chladni: sand gathered on its lines, one set fading into the other ---- */
+:root[data-frame-art='chladni'] .tf {
+  --tf-back: rgb(16 21 28 / 78%);
+  --tf-corner: radial-gradient(
+    circle,
+    var(--accent) 0 14%,
+    transparent 18% 40%,
+    color-mix(in srgb, var(--accent) 60%, transparent) 42% 50%,
+    transparent 54%
+  );
+}
+
+:root[data-frame-art='chladni'] .tf-rail > :is(b, i) {
+  display: block;
+  left: 0;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  -webkit-mask: url('/frame-grains.svg') 0 0 / auto 100% repeat-x;
+  mask: url('/frame-grains.svg') 0 0 / auto 100% repeat-x;
+  will-change: opacity;
+  animation: tf-breathe 14s ease-in-out infinite;
+}
+
+:root[data-frame-art='chladni'] .tf-rail > i {
+  -webkit-mask-position: calc(var(--tf-f) * 2.25) 0;
+  mask-position: calc(var(--tf-f) * 2.25) 0;
+  animation-delay: -7s;
+}
+
+/* ---- Coast: a sunset strip, its light on the water ---- */
+:root[data-frame-art='coast'] .tf {
+  --tf-rail: linear-gradient(180deg, #43196a, #a82f86 46%, #ff6f6a 78%, #ffb26a);
+  --tf-flow-on: block;
+  --tf-per: 320px;
+  --tf-dur: 34s;
+  --tf-flow: linear-gradient(
+    90deg,
+    transparent 8%,
+    rgb(255 217 138 / 90%) 8% 15%,
+    transparent 15% 40%,
+    rgb(255 255 255 / 65%) 40% 45%,
+    transparent 45%
+  );
+  --tf-flow-mask: linear-gradient(transparent 70%, #000 70% 78%, transparent 78%);
+  --tf-flow2-on: block;
+  --tf-per2: 420px;
+  --tf-dur2: 50s;
+  --tf-flow2: linear-gradient(
+    90deg,
+    transparent 28%,
+    rgb(126 240 255 / 80%) 28% 34%,
+    transparent 34% 66%,
+    rgb(255 217 138 / 80%) 66% 76%,
+    transparent 76%
+  );
+  --tf-flow2-mask: linear-gradient(transparent 86%, #000 86% 94%, transparent 94%);
+  --tf-corner: radial-gradient(circle at 50% 60%, #ffe27a 0 22%, #ff8a5c 34%, #a82f86 62%, #43196a);
+}
+
 /* ---- Still frames --------------------------------------------------------
 
    A gradient theme wears its animated twin's frame and the animated ones can
@@ -1965,6 +2046,11 @@
     color-mix(in srgb, var(--accent) 66%, transparent) 22% 78%,
     var(--accent-2)
   );
+}
+
+/* Their lights would stop anywhere too. */
+:root[data-frame-art='kintsugi'] .tf--still {
+  --tf-flow-on: none;
 }
 
 /* The eclipse's diamond, the fish and the planes rest on the rails; the
@@ -2593,6 +2679,25 @@
 :root[data-motion='jellies'][data-bar-lines='trim'] {
   --bl-cross: var(--accent), color-mix(in srgb, var(--accent) 30%, transparent);
   --bl-stops: transparent 20%, var(--accent-2) 48%, #fff 50%, transparent 54%;
+}
+
+:root[data-motion='kintsugi'][data-bar-lines='trim'] {
+  --bl-cross: #1d4a43 0 33%, var(--accent) 33% 66%, #12302c 66%;
+  --bl-stops: transparent 34%, #fff3cf 50%, transparent 66%;
+  --bl-per: 620px;
+}
+
+:root[data-motion='chladni'][data-bar-lines='trim'] {
+  --bl-x: radial-gradient(circle, color-mix(in srgb, var(--accent) 85%, transparent) 0 0.9px, transparent 1.4px) 0 0 /
+    5px 100%;
+  --bl-y: radial-gradient(circle, color-mix(in srgb, var(--accent) 85%, transparent) 0 0.9px, transparent 1.4px) 0 0 /
+    100% 5px;
+}
+
+:root[data-motion='coast'][data-bar-lines='trim'] {
+  --bl-cross: #7a2a7c, #c8387a 50%, #ff8a5c;
+  --bl-stops: transparent 28%, rgb(255 226 160 / 75%) 50%, transparent 72%;
+  --bl-per: 560px;
 }
 
 /* ---- The active channel in the favorites (lib/Sidebar.svelte) ------------ */

@@ -816,6 +816,41 @@
   --fx-live-pulse: fx-pulse-beat 3.2s ease-in-out infinite;
 }
 
+/* The newer scenes keep all three slow and soft. */
+:root[data-motion='chladni'] {
+  --fx-button:
+    linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 28%) 50%, transparent 62%) 160% 0 / 250% 100% no-repeat,
+    var(--accent-fill);
+  --fx-button-motion: fx-shimmer 9s ease-in-out 1.2s infinite;
+  --fx-progress:
+    radial-gradient(circle, rgb(255 240 204 / 90%) 0 0.8px, transparent 1.4px) 0 0 / 12px 100% repeat-x,
+    linear-gradient(90deg, var(--glow-1), var(--accent));
+  --fx-progress-motion: fx-flow-12-2 4s linear infinite;
+  --fx-live-pulse: fx-live-pulse 3.6s ease-in-out infinite;
+}
+
+:root[data-motion='kintsugi'] {
+  --fx-button:
+    linear-gradient(112deg, transparent 42%, rgb(255 246 214 / 46%) 50%, transparent 58%) 160% 0 / 250% 100% no-repeat,
+    var(--accent-fill);
+  --fx-button-motion: fx-shimmer 8s ease-in-out 1.2s infinite;
+  --fx-progress: linear-gradient(90deg, #a56d1f, var(--accent), #fff3cf, var(--accent), #a56d1f) 0 0 / 300% 100%
+    repeat-x;
+  --fx-progress-motion: fx-flow-fill-3 9s linear infinite;
+  --fx-live-pulse: fx-pulse-ping 3.4s ease-out infinite;
+}
+
+:root[data-motion='coast'] {
+  --fx-button:
+    linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 34%) 50%, transparent 62%) 160% 0 / 250% 100% no-repeat,
+    var(--accent-fill);
+  --fx-button-motion: fx-shimmer 7s ease-in-out 1.2s infinite;
+  --fx-progress: linear-gradient(90deg, #ff3d8b, var(--accent), var(--accent-2), var(--accent), #ff3d8b) 0 0 / 300% 100%
+    repeat-x;
+  --fx-progress-motion: fx-flow-fill-3 8s linear infinite;
+  --fx-live-pulse: fx-live-pulse 3s ease-in-out infinite;
+}
+
 /* The backdrop layer ------------------------------------------------------ */
 
 /* It stays mounted under every theme (App.svelte) and shows only for the
@@ -4526,5 +4561,285 @@
 @keyframes amb-sink-160 {
   to {
     transform: translateY(160px);
+  }
+}
+
+/* Chladni, Kintsugi and Neon Coast ----------------------------------------
+
+   Their art is drawn in colour (public/scenes) instead of being a mask over
+   the palette: a mask makes the compositor draw its moving layer twice over.
+
+   --plate goes in front of every bitmap. WebKit hands a layer that shows one
+   bitmap and nothing else to the compositor as that image and draws it from
+   the source for every frame; six of those took 70 % of a GPU at 4K. With a
+   second background it paints the layer once and keeps it. Nor is a group of
+   moving plates dimmed as a whole, which takes a surface of its own: the
+   fades stop short instead. */
+
+:root:is([data-motion='chladni'], [data-motion='kintsugi'], [data-motion='coast']) .theme-backdrop {
+  --plate: linear-gradient(transparent, transparent);
+}
+
+:root:is([data-motion='chladni'], [data-motion='kintsugi'], [data-motion='coast']) .theme-backdrop > i {
+  inset: 0;
+  will-change: auto;
+}
+
+:root:is([data-motion='chladni'], [data-motion='kintsugi'], [data-motion='coast']) .theme-backdrop > i::before,
+:root:is([data-motion='chladni'], [data-motion='kintsugi'], [data-motion='coast']) .theme-backdrop > i::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Kintsugi: broken celadon mended with gold. The light on the seams is four
+   bands of the same cracks, lit in turn. */
+:root[data-motion='kintsugi'] .theme-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    var(--plate),
+    url('/scenes/kintsugi.webp') center / cover;
+}
+
+:root[data-motion='kintsugi'] .theme-backdrop > i:nth-child(1)::before {
+  width: 80cqmax;
+  height: 60cqmax;
+  left: -10%;
+  top: -30%;
+  background: radial-gradient(closest-side, rgb(190 240 220 / 24%), transparent);
+  will-change: transform;
+  animation: amb-glaze 44s ease-in-out infinite;
+}
+
+:root[data-motion='kintsugi'] .theme-backdrop > i:nth-child(n + 2)::before,
+:root[data-motion='kintsugi'] .theme-backdrop > i:nth-child(n + 2)::after {
+  inset: 0;
+  background:
+    var(--plate),
+    url('/scenes/kintsugi-light0.webp') center / cover;
+  opacity: 0;
+  will-change: opacity;
+  animation: amb-seam 20s ease-in-out infinite;
+}
+
+:root[data-motion='kintsugi'] .theme-backdrop > i:nth-child(2)::after {
+  background-image: var(--plate), url('/scenes/kintsugi-light1.webp');
+  animation-delay: 2.6s;
+}
+
+:root[data-motion='kintsugi'] .theme-backdrop > i:nth-child(3)::before {
+  background-image: var(--plate), url('/scenes/kintsugi-light2.webp');
+  animation-delay: 5.2s;
+}
+
+:root[data-motion='kintsugi'] .theme-backdrop > i:nth-child(3)::after {
+  background-image: var(--plate), url('/scenes/kintsugi-light3.webp');
+  animation-delay: 7.8s;
+}
+
+@keyframes amb-seam {
+  0%,
+  34%,
+  100% {
+    opacity: 0;
+  }
+
+  17% {
+    opacity: 1;
+  }
+}
+
+@keyframes amb-glaze {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  33% {
+    transform: translate(55%, 40%);
+  }
+
+  66% {
+    transform: translate(20%, 90%);
+  }
+}
+
+/* Chladni: sand on a vibrating plate gathers into a figure, scatters, and
+   settles into the next. */
+:root[data-motion='chladni'] .theme-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 70% at 50% 45%, #2c3440, #171c24 60%, #0c0f14);
+}
+
+:root[data-motion='chladni'] .theme-backdrop > i::before,
+:root[data-motion='chladni'] .theme-backdrop > i::after {
+  inset: 0;
+  background:
+    var(--plate),
+    url('/scenes/chladni-0.webp') center / cover;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: amb-figure 72s ease-in-out infinite;
+}
+
+:root[data-motion='chladni'] .theme-backdrop > i:nth-child(1)::after {
+  background-image: var(--plate), url('/scenes/chladni-1.webp');
+  animation-delay: -60s;
+}
+
+:root[data-motion='chladni'] .theme-backdrop > i:nth-child(2)::before {
+  background-image: var(--plate), url('/scenes/chladni-2.webp');
+  animation-delay: -48s;
+}
+
+:root[data-motion='chladni'] .theme-backdrop > i:nth-child(2)::after {
+  background-image: var(--plate), url('/scenes/chladni-3.webp');
+  animation-delay: -36s;
+}
+
+:root[data-motion='chladni'] .theme-backdrop > i:nth-child(3)::before {
+  background-image: var(--plate), url('/scenes/chladni-4.webp');
+  animation-delay: -24s;
+}
+
+:root[data-motion='chladni'] .theme-backdrop > i:nth-child(3)::after {
+  background-image: var(--plate), url('/scenes/chladni-5.webp');
+  animation-delay: -12s;
+}
+
+@keyframes amb-figure {
+  0%,
+  100% {
+    transform: scale(1.03);
+    opacity: 0;
+  }
+
+  5%,
+  17% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  23% {
+    transform: scale(1.03);
+    opacity: 0;
+  }
+}
+
+/* Coast: a beach town at sunset; the sun sinks behind palms and lit towers,
+   the water glitters. */
+:root[data-motion='coast'] .theme-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    #1a0f3c,
+    #43196a 30%,
+    #a82f86 52%,
+    #ff6f6a 68%,
+    #ffb26a 76%,
+    #2a1150 77%,
+    #1a0c38
+  );
+}
+
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(1)::before {
+  left: 50%;
+  top: 40%;
+  width: 46cqmin;
+  height: 46cqmin;
+  margin-left: -23cqmin;
+  background: url('/scenes/coast-sun.svg') center / contain;
+  will-change: transform;
+  animation: amb-setting 90s ease-in-out infinite;
+}
+
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(1)::after {
+  inset: 0 -4%;
+  background: url('/scenes/coast-city.svg') center bottom / cover;
+  will-change: transform;
+  animation: amb-pan 80s ease-in-out infinite;
+}
+
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(2) {
+  top: 77.6%;
+  overflow: hidden;
+  background: linear-gradient(180deg, #5a1f6a, #1c0c3a);
+}
+
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(2)::before,
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(2)::after {
+  left: -3%;
+  right: -3%;
+  bottom: 0;
+  height: 100cqh;
+  background: url('/scenes/coast-water.svg') center bottom / cover;
+  will-change: transform;
+  animation: amb-glitter-a 14s ease-in-out infinite;
+}
+
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(2)::after {
+  will-change: transform, opacity;
+  animation: amb-glitter-b 19s ease-in-out infinite;
+}
+
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(3)::before {
+  inset: 0 -2%;
+  background: url('/scenes/coast-palm2.svg') center bottom / cover;
+}
+
+:root[data-motion='coast'] .theme-backdrop > i:nth-child(3)::after {
+  inset: 0 -2%;
+  background: url('/scenes/coast-palm1.svg') center bottom / cover;
+}
+
+@keyframes amb-setting {
+  0%,
+  100% {
+    transform: translateY(8%);
+  }
+
+  50% {
+    transform: translateY(40%);
+  }
+}
+
+@keyframes amb-pan {
+  0%,
+  100% {
+    transform: translateX(-1.2%);
+  }
+
+  50% {
+    transform: translateX(1.2%);
+  }
+}
+
+@keyframes amb-glitter-a {
+  0%,
+  100% {
+    transform: translateX(2%);
+  }
+
+  50% {
+    transform: translateX(-2%);
+  }
+}
+
+@keyframes amb-glitter-b {
+  0%,
+  100% {
+    transform: scaleX(-1) translateX(2%);
+    opacity: 0.5;
+  }
+
+  50% {
+    transform: scaleX(-1) translateX(-2%);
+    opacity: 1;
   }
 }

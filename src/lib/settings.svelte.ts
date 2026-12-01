@@ -69,8 +69,8 @@ export type GradientThemeId =
   | 'ultraviolet'
 
 /** The animated built-in themes: each wears a gradient palette and adds a
- *  backdrop motion. The seasonal ones (Christmas, New Year, Sakura) have no
- *  gradient twin. */
+ *  backdrop motion. The seasonal ones (Christmas, New Year, Sakura), the
+ *  abstract ones and Neon Coast have no gradient twin. */
 export type AnimatedThemeId =
   | 'abyss-current'
   | 'acid-plasma'
@@ -78,6 +78,7 @@ export type AnimatedThemeId =
   | 'aurora-curtains'
   | 'bayou-fireflies'
   | 'bloodmoon-eclipse'
+  | 'chladni'
   | 'christmas'
   | 'coral-tide'
   | 'dune-sandstorm'
@@ -88,11 +89,13 @@ export type AnimatedThemeId =
   | 'honey-hive'
   | 'indigo-lanterns'
   | 'jade-koi'
+  | 'kintsugi'
   | 'lagoon-caustics'
   | 'magma-lamp'
   | 'monsoon-rain'
   | 'moss-contour'
   | 'nebula-drift'
+  | 'neon-coast'
   | 'neon-skyline'
   | 'new-year'
   | 'opal-prism'
@@ -186,6 +189,9 @@ export type ThemeMotion =
   | 'gliders'
   | 'contour'
   | 'jellies'
+  | 'chladni'
+  | 'kintsugi'
+  | 'coast'
 
 export interface ThemeMeta {
   id: BuiltInThemeId
@@ -283,8 +289,8 @@ const GRADIENT_PALETTES: ReadonlyArray<{ id: GradientThemeId; label: string } & 
 ]
 
 /** Each animated theme: its id, label, motion, and the gradient palette it
- *  wears (app.css lists the id in that palette's selector). The seasonal
- *  themes have palettes of their own and no gradient twin. */
+ *  wears (app.css lists the id in that palette's selector), or the colours of
+ *  a palette of its own. */
 const ANIMATED_SPECS: ReadonlyArray<{
   id: AnimatedThemeId
   label: string
@@ -297,6 +303,12 @@ const ANIMATED_SPECS: ReadonlyArray<{
   { id: 'aurora-curtains', label: 'Aurora Curtains', motion: 'curtains', palette: 'aurora' },
   { id: 'bayou-fireflies', label: 'Bayou Fireflies', motion: 'fireflies', palette: 'bayou' },
   { id: 'bloodmoon-eclipse', label: 'Bloodmoon Eclipse', motion: 'eclipse', palette: 'bloodmoon' },
+  {
+    id: 'chladni',
+    label: 'Chladni',
+    motion: 'chladni',
+    palette: { accent: '#F0CF8A', accent2: '#FFF0CC', deep: '#10151C' },
+  },
   {
     id: 'christmas',
     label: 'Christmas',
@@ -312,11 +324,23 @@ const ANIMATED_SPECS: ReadonlyArray<{
   { id: 'honey-hive', label: 'Honey Hive', motion: 'hive', palette: 'honey' },
   { id: 'indigo-lanterns', label: 'Indigo Lanterns', motion: 'lanterns', palette: 'indigo' },
   { id: 'jade-koi', label: 'Jade Koi', motion: 'koi', palette: 'jade' },
+  {
+    id: 'kintsugi',
+    label: 'Kintsugi',
+    motion: 'kintsugi',
+    palette: { accent: '#E6B95A', accent2: '#FFF0C4', deep: '#0B211D' },
+  },
   { id: 'lagoon-caustics', label: 'Lagoon Caustics', motion: 'caustics', palette: 'lagoon' },
   { id: 'magma-lamp', label: 'Magma Lamp', motion: 'lava', palette: 'magma' },
   { id: 'monsoon-rain', label: 'Monsoon Rain', motion: 'rain', palette: 'monsoon' },
   { id: 'moss-contour', label: 'Moss Contour', motion: 'contour', palette: 'moss' },
   { id: 'nebula-drift', label: 'Nebula Drift', motion: 'drift', palette: 'nebula' },
+  {
+    id: 'neon-coast',
+    label: 'Neon Coast',
+    motion: 'coast',
+    palette: { accent: '#FF6FA8', accent2: '#FFC27A', deep: '#110B1E' },
+  },
   { id: 'neon-skyline', label: 'Neon Skyline', motion: 'skyline', palette: 'neon' },
   {
     id: 'new-year',
