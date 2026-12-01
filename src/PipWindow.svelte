@@ -7,6 +7,8 @@
   import { PhysicalSize } from '@tauri-apps/api/dpi'
   import { shouldRecoverStallAfterPause, toKsvodProxyUrl } from './lib/playback'
   import { bindMediaSessionPlayPause, type MediaSessionControls } from './lib/media-session'
+  import { trackPlayback } from './lib/keep-awake'
+  import { HtmlVideoBackend } from './lib/video-backend'
   import { bindPageMprisActions, createPageMprisReporter, pageMediaState, watchMediaElement } from './lib/page-mpris'
   import { PlaybackSession } from './lib/playback-session.svelte'
   import { readSavedPipRect, writeSavedPipRect, type PipRectShape } from './lib/pip-rect'
@@ -359,6 +361,7 @@
   // same way. The title is the channel from ks://pip-init; PiP has no
   // avatar. Outside the flatpak the reporter goes quiet after one answer.
   const pageMpris = createPageMprisReporter()
+  $effect(() => (videoEl ? trackPlayback(new HtmlVideoBackend(videoEl)) : undefined))
   let pipChannel = $state<string | null>(null)
   let pageMediaTick = $state(0)
   $effect(() => {

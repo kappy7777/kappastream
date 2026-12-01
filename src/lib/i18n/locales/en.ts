@@ -290,6 +290,8 @@ export const en = {
   settings_resetTo: 'Reset to {n}×',
   settings_lowLatency: 'Low latency',
   settings_lowLatencyHint: 'chase the live edge (closer to chat); may stutter on weak connections',
+  settings_keepAwake: 'Keep the screen awake',
+  settings_keepAwakeHint: 'no screen timeout or sleep while something is playing',
   settings_mpvEngine: 'Native video engine (mpv)',
   settings_mpvEngineHint: 'experimental: render video through an embedded mpv',
   settings_mpvHwdec: 'Hardware decoding',

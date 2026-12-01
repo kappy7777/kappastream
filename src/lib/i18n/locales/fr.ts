@@ -269,6 +269,8 @@ export const fr: Record<TKey, string> = {
   settings_resetTo: 'Réinitialiser à {n}×',
   settings_lowLatency: 'Faible latence',
   settings_lowLatencyHint: 'suivre le bord en direct (plus près du chat) ; peut saccader sur les connexions faibles',
+  settings_keepAwake: 'Garder l’écran allumé',
+  settings_keepAwakeHint: 'ni extinction de l’écran ni mise en veille pendant la lecture',
   settings_mpvEngine: 'Moteur vidéo natif (mpv)',
   settings_mpvEngineHint: 'expérimental : rendu vidéo via un mpv intégré',
   settings_mpvHwdec: 'Décodage matériel',

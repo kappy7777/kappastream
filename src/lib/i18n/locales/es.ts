@@ -268,6 +268,8 @@ export const es: Record<TKey, string> = {
   settings_resetTo: 'Restablecer a {n}×',
   settings_lowLatency: 'Baja latencia',
   settings_lowLatencyHint: 'seguir el borde en directo (más cerca del chat); puede entrecortarse en conexiones débiles',
+  settings_keepAwake: 'Mantener la pantalla encendida',
+  settings_keepAwakeHint: 'sin apagado de pantalla ni suspensión mientras se reproduce algo',
   settings_mpvEngine: 'Motor de vídeo nativo (mpv)',
   settings_mpvEngineHint: 'experimental: renderizar el vídeo con un mpv integrado',
   settings_mpvHwdec: 'Decodificación por hardware',

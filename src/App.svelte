@@ -64,6 +64,7 @@
   import { tooltipState } from './lib/tooltip.svelte.ts'
   import { tileStore } from './lib/tile-store.svelte.ts'
   import { bindMediaSessionPlayPause, setMediaSessionMetadata, type MediaSessionControls } from './lib/media-session'
+  import { trackPlayback } from './lib/keep-awake'
   import {
     bindPageMprisActions,
     createPageMprisReporter,
@@ -331,6 +332,10 @@
   const videoBackend = $derived.by((): VideoBackend | null => {
     if (mpvSelected && mpvBackend && nativeVideoActive) return mpvBackend
     return videoEl ? new HtmlVideoBackend(videoEl) : null
+  })
+  $effect(() => (videoBackend ? trackPlayback(videoBackend) : undefined))
+  $effect(() => {
+    if (isTauri()) void invoke('set_keep_awake', { on: settings.keepAwake }).catch(() => {})
   })
   // Last position seen on a timeupdate, whichever backend reported it — the
   // engine-flip effect below uses it to carry a VOD position across the swap.

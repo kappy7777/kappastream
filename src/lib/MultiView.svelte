@@ -56,6 +56,7 @@
   import { formatCompact } from './format'
   import { tooltip } from './tooltip.ts'
   import { t } from './i18n/index.svelte'
+  import { trackPlayback } from './keep-awake'
   import { HtmlVideoBackend, type TileShortcutHandles, type VideoBackend } from './video-backend'
 
   interface Props {
@@ -386,6 +387,12 @@
     htmlBackends.set(h.video, backend)
     return backend
   }
+  $effect(() => {
+    const stops = tileStore.tiles.map((tile) => tileBackend(tile.id)).map((b) => (b ? trackPlayback(b) : null))
+    return () => {
+      for (const stop of stops) stop?.()
+    }
+  })
   // On native tiles the gutter's fill and the frame share the backdrop's
   // region, so neither reaches into a tile's hole.
   const gutterClip = $derived.by(() => {

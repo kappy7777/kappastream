@@ -28,6 +28,7 @@ export const STORAGE_KEYS = {
   muted: 'app-muted-v1',
   qualityPrefix: 'app-quality:',
   lowLatency: 'app-low-latency-v1',
+  keepAwake: 'app-keep-awake-v1',
   vodPositions: 'app-vod-positions-v1',
   // Historical name (predates the app- prefix); see header note.
   pipWindowRect: 'pip-window-rect-v1',

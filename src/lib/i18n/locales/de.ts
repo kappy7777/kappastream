@@ -270,6 +270,8 @@ export const de: Record<TKey, string> = {
   settings_resetTo: 'Auf {n}× zurücksetzen',
   settings_lowLatency: 'Geringe Latenz',
   settings_lowLatencyHint: 'der Live-Kante folgen (näher am Chat); kann bei schwachen Verbindungen ruckeln',
+  settings_keepAwake: 'Bildschirm wach halten',
+  settings_keepAwakeHint: 'kein Bildschirm-Timeout und kein Ruhezustand, solange etwas läuft',
   settings_mpvEngine: 'Natives Video-Modul (mpv)',
   settings_mpvEngineHint: 'experimentell: Video über ein eingebettetes mpv',
   settings_mpvHwdec: 'Hardware-Dekodierung',

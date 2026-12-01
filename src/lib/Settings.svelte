@@ -1288,6 +1288,13 @@
                 </span>
               </div>
             {/if}
+            {@render toggleRow(
+              'keep-awake-label',
+              t('settings_keepAwake'),
+              t('settings_keepAwakeHint'),
+              settings.keepAwake,
+              () => settings.toggleKeepAwake(),
+            )}
             <div class="subgroup-label">{t('settings_sleepTimer')}</div>
             <div class="seg" role="group" aria-label={t('settings_sleepDurationAria')}>
               <button

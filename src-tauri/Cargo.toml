@@ -55,7 +55,6 @@ mpv-embed = [
   "dep:gdkx11-sys",
   "dep:webkit2gtk",
   "dep:libc",
-  "dep:zbus",
 ]
 
 [build-dependencies]
@@ -125,9 +124,10 @@ webkit2gtk = { version = "2.0", optional = true }
 # mpv-embed only: pin LC_NUMERIC back to "C" before creating the libmpv core
 # (see pin_c_numeric_locale in src/mpv/mod.rs).
 libc = { version = "0.2", optional = true }
-# mpv-embed only: the MPRIS D-Bus service that puts the native engine on the
-# desktop's media controls (hardware media keys — the webview's own MPRIS
-# bridge only registers real, audio-producing media elements). Version and
-# the tokio feature unify with the zbus the notification plugin already
-# resolves, so this adds no new dependency tree.
-zbus = { version = "5", features = ["tokio"], optional = true }
+# The D-Bus client behind the sleep inhibitor (keep_awake.rs) and, with
+# mpv-embed, the MPRIS service that puts the native engine on the desktop's
+# media controls (hardware media keys — the webview's own MPRIS bridge only
+# registers real, audio-producing media elements). Version and the tokio
+# feature unify with the zbus the notification plugin already resolves, so
+# this adds no new dependency tree.
+zbus = { version = "5", features = ["tokio"] }

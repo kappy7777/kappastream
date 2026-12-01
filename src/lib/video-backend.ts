@@ -41,6 +41,8 @@ export type VideoBackendEvent =
   // video-params report a (new) display aspect.
   | 'loadedmetadata'
   | 'resize'
+  // The element lost its source (the native backend never emits it).
+  | 'emptied'
 
 export interface VideoBackend {
   /** Playback position in seconds (0 when unknown). */

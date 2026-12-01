@@ -1,6 +1,7 @@
 mod env_spawn;
 mod export;
 mod gql;
+mod keep_awake;
 mod migrate;
 mod opener;
 mod platform;
@@ -139,6 +140,9 @@ pub fn run() {
     }
 
     builder = vod_proxy::register(builder);
+    builder = builder
+        .on_window_event(keep_awake::on_window_event)
+        .on_page_load(keep_awake::on_page_load);
 
     // Window lifecycle for the mpv module (the MPRIS page stand-in drops a
     // destroyed window's note). Same cfg as the module itself.
@@ -187,6 +191,8 @@ pub fn run() {
             gql::gql_fetch,
             export::save_favorites_export,
             export::save_theme_export,
+            keep_awake::set_keep_awake,
+            keep_awake::note_playing,
             // Feature-gated entries stay hidden from the default build's
             // command table entirely (the macro honours cfg on items).
             // The Linux-only cfg mirrors the mod declaration above; the

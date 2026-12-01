@@ -473,6 +473,10 @@ function readLowLatency(): boolean {
   return safeRead(STORAGE_KEYS.lowLatency) === 'true'
 }
 
+function readKeepAwake(): boolean {
+  return safeRead(STORAGE_KEYS.keepAwake) !== 'false'
+}
+
 // Experimental native video engine — default OFF (opt-in experiment; the
 // toggle is only even SHOWN when the build carries the mpv-embed feature and
 // the native surface initialized, see mpv_available in src-tauri/src/mpv/).
@@ -677,6 +681,7 @@ class SettingsStore {
    */
   uiScaleDefault: number = $state(UI_SCALE_DEFAULT)
   lowLatency: boolean = $state(readLowLatency())
+  keepAwake: boolean = $state(readKeepAwake())
   mpvEngine: boolean = $state(readMpvEngine())
   mpvHwdec: MpvHwdec = $state(readMpvHwdec())
   closeToTray: boolean = $state(readCloseToTray())
@@ -958,6 +963,11 @@ class SettingsStore {
 
   toggleLowLatency(): void {
     this.setLowLatency(!this.lowLatency)
+  }
+
+  toggleKeepAwake(): void {
+    this.keepAwake = !this.keepAwake
+    safeWrite(STORAGE_KEYS.keepAwake, this.keepAwake ? 'true' : 'false')
   }
 
   setMpvEngine(v: boolean): void {

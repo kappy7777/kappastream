@@ -542,6 +542,16 @@ describe('theme extras settings', () => {
     expect(S.settings.themeFrameMotion).toBe(true)
   })
 
+  it('keeps the screen awake unless turned off', async () => {
+    expect(S.settings.keepAwake).toBe(true)
+    S.settings.toggleKeepAwake()
+    await reload()
+    expect(S.settings.keepAwake).toBe(false)
+    localStorage.setItem('app-keep-awake-v1', 'garbage')
+    await reload()
+    expect(S.settings.keepAwake).toBe(true)
+  })
+
   it('the multi-view frames default to the gallery', async () => {
     expect(S.settings.mvFrames).toBe('gallery')
     S.settings.setMvFrames('grid')
