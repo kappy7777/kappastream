@@ -34,6 +34,7 @@
   import ThemeFrame from './ThemeFrame.svelte'
   import FrameRing from './FrameRing.svelte'
   import BarEdge from './BarEdge.svelte'
+  import BarLayer from './BarLayer.svelte'
   import { setThemeFocus } from './theme-focus.svelte'
   import ChatModesPill from './ChatModesPill.svelte'
   import {
@@ -1161,6 +1162,7 @@
 
   {#if settings.chatVisible}
     <main class="mv-chat edge-host">
+      <BarLayer part="chat" />
       <BarEdge bar="chat" />
       <!-- Per-message source mark for the merged view (snippet: shared by
            the message and notice branches below). Hidden entirely in the

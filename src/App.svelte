@@ -84,11 +84,13 @@
   import { effectiveQualities, mpvQualities } from './lib/qualities'
   import { fitContentRect } from './lib/video-fit'
   import { setThemeFocus, themeFocus } from './lib/theme-focus.svelte'
-  import { THEME_FRAME_INSET } from './lib/theme-fx'
+  import { THEME_FRAME_GAP, THEME_FRAME_INSET } from './lib/theme-fx'
   import { frameRectIn, frameStateFor } from './lib/theme-frame'
   import ThemeBackdrop from './lib/ThemeBackdrop.svelte'
   import ThemeFrame from './lib/ThemeFrame.svelte'
   import BarEdge from './lib/BarEdge.svelte'
+  import BarLayer from './lib/BarLayer.svelte'
+  import ThemeLayers from './lib/ThemeLayers.svelte'
   import FocusBrackets from './lib/FocusBrackets.svelte'
   import StartStage from './lib/StartStage.svelte'
   import {
@@ -1399,6 +1401,17 @@
     }
   })
   $effect(() => () => setThemeFocus('player', null))
+  // The same two rects for the art in the bars (ThemeLayers.svelte): the
+  // picture, and the picture with its frame but without the frame's gap.
+  const layerPicture = $derived(
+    (channelJoined !== null || playback.kind !== 'live') && videoContentRect.w >= 2 ? videoContentRect : null,
+  )
+  const layerFramed = $derived.by(() => {
+    const r = layerPicture
+    if (!r || !playerFramed) return r
+    const m = (THEME_FRAME_INSET[settings.themeFrame] - THEME_FRAME_GAP[settings.themeFrame]) * (zoomK || 1)
+    return { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m }
+  })
 
   // The native surface tracks the full, UNCLIPPED content rect: mpv then
   // fills its surface edge to edge — no mpv-painted black bars — and the
@@ -3312,10 +3325,19 @@
   {/if}
   <!-- Stays mounted so a theme switch never remounts it. -->
   <ThemeBackdrop focusStyle={themeFocusStyle} rects={themeBackdropRects} win={visualWinBox} fmt={fmtBackdropPx} />
+  <ThemeLayers
+    rects={themeBackdropRects}
+    picture={layerPicture}
+    framed={layerFramed}
+    win={visualWinBox}
+    zoom={zoomK}
+    backend={videoBackend}
+  />
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <!-- Double-click on empty title-bar space toggles maximize (mouse-only
        convenience; the dedicated maximize button is the accessible path). -->
   <header class="bar edge-host" data-tauri-drag-region ondblclick={onTitleDblClick}>
+    <BarLayer part="title" />
     <BarEdge bar="title" />
     <div class="bar-left" data-tauri-drag-region>
       <button type="button" class="logo logo-btn" onclick={openAbout} aria-label={t('tb_about')}>
@@ -3566,6 +3588,7 @@
                 style={stageFillStyle}
                 bind:this={playerFoldEl}
               >
+                <BarLayer part="stage" />
                 {#if playerFrameRect}
                   <div class="tf-layer">
                     <ThemeFrame
@@ -3641,6 +3664,7 @@
               </div>
               {#if !settings.theaterMode}
                 <div class="stream-info edge-host">
+                  <BarLayer part="status" />
                   <BarEdge bar="status" />
                   {#if playback.kind === 'vod' || playback.kind === 'clip'}
                     <div class="stream-info-row stream-info-row--main">
@@ -3871,6 +3895,7 @@
             ></div>
           {/if}
           <main class="chat edge-host" class:chat--hidden={!settings.chatVisible} style:--chat-size={`${chatSize}px`}>
+            <BarLayer part="chat" />
             <BarEdge bar="chat" {stacked} />
             {#if activePin}
               <PinnedMessage

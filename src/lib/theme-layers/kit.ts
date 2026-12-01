@@ -1,0 +1,204 @@
+// Drawing helpers for the bar layers. A scene describes its art as plain
+// shapes and `build` makes the elements, so no markup is ever parsed. The same
+// layout gives the same shapes, so a part is only rebuilt when it changed.
+
+import type { Box, ThemeLayout } from './layout'
+
+export interface Shape {
+  tag: string
+  /** A text run. */
+  text?: string
+  attrs?: Record<string, string>
+  style?: string
+  kids?: Shape[]
+}
+
+export interface LayerArt {
+  title?: Shape[]
+  side?: Shape[]
+  /** Scrolls with the favorites. */
+  rows?: Shape[]
+  chat?: Shape[]
+  status?: Shape[]
+  /** Drawn once per rect around the video, in the stage's own px. */
+  stage?: (r: Box) => Shape[]
+  /** Behind the bars' glass; once per rect around the video, in window px. */
+  back?: (r: Box) => Shape[]
+  /** Window-wide, and never over the picture. */
+  free?: Shape[]
+  /** Inside the theme's own scene, over its first layer. */
+  scene?: Shape[]
+  /** Keyframes that depend on the layout. */
+  css?: string
+  /** Starts what draws while it runs; returns its end. */
+  after?: (root: ParentNode) => () => void
+}
+
+export interface LayerScene {
+  /** Whether the theme's own scene stays behind the layers. */
+  keep?: boolean
+  draw: (l: ThemeLayout, native?: boolean, paused?: boolean) => LayerArt
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+const HTML = new Set(['i', 'b', 'canvas'])
+
+/** Pictures worked out from a layout, by the id a canvas names. */
+export type Pictures = ReadonlyMap<string, { w: number; h: number; data: Uint8ClampedArray<ArrayBuffer> }>
+
+export function build(shape: Shape, pics?: Pictures): Node {
+  if (shape.text !== undefined) return document.createTextNode(shape.text)
+  const el = HTML.has(shape.tag) ? document.createElement(shape.tag) : document.createElementNS(SVG_NS, shape.tag)
+  if (shape.attrs) for (const [name, value] of Object.entries(shape.attrs)) el.setAttribute(name, value)
+  if (shape.style) (el as HTMLElement | SVGElement).style.cssText = shape.style
+  const pic = pics?.get(shape.attrs?.['data-cv'] ?? '')
+  if (pic && el instanceof HTMLCanvasElement) {
+    el.width = pic.w
+    el.height = pic.h
+    el.getContext('2d')?.putImageData(new ImageData(pic.data, pic.w, pic.h), 0, 0)
+  }
+  if (shape.kids) for (const kid of shape.kids) el.append(build(kid, pics))
+  return el
+}
+
+export type Rng = () => number
+
+export function rng(seed: number): Rng {
+  let s = seed | 0
+  return () => {
+    s = (s + 0x6d2b79f5) | 0
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** One decimal, no trailing zero. */
+export const n1 = (v: number): string => String(Math.round(v * 10) / 10)
+/** Two decimals, for opacities and scales. */
+export const n2 = (v: number): string => String(Math.round(v * 100) / 100)
+
+export function times<T>(count: number, f: (i: number) => T): T[] {
+  return Array.from({ length: Math.max(0, count) }, (_, i) => f(i))
+}
+
+export function svg(w: number, h: number, kids: Shape[], defs: Shape[] = []): Shape {
+  return {
+    tag: 'svg',
+    attrs: { width: n1(w), height: n1(h), viewBox: `0 0 ${n1(w)} ${n1(h)}` },
+    kids: defs.length > 0 ? [{ tag: 'defs', kids: defs }, ...kids] : kids,
+  }
+}
+
+export const path = (d: string, attrs: Record<string, string>): Shape => ({ tag: 'path', attrs: { d, ...attrs } })
+
+export const stroke = (color: string, width: number, opacity = 1): Record<string, string> => ({
+  fill: 'none',
+  stroke: color,
+  'stroke-width': n2(width),
+  'stroke-opacity': n2(opacity),
+})
+
+export function rect(x: number, y: number, w: number, h: number, fill: string, opacity = 1): Shape {
+  return { tag: 'rect', attrs: { x: n1(x), y: n1(y), width: n1(w), height: n1(h), fill, opacity: n2(opacity) } }
+}
+
+export type Stop = [offset: number, color: string, opacity: number]
+
+const stopShapes = (stops: Stop[]): Shape[] =>
+  stops.map(([offset, color, opacity]) => ({
+    tag: 'stop',
+    attrs: { offset: n2(offset), 'stop-color': color, 'stop-opacity': n2(opacity) },
+  }))
+
+export function gradient(id: string, stops: Stop[], vertical = true): Shape {
+  const dir: Record<string, string> = vertical ? { x2: '0', y2: '1' } : {}
+  return { tag: 'linearGradient', attrs: { id, ...dir }, kids: stopShapes(stops) }
+}
+
+export function radial(id: string, at: Record<string, string>, stops: Stop[]): Shape {
+  return { tag: 'radialGradient', attrs: { id, ...at }, kids: stopShapes(stops) }
+}
+
+/** A positioned box; `cls` carries its look and motion (theme-layers.css). */
+export function part(cls: string, b: Box, style = '', kids: Shape[] = []): Shape {
+  const pos = `left:${n1(b.x)}px;top:${n1(b.y)}px;width:${n1(b.w)}px;height:${n1(b.h)}px`
+  return { tag: 'i', attrs: { class: cls }, style: `${pos};${style}`, kids }
+}
+
+export const clipBox = (b: Box, kids: Shape[]): Shape => part('tl-clip', b, '', kids)
+
+/** Duration and phase of an endless animation. */
+export const timing = (seconds: number, phase: number): string =>
+  `animation-duration:${n1(seconds)}s;animation-delay:${n1(-phase)}s`
+
+/** A tiled plate that falls by one tile height, lined up with the window so
+ *  that what falls passes from bar to bar. `area` is in window px; the plate is
+ *  placed at `at` in its layer. A slant is a skew about the window's top. The
+ *  opacity is the plate's own: on a parent it would cost a surface per frame. */
+export function fallPlate(
+  cls: string,
+  tile: { w: number; h: number },
+  area: Box,
+  at: { x: number; y: number },
+  opts: { opacity: number; slant?: number },
+): Shape {
+  const slant = opts.slant ?? 0
+  const pad = slant ? Math.ceil(Math.tan((Math.abs(slant) * Math.PI) / 180) * (area.y + area.h)) + 4 : 0
+  const w = area.w + 2 * pad
+  const plate = part(
+    `tl-plate ${cls}`,
+    { x: 0, y: -tile.h, w, h: area.h + tile.h },
+    `opacity:${n2(opts.opacity)};background-position:${n1(-(area.x - pad))}px ${n1(-area.y)}px`,
+  )
+  const skew = slant ? `transform-origin:${pad}px ${n1(-area.y)}px;transform:skewX(${slant}deg)` : ''
+  return clipBox({ x: at.x, y: at.y, w: area.w, h: area.h }, [
+    part('tl-hold', { x: -pad, y: 0, w, h: area.h }, skew, [plate]),
+  ])
+}
+
+/** The quiet mark of a theme's rows: a hairline under each, a soft glow at the
+ *  end of live ones, a wash over the active one. */
+/** The lower edge of a live card: its middle, half its length, its y, its scale. */
+export interface RowEdge {
+  cx: number
+  m: number
+  y: number
+  k: number
+  active: boolean
+}
+
+export function markRows(
+  l: ThemeLayout,
+  colors: { line: string; wash: string },
+  live?: (edge: RowEdge) => Shape[],
+): Shape[] {
+  const side = l.side
+  if (!side) return []
+  const inset = side.icons ? 8 : 10
+  const lines: Shape[] = []
+  const lights: Shape[] = []
+  side.rows.forEach((row, i) => {
+    if (row.live && live) {
+      const m = side.w / 2 - (side.icons ? 5 : 10)
+      lights.push(
+        part('tl-breathe', { x: 0, y: row.y + row.h - 16, w: side.w, h: 17 }, timing(11, (i % 4) * 3), [
+          svg(side.w, 17, live({ cx: side.w / 2, m, y: 15, k: side.icons ? 0.7 : 1, active: row.active })),
+        ]),
+      )
+    } else {
+      lines.push(rect(inset, row.y + row.h - 1, side.w - 2 * inset, 0.8, colors.line, row.live ? 0.5 : 0.15))
+    }
+    if (row.active) {
+      lights.push(
+        part(
+          'tl-breathe',
+          { x: 0, y: row.y, w: side.w, h: row.h },
+          `background:linear-gradient(270deg,${colors.wash},transparent 65%);${timing(11, 0)}`,
+        ),
+      )
+    }
+  })
+  return [svg(side.w, side.inner, lines), ...lights]
+}

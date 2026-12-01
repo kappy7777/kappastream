@@ -2,6 +2,7 @@ import { mount } from 'svelte'
 import './app.css'
 import './theme-fx.css'
 import './theme-frames.css'
+import './theme-layers.css'
 
 const target = document.getElementById('app')!
 

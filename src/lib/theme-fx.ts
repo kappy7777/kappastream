@@ -49,6 +49,8 @@ export const BAR_LINES: readonly BarLines[] = ['off', 'line', 'slow', 'outline',
  *  thickness plus the gap to the bars (--tf-f and --tf-g in theme-frames.css,
  *  pinned equal by theme-frames.test.ts). */
 export const THEME_FRAME_INSET: Record<ThemeFrameSize, number> = { off: 0, slim: 11, full: 20 }
+/** The gap's share of it (--tf-g). */
+export const THEME_FRAME_GAP: Record<ThemeFrameSize, number> = { off: 0, slim: 3, full: 4 }
 
 /** Set (or clear) the attributes the opt-in extras key on. They are written
  *  whatever the theme is: theme-frames.css pairs the frame with

@@ -25,6 +25,7 @@
   import { t } from './i18n/index.svelte'
   import { formatCompact, timeAgo } from './format'
   import BarEdge from './BarEdge.svelte'
+  import BarLayer from './BarLayer.svelte'
 
   interface Props {
     currentChannel: string | null
@@ -456,6 +457,7 @@
 </script>
 
 <aside class="sidebar edge-host" class:sidebar--icons={iconsOnly} class:sidebar--entrance={entrance}>
+  <BarLayer part="side" />
   <BarEdge bar="side" />
   {#if !iconsOnly}
     <div class="sidebar-header">
@@ -511,6 +513,7 @@
   {/if}
 
   <div class="sidebar-list" bind:this={listEl}>
+    <BarLayer part="rows" />
     {#if statuses.length === 0}
       <div class="empty">{t('sidebar_empty')}</div>
     {:else}
