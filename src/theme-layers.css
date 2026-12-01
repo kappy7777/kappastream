@@ -98,13 +98,9 @@
   overflow: hidden;
 }
 
-:root[data-layers-paused] :is(.bar-layer, .theme-back) :is(i, b) {
-  animation-play-state: paused;
-}
-@media (prefers-reduced-motion: reduce) {
-  :root :is(.bar-layer, .theme-back) i {
-    animation-play-state: paused;
-  }
+/* Important: most scenes write their animations on the elements. */
+:root[data-layers-paused] :is(.bar-layer, .theme-back, .theme-backdrop > i) :is(i, b) {
+  animation-play-state: paused !important;
 }
 
 /* ---- Shared motion ------------------------------------------------------- */

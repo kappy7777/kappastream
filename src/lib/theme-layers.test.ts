@@ -352,6 +352,16 @@ describe('bar layer stylesheet', () => {
     }
   })
 
+  it('holds every layer still while paused, also where a scene writes the animation on the element', () => {
+    const rule = /:root\[data-layers-paused\] ([^{}]+) \{\s*animation-play-state: ([^;]+);/.exec(css)
+    expect(rule?.[1]).toBe(':is(.bar-layer, .theme-back, .theme-backdrop > i) :is(i, b)')
+    expect(rule?.[2]).toBe('paused !important')
+  })
+
+  it('stays in motion whatever the system says about motion', () => {
+    expect(css).not.toContain('prefers-reduced-motion')
+  })
+
   it('puts no stacking context on the bars, whose popups must rise above them', () => {
     for (const [, sel, body] of css.matchAll(
       /([^{}]*(?:edge-host|\.sidebar|\.chat|\.bar |\.stream-info)[^{}]*)\{([^}]*)\}/g,
