@@ -5,7 +5,7 @@
   // alone, so its motion goes on.
   import { onMount, untrack } from 'svelte'
   import { backdropRects, type BackdropRect } from './native-aperture.svelte.ts'
-  import { settings, type ThemeMotion } from './settings.svelte'
+  import { settings, type ThemeMotion } from './settings.svelte.ts'
   import type { VideoBackend } from './video-backend'
   import { around, measureLayout, type Box } from './theme-layers/layout'
   import { layerHosts, onLayerHosts, type LayerPart } from './theme-layers/hosts'

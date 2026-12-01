@@ -3,7 +3,7 @@
   // (ThemeLayers.svelte fills it, theme-layers.css places it). Empty and hidden
   // under every other theme.
   import { layerHost, type LayerPart } from './theme-layers/hosts'
-  import { settings } from './settings.svelte'
+  import { settings } from './settings.svelte.ts'
 
   interface Props {
     part: LayerPart
