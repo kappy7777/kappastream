@@ -72,10 +72,10 @@ describe('gradient and animated themes', () => {
   const blocks = parseThemeBlocks()
   const byGroup = (g: string) => THEMES.filter((t) => t.group === g)
 
-  it('keeps the 34 solid themes and adds 29 gradient + 35 animated ones', () => {
+  it('keeps the 34 solid themes and adds 29 gradient + 36 animated ones', () => {
     expect(byGroup('solid')).toHaveLength(34)
     expect(byGroup('gradient')).toHaveLength(29)
-    expect(byGroup('animated')).toHaveLength(35)
+    expect(byGroup('animated')).toHaveLength(36)
   })
 
   it('solid themes carry no preview or motion; the others a gradient preview', () => {
@@ -91,7 +91,10 @@ describe('gradient and animated themes', () => {
   })
 
   it('each animated theme shares its palette block with a gradient twin or has one of its own', () => {
-    const OWN = new Set<string>([...['christmas', 'new-year', 'sakura', 'neon-coast'], ...['chladni', 'kintsugi']])
+    const OWN = new Set<string>([
+      ...['christmas', 'new-year', 'sakura', 'neon-coast'],
+      ...['chladni', 'kintsugi', 'silver-snowfall'],
+    ])
     const gradientBodies = byGroup('gradient').map((g) => blocks.get(g.id))
     for (const t of byGroup('animated')) {
       const own = blocks.get(t.id)

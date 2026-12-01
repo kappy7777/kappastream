@@ -1873,6 +1873,35 @@
   --glow-deep: #0b211d;
 }
 
+:root[data-theme='silver-snowfall'] {
+  --bg-app: #050910;
+  --bg-panel: #0b131e;
+  --bg-chat: #09101a;
+  --bg-input: #111c2a;
+  --bg-hover: #1a2a3d;
+  --bg-deep: #02050a;
+  --border: #16263a;
+  --text-primary: #eef6ff;
+  --text-secondary: #a9bfd6;
+  --text-dim: #728aa3;
+  --accent: #bfe0ff;
+  --accent-hover: #9acdff;
+  --on-accent: #16151c;
+  --live: #eb0400;
+  --on-live: #ffffff;
+  --track: #26374a;
+  --track-hover: #35485c;
+  --track-buffered: rgba(238, 246, 255, 0.22);
+  --bg-overlay: rgba(5, 9, 16, 0.85);
+  --bg-overlay-strong: rgba(5, 9, 16, 0.92);
+  --bg-hover-faint: rgba(238, 246, 255, 0.1);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --accent-2: #f4faff;
+  --glow-1: #3d6f9e;
+  --glow-2: #1c3a5c;
+  --glow-deep: #0a1626;
+}
+
 :root[data-theme='neon-coast'] {
   --bg-app: #0a0710;
   --bg-panel: #130e1e;

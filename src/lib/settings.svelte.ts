@@ -103,6 +103,7 @@ export type AnimatedThemeId =
   | 'pulse-equalizer'
   | 'sakura'
   | 'sapphire-night'
+  | 'silver-snowfall'
   | 'starlight-warp'
   | 'synthwave-grid'
   | 'terminal-cascade'
@@ -169,6 +170,7 @@ export type ThemeMotion =
   | 'plasma'
   | 'fog'
   | 'snow'
+  | 'snowfall'
   | 'warp'
   | 'radar'
   | 'tide'
@@ -358,6 +360,12 @@ const ANIMATED_SPECS: ReadonlyArray<{
     palette: { accent: '#FF9EC2', accent2: '#FFD6E6', deep: '#22091C' },
   },
   { id: 'sapphire-night', label: 'Sapphire Night', motion: 'night', palette: 'sapphire' },
+  {
+    id: 'silver-snowfall',
+    label: 'Silver Snowfall',
+    motion: 'snowfall',
+    palette: { accent: '#BFE0FF', accent2: '#F4FAFF', deep: '#0A1626' },
+  },
   { id: 'starlight-warp', label: 'Starlight Warp', motion: 'warp', palette: 'starlight' },
   { id: 'synthwave-grid', label: 'Synthwave Grid', motion: 'grid', palette: 'synthwave-night' },
   { id: 'terminal-cascade', label: 'Terminal Cascade', motion: 'cascade', palette: 'terminal' },

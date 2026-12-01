@@ -41,6 +41,7 @@ const SCENES: Partial<Record<ThemeMotion, Loader>> = {
   drift: () => import('./art/drift').then((m) => adapt(m.theme)),
   coast: () => import('./art/coast').then((m) => adapt(m.theme)),
   prism: () => import('./art/prism').then((m) => adapt(m.theme)),
+  snowfall: () => import('./art/snowfall').then((m) => adapt(m.theme)),
   night: () => import('./art/night').then((m) => adapt(m.theme)),
 }
 

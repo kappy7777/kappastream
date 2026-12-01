@@ -829,6 +829,17 @@
   --fx-live-pulse: fx-live-pulse 3.6s ease-in-out infinite;
 }
 
+:root[data-motion='snowfall'] {
+  --fx-button:
+    linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 46%) 50%, transparent 62%) 160% 0 / 250% 100% no-repeat,
+    var(--accent-fill);
+  --fx-button-motion: fx-shimmer 8s ease-in-out 1.2s infinite;
+  --fx-progress: linear-gradient(90deg, var(--glow-1), var(--accent), var(--accent-2), var(--accent), var(--glow-1)) 0
+    0 / 300% 100% repeat-x;
+  --fx-progress-motion: fx-flow-fill-3 9s linear infinite;
+  --fx-live-pulse: fx-live-pulse 3s ease-in-out infinite;
+}
+
 :root[data-motion='kintsugi'] {
   --fx-button:
     linear-gradient(112deg, transparent 42%, rgb(255 246 214 / 46%) 50%, transparent 58%) 160% 0 / 250% 100% no-repeat,
@@ -4855,5 +4866,54 @@
   50% {
     transform: scaleX(-1) translateX(-2%);
     opacity: 1;
+  }
+}
+
+/* Snowfall: two depths of snow over a moonlit night. The bars' own snow is
+   drawn by the layers (theme-layers.css), which take this scene's place. */
+:root[data-motion='snowfall'] .theme-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(75% 60% at 78% -6%, rgb(150 196 240 / 30%), transparent 70%), linear-gradient(#0c1a2c, #060c16 70%);
+}
+
+:root[data-motion='snowfall'] .theme-backdrop > i:nth-child(1) {
+  top: -240px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image:
+    radial-gradient(circle at 14% 18%, rgb(255 255 255 / 60%) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 48% 62%, rgb(255 255 255 / 50%) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 82% 34%, rgb(255 255 255 / 55%) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 30% 88%, rgb(255 255 255 / 45%) 0 0.9px, transparent 1.6px);
+  background-size: 220px 240px;
+  animation: amb-snowfall-far 34s linear infinite;
+}
+
+:root[data-motion='snowfall'] .theme-backdrop > i:nth-child(2) {
+  top: -340px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image:
+    radial-gradient(circle at 22% 26%, rgb(255 255 255 / 85%) 0 1.9px, transparent 2.8px),
+    radial-gradient(circle at 70% 58%, rgb(255 255 255 / 75%) 0 1.6px, transparent 2.5px),
+    radial-gradient(circle at 42% 90%, rgb(255 255 255 / 80%) 0 2.2px, transparent 3.2px);
+  background-size: 300px 340px;
+  animation: amb-snowfall-near 19s linear infinite;
+}
+
+@keyframes amb-snowfall-far {
+  to {
+    transform: translateY(240px);
+  }
+}
+
+@keyframes amb-snowfall-near {
+  to {
+    transform: translateY(340px);
   }
 }

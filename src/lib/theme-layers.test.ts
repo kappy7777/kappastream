@@ -190,7 +190,7 @@ describe('scenes from drawing strings', () => {
   const moves = (s: Shape): boolean => /animation:(?!none)/.test(s.style ?? '') || (s.kids ?? []).some(moves)
 
   it('covers every motion that has no scene of its own', () => {
-    expect(names.length).toBe(33)
+    expect(names.length).toBe(34)
   })
 
   for (const name of names) {

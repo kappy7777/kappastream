@@ -1856,6 +1856,16 @@
   mask: url('/frame-seam.svg') 0 0 / auto 100% repeat-x;
 }
 
+/* ---- Silver Snowfall: ice with snow on it, a light far behind it ---- */
+:root[data-frame-art='snowfall'] .tf {
+  --tf-rail: linear-gradient(#f4faff, #bcd6ee 34%, #4f7396 62%, #1c3a5c);
+  --tf-flow-on: block;
+  --tf-per: 680px;
+  --tf-dur: 36s;
+  --tf-flow: linear-gradient(90deg, transparent 30%, rgb(255 255 255 / 40%) 50%, transparent 70%);
+  --tf-corner: radial-gradient(circle, #fff 0 22%, #cfe6ff 40%, #4f7396 68%, #1c3a5c);
+}
+
 /* ---- Chladni: sand gathered on its lines, one set fading into the other ---- */
 :root[data-frame-art='chladni'] .tf {
   --tf-back: rgb(16 21 28 / 78%);
@@ -2026,6 +2036,7 @@
 }
 
 /* Their lights would stop anywhere too. */
+:root[data-frame-art='snowfall'] .tf--still,
 :root[data-frame-art='kintsugi'] .tf--still {
   --tf-flow-on: none;
 }
@@ -2665,6 +2676,12 @@
 :root[data-motion='jellies'][data-bar-lines='trim'] {
   --bl-cross: var(--accent), color-mix(in srgb, var(--accent) 30%, transparent);
   --bl-stops: transparent 20%, var(--accent-2) 48%, #fff 50%, transparent 54%;
+}
+
+:root[data-motion='snowfall'][data-bar-lines='trim'] {
+  --bl-cross: #f4faff 0 33%, var(--accent) 33% 66%, #1c3a5c 66%;
+  --bl-stops: transparent 34%, #fff 50%, transparent 66%;
+  --bl-per: 640px;
 }
 
 :root[data-motion='kintsugi'][data-bar-lines='trim'] {
