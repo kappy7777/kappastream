@@ -21,26 +21,34 @@ Just the stream and the chat.
 
 ## ℹ️ About
 
-kappastream is a native desktop client for watching Twitch without signing in or handing an application your Twitch credentials.
+kappastream is a desktop app for watching Twitch without an account. Open a channel and you get the stream and its real chat, with no sign-in, feed, or recommendations in between.
 
-It is designed for people who want to open a stream, read the real chat, and get out of the way. There is no login flow, social feed, recommendation engine, account integration, or kappastream backend.
+Streams are resolved on your own machine with [streamlink](https://streamlink.github.io/) and play through `hls.js`, or on Linux through an experimental embedded mpv engine. Chat is read anonymously over Twitch IRC. You can watch up to four streams at once and merge their chats into one, keep favorites with live status and go-live alerts, and choose from 99 themes, 36 of them animated.
 
-Chat is read anonymously through Twitch IRC. Stream playback is resolved locally with [streamlink](https://streamlink.github.io/) and played through `hls.js`, or — on Linux — an experimental embedded mpv engine. Favorites, settings, notifications, themes, and cached state remain on your device.
+There is no kappastream server, account system, or telemetry. Favorites, settings and themes are stored on your device.
 
 <p align="center">
-  <img src="docs/screenshots/gruvbox.png" alt="kappastream interface" width="100%">
+  <img src="docs/screenshots/nebula.png" alt="kappastream with a live channel and chat, Nebula theme" width="100%">
 </p>
 
 <details>
-  <summary><strong>More theme previews</strong></summary>
+  <summary><strong>More screenshots</strong></summary>
   <br>
   <p align="center">
-    <img src="docs/screenshots/blacklight.png" alt="kappastream interface" width="49%">
-  <img src="docs/screenshots/riptide.png" alt="kappastream interface" width="49%">
-</p>
-<p align="center">
-  <img src="docs/screenshots/merlot.png" alt="kappastream interface" width="49%">
-</p>
+    <img src="docs/screenshots/animated-bloodmoon-eclipse-multiview.png" alt="Four streams in multi-view, Bloodmoon Eclipse theme" width="49%">
+    <img src="docs/screenshots/animated-bloodmoon-eclipse.png" alt="A live channel, Bloodmoon Eclipse theme" width="49%">
+  </p>
+  <p align="center">
+    <img src="docs/screenshots/animated-aurora-curtains.png" alt="Aurora Curtains theme" width="49%">
+    <img src="docs/screenshots/animated-christmas.png" alt="Christmas theme" width="49%">
+  </p>
+  <p align="center">
+    <img src="docs/screenshots/animated-monsoon-rain.png" alt="Monsoon Rain theme" width="49%">
+    <img src="docs/screenshots/animated-synthwave-grid.png" alt="Synthwave Grid theme" width="49%">
+  </p>
+  <p align="center">
+    <img src="docs/screenshots/animated-sakura.png" alt="Sakura theme" width="49%">
+  </p>
 </details>
 
 ## ✨ Features
