@@ -54,16 +54,36 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>Favorites, channel page and chat in the gruvbox theme</caption>
-      <image type="source" width="1745" height="891">https://raw.githubusercontent.com/kappy7777/kappastream/d1988c57866dbd4901e0ebf84fc3a2ae5334eb4a/docs/screenshots/gruvbox.png</image>
+      <caption>A live channel with chat in the Nebula theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/nebula.png</image>
     </screenshot>
     <screenshot>
-      <caption>The main interface in the blacklight theme</caption>
-      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/561131deb3bc80f86c84a7f9e2ecca6f47019a87/docs/screenshots/blacklight.png</image>
+      <caption>Four streams in multi-view in the Bloodmoon Eclipse theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/animated-bloodmoon-eclipse-multiview.png</image>
     </screenshot>
     <screenshot>
-      <caption>Channel view and chat in the riptide theme</caption>
-      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/561131deb3bc80f86c84a7f9e2ecca6f47019a87/docs/screenshots/riptide.png</image>
+      <caption>A live channel with chat in the Bloodmoon Eclipse theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/animated-bloodmoon-eclipse.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The animated Aurora Curtains theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/animated-aurora-curtains.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The animated Christmas theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/animated-christmas.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The animated Monsoon Rain theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/animated-monsoon-rain.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The animated Synthwave Grid theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/animated-synthwave-grid.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The animated Sakura theme</caption>
+      <image type="source" width="1920" height="988">https://raw.githubusercontent.com/kappy7777/kappastream/8566232084239ae1f3316603f54b8d1a5cddfbd9/docs/screenshots/animated-sakura.png</image>
     </screenshot>
   </screenshots>
 
