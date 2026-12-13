@@ -60,11 +60,8 @@
     const root = document.documentElement
     if (!motion) return
     root.dataset.layers = motion
-    // The sidebar keeps its foot for a scene that draws a picture there.
-    root.toggleAttribute('data-layers-foot', current?.scene.foot === true)
     return () => {
       delete root.dataset.layers
-      root.removeAttribute('data-layers-foot')
     }
   })
 
@@ -147,7 +144,7 @@
       return
     }
     if (win.w < 1 || win.h < 1) return
-    const l = measureLayout(document, win, zoom, framed)
+    const l = measureLayout(document, win, zoom, framed, s.foot === true)
     const native = rects !== null
     const art = s.draw(l, native, paused)
     document.documentElement.toggleAttribute('data-layers-own', s.keep === false)
@@ -157,8 +154,8 @@
     for (const el of document.querySelectorAll<HTMLElement>('.theme-backdrop > i:first-child'))
       fill(el, art.scene ?? [])
     fill(host('title'), art.title ?? [])
-    // The foot is the strip under the list: the list's art there, lined up as
-    // if the list went on, stays put while the list scrolls.
+    // The foot is the bottom of the sidebar: the end of the list's art, lined
+    // up as if the list went on, stays there behind the rows as they scroll.
     const side = l.side
     const foot =
       side && side.foot > 0 && art.foot?.length

@@ -29,15 +29,17 @@ export interface SideBox extends Box {
   head: number
   rows: LayoutRow[]
   /** The last row's lower edge, and the height the art has in the list: the
-   *  list's, or the rows' when they are taller, with the foot under it. */
+   *  list's, or the rows' when they are taller, and with a foot as much more
+   *  as the foot needs past what is free. */
   end: number
   inner: number
   /** Whether the rows are taller than the list. */
   scrolls: boolean
-  /** What is free under the last row: in the list, and the foot. */
+  /** What is free under the last row, at least the foot. */
   tail: number
-  /** The strip under the list that themes with a picture there keep for it
-   *  (theme-layers.css), so it shows however long the list is. */
+  /** The bottom of the sidebar, for a scene with a picture under the
+   *  favorites: the end of the art stays there behind the list however long
+   *  the list is, as if that much were free under the last row. */
   foot: number
 }
 
@@ -97,7 +99,11 @@ function readTitle(root: ParentNode, k: number): TitleBox | null {
   return { ...bar, gaps }
 }
 
-function readSide(root: ParentNode, k: number): SideBox | null {
+/** The foot a scene with a picture under the favorites is given. */
+export const FOOT = 112
+export const FOOT_ICONS = 64
+
+function readSide(root: ParentNode, k: number, keepFoot: boolean): SideBox | null {
   const el = root.querySelector('.sidebar')
   const list = el?.querySelector<HTMLElement>('.sidebar-list')
   const bar = boxOf(el, k)
@@ -112,12 +118,13 @@ function readSide(root: ParentNode, k: number): SideBox | null {
   }))
   const last = rows[rows.length - 1]
   const end = last ? last.y + last.h : 0
-  // The art goes on under the list as if the foot were part of it.
-  const foot = Math.max(0, Math.round((el.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom) / k))
-  const inner = Math.max(box.h, end) + foot
+  const icons = el.classList.contains('sidebar--icons')
+  const foot = keepFoot ? (icons ? FOOT_ICONS : FOOT) : 0
+  // The art goes on past the rows as far as the foot needs.
+  const inner = Math.max(box.h, end) + Math.max(0, foot - Math.max(0, box.h - end))
   return {
     ...bar,
-    icons: el.classList.contains('sidebar--icons'),
+    icons,
     head: box.y - bar.y,
     rows,
     end,
@@ -152,6 +159,7 @@ export function measureLayout(
   win: { w: number; h: number },
   k: number,
   video: Box | null,
+  foot = false,
 ): ThemeLayout {
   const z = k || 1
   const w = Math.round(win.w / z)
@@ -174,7 +182,7 @@ export function measureLayout(
     video: v,
     playing: grid !== null || video !== null,
     title: readTitle(root, z),
-    side: readSide(root, z),
+    side: readSide(root, z, foot),
     chat: boxOf(root.querySelector('.mv-chat') ?? root.querySelector('.chat:not(.chat--hidden)'), z),
     status: readStatus(root, z),
     stage: boxOf(root.querySelector('.player-fold'), z),

@@ -241,8 +241,8 @@ export function adapt(theme: ArtTheme): LayerScene {
         b ? crop(of(art), { x: 0, y: 0, w: b.w, h: b.h }, b.w, b.h, reach) : []
       const stage = of(out.stage)
       const back = of(out.back)
-      // The rows' art in the list scrolls with it; what lies in the foot under
-      // the list is shown there apart.
+      // The rows' art in the list scrolls with it; what lies in the foot is
+      // shown apart, at the bottom of the sidebar behind the list.
       const side = l.side
       const rows = side ? of(out.rows) : []
       const list = side ? side.inner - side.foot : 0

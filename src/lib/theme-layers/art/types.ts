@@ -60,8 +60,8 @@ export interface ArtTheme {
   css: string
   /** Plates over one another under native video, if not the usual number. */
   plates?: number
-  /** Whether it draws a picture under the favorites, which keeps the foot of
-   *  the sidebar for it. */
+  /** Whether it draws a picture under the favorites, which then stays at the
+   *  foot of the sidebar behind the list, however long the list is. */
   foot?: boolean
   draw: (L: ArtLayout) => ArtOut
 }

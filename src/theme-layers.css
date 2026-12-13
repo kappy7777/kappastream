@@ -77,17 +77,6 @@
   height: var(--rows-h, 0);
 }
 
-/* A scene with a picture under the favorites keeps the foot of the sidebar for
-   it, so a long list does not hide it. The layout reads the strip back
-   (lib/theme-layers/layout.ts) and the art there stays put while the list
-   scrolls. */
-:root[data-layers-foot] .sidebar-list {
-  margin-bottom: 112px;
-}
-:root[data-layers-foot] .sidebar--icons .sidebar-list {
-  margin-bottom: 64px;
-}
-
 /* Above the tint around the video (.player-fold::before), below the frame. */
 :root[data-layers] .bar-layer--stage {
   z-index: auto;

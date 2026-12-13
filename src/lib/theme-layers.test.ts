@@ -7,7 +7,7 @@ import { keepOff } from './theme-layers/art/current'
 import { chain, scene as contour } from './theme-layers/contour'
 import { scene as rain } from './theme-layers/rain'
 import { build, type LayerArt, type LayerScene, type Shape } from './theme-layers/kit'
-import { around, measureLayout, type Box, type ThemeLayout } from './theme-layers/layout'
+import { around, FOOT, FOOT_ICONS, measureLayout, type Box, type ThemeLayout } from './theme-layers/layout'
 import { layerScene } from './theme-layers'
 import type { ThemeMotion } from './settings.svelte'
 
@@ -360,9 +360,10 @@ describe('bar layer stylesheet', () => {
     expect(rule?.[2]).toMatch(/opacity: var\(--glass-cover, 0\);/)
   })
 
-  it('keeps the foot of the sidebar only while a scene asks for it', () => {
-    expect(css).toMatch(/:root\[data-layers-foot\] \.sidebar-list \{\s*margin-bottom: \d+px;/)
-    expect(css).toMatch(/:root\[data-layers-foot\] \.sidebar--icons \.sidebar-list \{\s*margin-bottom: \d+px;/)
+  it('lets the favorites run to the bottom of the sidebar, over the picture at its foot', () => {
+    for (const [, sel, body] of css.matchAll(/([^{}]*\.sidebar-list[^{}]*)\{([^}]*)\}/g)) {
+      expect(body, sel).not.toMatch(/margin|padding|height|bottom/)
+    }
   })
 
   it('outweighs the scoped rules that fill the bars', () => {
@@ -504,31 +505,42 @@ describe('measureLayout', () => {
     expect(measureLayout(document, { w: 1920, h: 990 }, 1.5, null).playing).toBe(false)
   })
 
-  it('counts the foot under the list as room for the art, as if the list went on', () => {
-    document.body.replaceChildren()
-    const make = (cls: string, parent: Element, y: number, h: number): HTMLElement => {
-      const el = document.createElement('div')
-      el.className = cls
-      el.getBoundingClientRect = () => new DOMRect(0, y, 330, h)
-      parent.append(el)
-      return el
+  it('gives a scene with a picture under the favorites a foot, as if that much were free past the rows', () => {
+    const sidebar = (rows: number, icons = false): void => {
+      document.body.replaceChildren()
+      const make = (cls: string, parent: Element, y: number, h: number): HTMLElement => {
+        const el = document.createElement('div')
+        el.className = cls
+        el.getBoundingClientRect = () => new DOMRect(0, y, 330, h)
+        parent.append(el)
+        return el
+      }
+      const bar = make('bar', document.body, 0, 66)
+      make('search-wrap', bar, 8, 50)
+      const side = make(icons ? 'sidebar sidebar--icons' : 'sidebar', document.body, 66, 900)
+      // The list runs to the sidebar's bottom: 600 px at a zoom of 1.5.
+      const list = make('sidebar-list', side, 66, 900)
+      for (let i = 0; i < rows; i++) {
+        const el = make('fav', list, 0, 90)
+        Object.defineProperty(el, 'offsetTop', { value: i * 60 })
+        Object.defineProperty(el, 'offsetHeight', { value: 60 })
+      }
     }
-    const bar = make('bar', document.body, 0, 66)
-    make('search-wrap', bar, 8, 50)
-    const side = make('sidebar', document.body, 66, 900)
-    // 168 px kept free under the list: 112 at a zoom of 1.5.
-    const list = make('sidebar-list', side, 126, 672)
-    for (let i = 0; i < 12; i++) {
-      const el = make('fav', list, 0, 90)
-      Object.defineProperty(el, 'offsetTop', { value: i * 60 })
-      Object.defineProperty(el, 'offsetHeight', { value: 60 })
-    }
-    const l = measureLayout(document, { w: 1920, h: 990 }, 1.5, null)
-    expect(l.side?.foot).toBe(112)
-    // The rows (720) are taller than the list (448): the foot follows them.
-    expect(l.side?.end).toBe(720)
-    expect(l.side?.inner).toBe(720 + 112)
-    expect(l.side?.tail).toBe(112)
+    const side = (foot: boolean): ThemeLayout['side'] =>
+      measureLayout(document, { w: 1920, h: 990 }, 1.5, null, foot).side
+    // Twelve rows (720) are taller than the list (600): the foot follows them.
+    sidebar(12)
+    expect(side(true)).toMatchObject({ end: 720, inner: 720 + FOOT, tail: FOOT, foot: FOOT })
+    expect(side(false)).toMatchObject({ end: 720, inner: 720, tail: 0, foot: 0 })
+    // Nine rows leave 60 px free: the foot needs the rest.
+    sidebar(9)
+    expect(side(true)).toMatchObject({ end: 540, inner: 600 + FOOT - 60, tail: FOOT, foot: FOOT })
+    expect(side(false)).toMatchObject({ inner: 600, tail: 60, foot: 0 })
+    // Three rows leave more free than the foot: nothing changes.
+    sidebar(3)
+    expect(side(true)).toMatchObject({ end: 180, inner: 600, tail: 420, foot: FOOT })
+    sidebar(12, true)
+    expect(side(true)).toMatchObject({ icons: true, inner: 720 + FOOT_ICONS, tail: FOOT_ICONS, foot: FOOT_ICONS })
   })
 })
 
@@ -611,7 +623,7 @@ describe('the foot of the sidebar', () => {
     .map((f) => f.replace('.ts', ''))
     .filter((f) => f !== 'kit' && f !== 'types')
   // The scenes whose picture under the favorites needs free room there.
-  const FOOT = [
+  const PICTURES = [
     'cascade',
     'curtains',
     'fireflies',
@@ -640,10 +652,10 @@ describe('the foot of the sidebar', () => {
     for (const name of [...names, 'rain', 'contour']) {
       if ((await layerScene(name as ThemeMotion)!()).foot) keep.push(name)
     }
-    expect(keep.sort()).toEqual(FOOT)
+    expect(keep.sort()).toEqual(PICTURES)
   })
 
-  for (const name of FOOT) {
+  for (const name of PICTURES) {
     it(`${name} draws its picture in the foot however long the list is`, async () => {
       const s = await layerScene(name as ThemeMotion)!()
       const art = s.draw(long(112))
