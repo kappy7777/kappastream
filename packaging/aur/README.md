@@ -23,7 +23,7 @@ The recipes live in this directory:
 | `.gitignore` | Excludes makepkg output, local clones, and `dist/`. |
 | `README.md` | This file. |
 
-The recipes in this directory (`PKGBUILD`, `PKGBUILD-bin`) are the **editable templates**. `submit/kappastream-{git,bin}/` holds the **published AUR snapshot** (PKGBUILD + its derived `.SRCINFO` + README). Each template/snapshot pair must stay **byte-identical** — `scripts/check-versions.sh` fails CI when a pair differs (a difference means an edit landed on one side only) and also asserts both `-git` PKGBUILDs build with `--no-default-features` (the updater opt-out). When re-publishing a snapshot with a bumped `pkgver`, copy the file back over the template in the same commit.
+The recipes in this directory (`PKGBUILD`, `PKGBUILD-bin`) are the **editable templates**. `submit/kappastream-{git,bin}/` holds the **published AUR snapshot** (PKGBUILD + its derived `.SRCINFO`, plus a maintainer README that is never pushed to the AUR). Each template/snapshot pair must stay **byte-identical** — `scripts/check-versions.sh` fails CI when a pair differs (a difference means an edit landed on one side only) and also asserts both `-git` PKGBUILDs build with `--no-default-features` (the updater opt-out). When re-publishing a snapshot with a bumped `pkgver`, copy the file back over the template in the same commit.
 
 Shared assets (also used by the Debian/Fedora packages, live in
 `packaging/shared/`):
@@ -110,15 +110,14 @@ cd kappastream-git
 # Copy in your reviewed files. The PKGBUILD installs the desktop entry,
 # metainfo and launcher wrapper from the cloned source checkout
 # (packaging/shared/ inside the repo it builds), so the AUR repo itself
-# carries only the recipe and docs:
+# carries only the recipe. The READMEs stay in this repo:
 cp /path/to/packaging/aur/PKGBUILD .
-cp /path/to/packaging/aur/README.md .
-cp /path/to/packaging/aur/.gitignore .
+cp /path/to/packaging/aur/submit/kappastream-git/.gitignore .
 
 # Generate .SRCINFO (AUR indexes from this, not the PKGBUILD):
 makepkg --printsrcinfo > .SRCINFO
 
-git add .gitignore PKGBUILD .SRCINFO README.md
+git add .gitignore PKGBUILD .SRCINFO
 git commit -m "Initial import: kappastream-git <version>"
 git push origin master
 ```
