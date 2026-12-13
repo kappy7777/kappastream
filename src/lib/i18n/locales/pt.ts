@@ -454,7 +454,7 @@ export const pt: Record<TKey, string> = {
   settings_frameSpeedReset: 'Repor para {n}%',
   settings_glassOpacity: 'Opacidade das barras',
   settings_glassOpacityHint:
-    'Quanto mais baixa, mais o tema se vê através das barras e, se for animado, à volta do vídeo.',
+    'Quanto mais baixa, mais o tema se vê através das barras e, se for animado, à volta do vídeo. Acima do valor do tema, o desenho das barras esbate-se.',
   settings_glassOpacityReset: 'Valor do tema',
   settings_percent: '{n}%',
   settings_barLines: 'Linhas das barras',

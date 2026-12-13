@@ -484,7 +484,7 @@ export const en = {
   settings_frameSpeedReset: 'Reset to {n}%',
   settings_glassOpacity: 'Bar opacity',
   settings_glassOpacityHint:
-    'Lower lets more of the theme show through the bars and, with animated themes, around the video.',
+    'Lower lets more of the theme show through the bars and, with animated themes, around the video. Above the theme default, the art in the bars fades.',
   settings_glassOpacityReset: 'Theme default',
   settings_percent: '{n}%',
   settings_barLines: 'Bar lines',

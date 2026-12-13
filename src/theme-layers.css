@@ -45,6 +45,32 @@
   background: var(--glass-app);
 }
 
+/* Above the theme's own bar opacity the bar's colour is laid over its art as
+   well (applyGlassOpacity, lib/theme-fx.ts), up to an opaque bar at 100 %.
+   On the bar itself, after its layers in paint order: the sidebar has two,
+   its own and the list's, and one cover lies over both. A still box over the
+   art, never an opacity on the layers, whose children move. */
+:root[data-layers][data-glass-cover] :is(.bar, .sidebar, .chat, .mv-chat, .stream-info).edge-host::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--glass-cover, 0);
+}
+:root[data-layers][data-glass-cover] .bar.edge-host::after {
+  background: var(--bar-image), var(--bg-panel);
+}
+:root[data-layers][data-glass-cover] .sidebar.edge-host::after {
+  background: var(--rail-image), var(--bg-panel);
+}
+:root[data-layers][data-glass-cover] :is(.chat, .mv-chat).edge-host::after {
+  background: var(--panel-image), var(--bg-panel);
+}
+:root[data-layers][data-glass-cover] .stream-info.edge-host::after {
+  background: var(--bg-app);
+}
+
 /* As tall as the list's content, so it scrolls with the rows. */
 :root[data-layers] .bar-layer--rows {
   inset: 0 0 auto;

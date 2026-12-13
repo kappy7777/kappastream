@@ -458,7 +458,7 @@ export const de: Record<TKey, string> = {
   settings_frameSpeedReset: 'Auf {n} % zurücksetzen',
   settings_glassOpacity: 'Deckkraft der Leisten',
   settings_glassOpacityHint:
-    'Weniger lässt mehr vom Design durch die Leisten scheinen, bei animierten Designs auch rund ums Video.',
+    'Weniger lässt mehr vom Design durch die Leisten scheinen, bei animierten Designs auch rund ums Video. Über dem Design-Standard verblassen die Bilder in den Leisten.',
   settings_glassOpacityReset: 'Design-Standard',
   settings_percent: '{n} %',
   settings_barLines: 'Leistenlinien',

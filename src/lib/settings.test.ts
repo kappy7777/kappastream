@@ -631,4 +631,32 @@ describe('theme extras settings', () => {
     expect(S.settings.glassOpacity).toBe(100)
     S.settings.resetGlassOpacity()
   })
+
+  it('above the theme’s own opacity the bars’ art is covered, up to fully at 100 %', async () => {
+    const root = document.documentElement
+    const cover = (): string | null =>
+      root.dataset.glassCover === undefined ? null : root.style.getPropertyValue('--glass-cover')
+    S.settings.setTheme('nebula-drift')
+    expect(cover()).toBeNull()
+    S.settings.setGlassOpacity(70)
+    expect(cover()).toBeNull()
+    S.settings.setGlassOpacity(40)
+    expect(cover()).toBeNull()
+    S.settings.setGlassOpacity(85)
+    expect(cover()).toBe('0.5')
+    S.settings.setGlassOpacity(100)
+    expect(cover()).toBe('1')
+    // A theme with thinner glass of its own counts from there.
+    S.settings.setGlassOpacity(80)
+    expect(cover()).toBe('0.333')
+    S.settings.setTheme('jade-koi')
+    expect(cover()).toBe('0.5')
+    delete root.dataset.glassCover
+    root.style.removeProperty('--glass-cover')
+    await reload()
+    expect(cover()).toBe('0.5')
+    S.settings.resetGlassOpacity()
+    expect(cover()).toBeNull()
+    expect(root.style.getPropertyValue('--glass-cover')).toBe('')
+  })
 })

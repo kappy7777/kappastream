@@ -340,6 +340,26 @@ describe('bar layer stylesheet', () => {
     expect(layer('side')).toBe(own(side, 'sidebar'))
   })
 
+  it('covers each bar’s art with the bar’s own fill, opaque, above the theme’s opacity', () => {
+    const layer = (part: string): string =>
+      new RegExp(`\\.bar-layer--${part} \\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? part
+    const opaque = (fill: string): string =>
+      fill.replace('var(--glass-panel)', 'var(--bg-panel)').replace('var(--glass-app)', 'var(--bg-app)')
+    const cover = (host: string): string | undefined =>
+      new RegExp(
+        `\\[data-glass-cover\\] ${host.replace(/[().]/g, '\\$&')}\\.edge-host::after \\{\\s*background: ([^;]+);`,
+      ).exec(css)?.[1]
+    expect(cover('.bar')).toBe(opaque(layer('title')))
+    expect(cover('.sidebar')).toBe(opaque(layer('side')))
+    expect(cover(':is(.chat, .mv-chat)')).toBe(opaque(layer('chat')))
+    expect(cover('.stream-info')).toBe(opaque(layer('status')))
+    // Over the layers, under the bar's own content and popups.
+    const rule = /\[data-glass-cover\] (:is\([^)]*\))\.edge-host::after \{([^}]*)\}/.exec(css)
+    for (const host of ['.bar', '.sidebar', '.chat', '.mv-chat', '.stream-info']) expect(rule?.[1]).toContain(host)
+    expect(rule?.[2]).toMatch(/z-index: -1;/)
+    expect(rule?.[2]).toMatch(/opacity: var\(--glass-cover, 0\);/)
+  })
+
   it('keeps the foot of the sidebar only while a scene asks for it', () => {
     expect(css).toMatch(/:root\[data-layers-foot\] \.sidebar-list \{\s*margin-bottom: \d+px;/)
     expect(css).toMatch(/:root\[data-layers-foot\] \.sidebar--icons \.sidebar-list \{\s*margin-bottom: \d+px;/)
@@ -374,7 +394,8 @@ describe('bar layer stylesheet', () => {
     for (const [, sel, body] of css.matchAll(
       /([^{}]*(?:edge-host|\.sidebar|\.chat|\.bar |\.stream-info)[^{}]*)\{([^}]*)\}/g,
     )) {
-      if (/bar-layer/.test(sel)) continue
+      // The layers and the cover over them are boxes of their own.
+      if (/bar-layer|::after/.test(sel)) continue
       expect(body, sel).not.toMatch(/isolation|z-index|opacity|transform:|filter|will-change|contain/)
     }
   })

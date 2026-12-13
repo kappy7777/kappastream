@@ -814,7 +814,12 @@ class SettingsStore {
     this.barLines = look.lines
     this.barLinesMotion = look.linesMotion
     this.applyExtras()
-    applyGlassOpacity(look.glass)
+    this.applyGlass()
+  }
+
+  /** The bars' opacity on the page, against the current theme's own. */
+  private applyGlass(): void {
+    applyGlassOpacity(this.glassOpacity, glassOpacityOf(THEMES.find((t) => t.id === this.theme)))
   }
 
   /** Keep a change, unless the theme's preset is what it changed. */
@@ -886,14 +891,14 @@ class SettingsStore {
     if (!Number.isFinite(percent)) return
     this.glassOpacity = clampGlassOpacity(percent)
     this.keepLook(STORAGE_KEYS.glassOpacity, String(this.glassOpacity))
-    applyGlassOpacity(this.glassOpacity)
+    this.applyGlass()
   }
 
   /** Hand the bars' opacity back to the theme. */
   resetGlassOpacity(): void {
     this.glassOpacity = null
     this.keepLook(STORAGE_KEYS.glassOpacity, null)
-    applyGlassOpacity(null)
+    this.applyGlass()
   }
 
   /** The bars' opacity on screen, in percent. */

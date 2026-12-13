@@ -458,7 +458,7 @@ export const fr: Record<TKey, string> = {
   settings_frameSpeedReset: 'Réinitialiser à {n} %',
   settings_glassOpacity: 'Opacité des barres',
   settings_glassOpacityHint:
-    'Plus bas, le thème transparaît davantage à travers les barres et, s’il est animé, autour de la vidéo.',
+    'Plus bas, le thème transparaît davantage à travers les barres et, s’il est animé, autour de la vidéo. Au-dessus de la valeur du thème, les motifs des barres s’estompent.',
   settings_glassOpacityReset: 'Valeur du thème',
   settings_percent: '{n} %',
   settings_barLines: 'Lignes des barres',

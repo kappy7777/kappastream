@@ -86,16 +86,27 @@ export function glassOpacityOf(meta: Pick<ThemeMeta, 'id' | 'motion'> | undefine
   return meta && (meta.id === 'opal' || (meta.motion && THIN_GLASS_MOTIONS.includes(meta.motion))) ? 60 : 70
 }
 
-/** Set the bars' opacity, or with null hand it back to the theme. The chat's
- *  tab strip lies on the chat's glass and keeps its share of it. */
-export function applyGlassOpacity(percent: number | null): void {
+/** Set the bars' opacity, or with null hand it back to the theme, whose own is
+ *  `own`. The chat's tab strip lies on the chat's glass and keeps its share of
+ *  it. The art an animated theme draws into its bars lies on the glass, so
+ *  above the theme's own opacity the bars' colour is laid over it too
+ *  (theme-layers.css), as `--glass-cover`, from 0 there to 1 at 100 %. */
+export function applyGlassOpacity(percent: number | null, own: number): void {
   if (typeof document === 'undefined') return
-  const style = document.documentElement.style
+  const root = document.documentElement
+  const style = root.style
   if (percent === null) {
     style.removeProperty('--glass-opacity')
     style.removeProperty('--glass-strip-opacity')
-    return
+  } else {
+    style.setProperty('--glass-opacity', `${percent}%`)
+    style.setProperty('--glass-strip-opacity', `${Math.round(percent * 0.64)}%`)
   }
-  style.setProperty('--glass-opacity', `${percent}%`)
-  style.setProperty('--glass-strip-opacity', `${Math.round(percent * 0.64)}%`)
+  if (percent !== null && percent > own && own < 100) {
+    root.dataset.glassCover = ''
+    style.setProperty('--glass-cover', String(Math.round(((percent - own) / (100 - own)) * 1000) / 1000))
+  } else {
+    delete root.dataset.glassCover
+    style.removeProperty('--glass-cover')
+  }
 }
