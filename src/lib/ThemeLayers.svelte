@@ -60,8 +60,11 @@
     const root = document.documentElement
     if (!motion) return
     root.dataset.layers = motion
+    // The sidebar keeps its foot for a scene that draws a picture there.
+    root.toggleAttribute('data-layers-foot', current?.scene.foot === true)
     return () => {
       delete root.dataset.layers
+      root.removeAttribute('data-layers-foot')
     }
   })
 
@@ -154,7 +157,18 @@
     for (const el of document.querySelectorAll<HTMLElement>('.theme-backdrop > i:first-child'))
       fill(el, art.scene ?? [])
     fill(host('title'), art.title ?? [])
-    fill(host('side'), art.side ?? [])
+    // The foot is the strip under the list: the list's art there, lined up as
+    // if the list went on, stays put while the list scrolls.
+    const side = l.side
+    const foot =
+      side && side.foot > 0 && art.foot?.length
+        ? [
+            clipBox({ x: 0, y: side.h - side.foot, w: side.w, h: side.foot }, [
+              part('tl-hold', { x: 0, y: side.foot - side.inner, w: side.w, h: side.inner }, '', art.foot),
+            ]),
+          ]
+        : []
+    fill(host('side'), [...(art.side ?? []), ...foot])
     const rows = host('rows')
     // A list that does not scroll must not start to because of its art.
     rows?.style.setProperty('--rows-h', l.side?.scrolls ? `${Math.floor(l.side.end)}px` : '100%')

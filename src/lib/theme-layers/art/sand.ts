@@ -3,6 +3,7 @@ import { rng, f1, svg, lg, rep, rect, circ, path, strips, tile, scatter, drift }
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
   keep: true,
+  foot: true,
   css: `@keyframes du-tr{from{transform:translateY(0)}to{transform:translateY(24px)}}`,
   draw(L) {
     const o: ArtOut = {},

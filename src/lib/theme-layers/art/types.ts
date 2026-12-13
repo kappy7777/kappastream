@@ -15,6 +15,7 @@ export interface ArtSide extends Box {
   inner: number
   scrolls: boolean
   tail: number
+  foot: number
 }
 
 export interface ArtStatus extends Box {
@@ -59,6 +60,9 @@ export interface ArtTheme {
   css: string
   /** Plates over one another under native video, if not the usual number. */
   plates?: number
+  /** Whether it draws a picture under the favorites, which keeps the foot of
+   *  the sidebar for it. */
+  foot?: boolean
   draw: (L: ArtLayout) => ArtOut
 }
 

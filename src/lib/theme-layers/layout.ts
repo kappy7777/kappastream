@@ -28,13 +28,17 @@ export interface SideBox extends Box {
   /** The list's top, from the bar's. */
   head: number
   rows: LayoutRow[]
-  /** The last row's lower edge and the height the art has in the list. */
+  /** The last row's lower edge, and the height the art has in the list: the
+   *  list's, or the rows' when they are taller, with the foot under it. */
   end: number
   inner: number
   /** Whether the rows are taller than the list. */
   scrolls: boolean
-  /** What is free under a list that does not fill the bar. */
+  /** What is free under the last row: in the list, and the foot. */
   tail: number
+  /** The strip under the list that themes with a picture there keep for it
+   *  (theme-layers.css), so it shows however long the list is. */
+  foot: number
 }
 
 export interface StatusBox extends Box {
@@ -108,15 +112,19 @@ function readSide(root: ParentNode, k: number): SideBox | null {
   }))
   const last = rows[rows.length - 1]
   const end = last ? last.y + last.h : 0
+  // The art goes on under the list as if the foot were part of it.
+  const foot = Math.max(0, Math.round((el.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom) / k))
+  const inner = Math.max(box.h, end) + foot
   return {
     ...bar,
     icons: el.classList.contains('sidebar--icons'),
     head: box.y - bar.y,
     rows,
     end,
-    inner: Math.max(box.h, end),
+    inner,
     scrolls: list.scrollHeight > list.clientHeight && end > list.clientHeight,
-    tail: Math.max(0, box.h - end),
+    tail: inner - end,
+    foot,
   }
 }
 

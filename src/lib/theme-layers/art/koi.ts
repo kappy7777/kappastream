@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme } from './types'
 import { rng, f1, svg, box, lg, rep, rect, strips } from './kit'
 export const theme: ArtTheme = {
   keep: false,
+  foot: true,
   css: `@keyframes jk-tail{0%,100%{transform:rotate(-13deg)}50%{transform:rotate(13deg)}}@keyframes jk-body{0%,100%{transform:rotate(3deg)}50%{transform:rotate(-3deg)}}
 @keyframes jk-rip{0%{transform:scale(.2);opacity:0}15%{opacity:.7}100%{transform:scale(1);opacity:0}}
 @keyframes jk-pad{0%,100%{transform:rotate(-4deg) translateX(-2px)}50%{transform:rotate(4deg) translateX(2px)}}

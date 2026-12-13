@@ -43,6 +43,7 @@ function layout(over: Partial<ThemeLayout> = {}): ThemeLayout {
       inner: 577,
       scrolls: false,
       tail: 365,
+      foot: 0,
     },
     chat: { x: 1080, y: 43, w: 200, h: 616 },
     status: { x: 220, y: 559, w: 859, h: 100, free: 408, low: 44 },
@@ -65,6 +66,7 @@ const iconRail = layout({
     inner: 612,
     scrolls: false,
     tail: 528,
+    foot: 0,
   },
   stage: { x: 56, y: 43, w: 1023, h: 516 },
 })
@@ -338,6 +340,11 @@ describe('bar layer stylesheet', () => {
     expect(layer('side')).toBe(own(side, 'sidebar'))
   })
 
+  it('keeps the foot of the sidebar only while a scene asks for it', () => {
+    expect(css).toMatch(/:root\[data-layers-foot\] \.sidebar-list \{\s*margin-bottom: \d+px;/)
+    expect(css).toMatch(/:root\[data-layers-foot\] \.sidebar--icons \.sidebar-list \{\s*margin-bottom: \d+px;/)
+  })
+
   it('outweighs the scoped rules that fill the bars', () => {
     // :root[data-gradient] .bar.svelte-hash is four classes' worth.
     const rule = /(:root[^{}]*edge-host) \{\s*background: transparent;/.exec(css)?.[1] ?? ''
@@ -471,8 +478,36 @@ describe('measureLayout', () => {
       [false, false],
     ])
     expect(l.side?.tail).toBe(560 - 121)
+    expect(l.side?.foot).toBe(0)
     expect(l.chat).toBeNull()
     expect(measureLayout(document, { w: 1920, h: 990 }, 1.5, null).playing).toBe(false)
+  })
+
+  it('counts the foot under the list as room for the art, as if the list went on', () => {
+    document.body.replaceChildren()
+    const make = (cls: string, parent: Element, y: number, h: number): HTMLElement => {
+      const el = document.createElement('div')
+      el.className = cls
+      el.getBoundingClientRect = () => new DOMRect(0, y, 330, h)
+      parent.append(el)
+      return el
+    }
+    const bar = make('bar', document.body, 0, 66)
+    make('search-wrap', bar, 8, 50)
+    const side = make('sidebar', document.body, 66, 900)
+    // 168 px kept free under the list: 112 at a zoom of 1.5.
+    const list = make('sidebar-list', side, 126, 672)
+    for (let i = 0; i < 12; i++) {
+      const el = make('fav', list, 0, 90)
+      Object.defineProperty(el, 'offsetTop', { value: i * 60 })
+      Object.defineProperty(el, 'offsetHeight', { value: 60 })
+    }
+    const l = measureLayout(document, { w: 1920, h: 990 }, 1.5, null)
+    expect(l.side?.foot).toBe(112)
+    // The rows (720) are taller than the list (448): the foot follows them.
+    expect(l.side?.end).toBe(720)
+    expect(l.side?.inner).toBe(720 + 112)
+    expect(l.side?.tail).toBe(112)
   })
 })
 
@@ -548,4 +583,58 @@ describe('Abyss Current', () => {
       expect(Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1])).toBeLessThanOrEqual(70)
     }
   })
+})
+
+describe('the foot of the sidebar', () => {
+  const names = readdirSync('src/lib/theme-layers/art')
+    .map((f) => f.replace('.ts', ''))
+    .filter((f) => f !== 'kit' && f !== 'types')
+  // The scenes whose picture under the favorites needs free room there.
+  const FOOT = [
+    'cascade',
+    'curtains',
+    'fireflies',
+    'fireworks',
+    'gliders',
+    'grid',
+    'jellies',
+    'koi',
+    'lava',
+    'petals',
+    'radar',
+    'rise',
+    'sand',
+    'snow',
+  ]
+  // Fourteen favorites: taller than the list, which scrolls.
+  const long = (foot: number): ThemeLayout => {
+    const rows = Array.from({ length: 14 }, (_, i) => row(i * 45, 45, i % 3 === 0, i === 1))
+    return layout({
+      side: { ...layout().side!, h: 616, rows, end: 630, inner: 630 + foot, scrolls: true, tail: foot, foot },
+    })
+  }
+
+  it('is kept by the scenes that draw a picture there', async () => {
+    const keep: string[] = []
+    for (const name of [...names, 'rain', 'contour']) {
+      if ((await layerScene(name as ThemeMotion)!()).foot) keep.push(name)
+    }
+    expect(keep.sort()).toEqual(FOOT)
+  })
+
+  for (const name of FOOT) {
+    it(`${name} draws its picture in the foot however long the list is`, async () => {
+      const s = await layerScene(name as ThemeMotion)!()
+      const art = s.draw(long(112))
+      expect(art.foot?.length).toBeGreaterThan(0)
+      // What lies wholly in the foot and stands still is not drawn in the list too.
+      for (const r of art.rows ?? []) {
+        const b = boxIn(r, 220, 742)
+        if (b && !/animation:(?!none)/.test(JSON.stringify(r)))
+          expect(b.y, JSON.stringify(r).slice(0, 120)).toBeLessThan(630)
+      }
+      // Without a foot there is no room under a long list, as before.
+      expect(s.draw(long(0)).foot ?? []).toEqual([])
+    })
+  }
 })

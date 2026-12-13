@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme } from './types'
 import { f1, svg, rep, rect, circ, path, line, text, strips, tile, scatter, plate } from './kit'
 export const theme: ArtTheme = {
   keep: true,
+  foot: true,
   css: `@keyframes ar-tape{to{transform:translateX(-360px)}}@keyframes ar-spin{to{transform:rotate(360deg)}}@keyframes ar-ping{0%{transform:scale(.2);opacity:.9}100%{transform:scale(1);opacity:0}}@keyframes ar-hit{0%{opacity:1}55%{opacity:.18}100%{opacity:.1}}@keyframes ar-ptr{0%,100%{transform:translateY(0)}30%{transform:translateY(calc(var(--d)*.6))}55%{transform:translateY(calc(var(--d)*.35))}80%{transform:translateY(var(--d))}}@keyframes ar-lv{0%,100%{transform:scaleX(.5)}25%{transform:scaleX(.9)}50%{transform:scaleX(.62)}75%{transform:scaleX(1)}}`,
   draw(L) {
     const o: ArtOut = {},

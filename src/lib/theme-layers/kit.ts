@@ -18,6 +18,9 @@ export interface LayerArt {
   side?: Shape[]
   /** Scrolls with the favorites. */
   rows?: Shape[]
+  /** What `rows` draws in the foot under the list, in the same space; it stays
+   *  at the bottom of the sidebar. */
+  foot?: Shape[]
   chat?: Shape[]
   status?: Shape[]
   /** Drawn once per rect around the video, in the stage's own px. */
@@ -37,6 +40,8 @@ export interface LayerArt {
 export interface LayerScene {
   /** Whether the theme's own scene stays behind the layers. */
   keep?: boolean
+  /** Whether it keeps the foot of the sidebar for a picture under the list. */
+  foot?: boolean
   draw: (l: ThemeLayout, native?: boolean, paused?: boolean) => LayerArt
 }
 

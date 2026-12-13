@@ -3,6 +3,7 @@ import { rng, f1, svg, lg, rect, path, line, strips, tile, plate } from './kit'
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
   keep: true,
+  foot: true,
   css: `@keyframes tc-fall{from{transform:translateY(0)}to{transform:translateY(var(--d))}}@keyframes tc-a{0%,100%{opacity:1}50%{opacity:.18}}@keyframes tc-b{0%,100%{opacity:.18}50%{opacity:1}}@keyframes tc-cur{0%,100%{opacity:.95}50%{opacity:.3}}`,
   draw(L) {
     const o: ArtOut = {},

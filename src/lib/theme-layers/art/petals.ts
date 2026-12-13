@@ -3,6 +3,7 @@ import { rng, f1, svg, box, lg, rep, rect, path, strips, tile, scatter, plate } 
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
   keep: true,
+  foot: true,
   plates: 3,
   css: `@keyframes sk-fall{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(9px,calc(var(--d)*.25)) rotate(80deg)}50%{transform:translate(-5px,calc(var(--d)*.5)) rotate(190deg)}75%{transform:translate(8px,calc(var(--d)*.75)) rotate(270deg)}100%{transform:translate(0,var(--d)) rotate(360deg)}}
 @keyframes sk-sway{0%,100%{transform:rotate(-.7deg)}50%{transform:rotate(.8deg)}}@keyframes sk-nod{0%,100%{transform:translateX(-1.5px) skewX(-.6deg)}50%{transform:translateX(1.5px) skewX(.8deg)}}@keyframes sk-float{0%,100%{transform:translateX(-7px)}50%{transform:translateX(9px)}}@keyframes sk-glow{0%,100%{opacity:.65}50%{opacity:1}}`,

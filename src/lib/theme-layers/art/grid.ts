@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme } from './types'
 import { rng, f1, halo, svg, lg, rep, rect, path, line } from './kit'
 export const theme: ArtTheme = {
   keep: false,
+  foot: true,
   css: `@keyframes sg-zoom{to{transform:scale(1.16)}}@keyframes sg-a{0%,100%{opacity:.72}50%{opacity:1}}@keyframes sg-sun{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}`,
   draw(L) {
     const o: ArtOut = {},

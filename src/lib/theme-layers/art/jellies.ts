@@ -3,6 +3,7 @@ import { rng, f1, svg, lg, rg, rep, rect, circ, path, line, strips, tile, scatte
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
   keep: true,
+  foot: true,
   css: `@keyframes uj-rise{0%{transform:translate(0,0)}25%{transform:translate(12px,calc(var(--d)*-.25))}50%{transform:translate(-8px,calc(var(--d)*-.5))}75%{transform:translate(10px,calc(var(--d)*-.75))}100%{transform:translate(0,calc(var(--d)*-1))}}@keyframes uj-bell{0%,100%{transform:scale(1,1)}40%{transform:scale(.86,1.1)}60%{transform:scale(1.06,.95)}}@keyframes uj-tail{0%,100%{transform:skewX(-5deg) scaleY(1)}50%{transform:skewX(5deg) scaleY(.92)}}@keyframes uj-sway{0%,100%{transform:skewX(-2deg)}50%{transform:skewX(2.2deg)}}@keyframes uj-g{0%,100%{opacity:.55}50%{opacity:1}}@keyframes uj-lt{0%,100%{transform:translateX(-26px);opacity:.6}50%{transform:translateX(26px);opacity:1}}`,
   draw(L) {
     const o: ArtOut = {},

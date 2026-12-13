@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme, Rng } from './types'
 import { rng, f1, svg, box, lg, rep, rect, circ, path, strips } from './kit'
 export const theme: ArtTheme = {
   keep: true,
+  foot: true,
   css: `@keyframes bf-a{0%,100%{transform:translate(0,0)}20%{transform:translate(16px,-12px)}45%{transform:translate(4px,-26px)}70%{transform:translate(-18px,-10px)}}@keyframes bf-b{0%,100%{transform:translate(0,0)}25%{transform:translate(-20px,8px)}50%{transform:translate(-8px,-16px)}75%{transform:translate(14px,-6px)}}@keyframes bf-g{0%,100%{opacity:.08}12%{opacity:1}34%{opacity:.75}55%{opacity:.08}}@keyframes bf-sway{0%,100%{transform:skewX(-1.4deg)}50%{transform:skewX(1.6deg)}}@keyframes bf-wat{0%,100%{transform:translateX(-12px)}50%{transform:translateX(12px)}}@keyframes bf-lamp{0%,100%{opacity:.7}50%{opacity:1}}`,
   draw(L) {
     const o: ArtOut = {},

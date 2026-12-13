@@ -3,6 +3,7 @@ import { rng, f1, svg, box, rg, rect, strips, tile, scatter, plate, breathe } fr
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
   keep: true,
+  foot: true,
   css: `@keyframes er-g{0%,100%{opacity:.35}30%{opacity:.8}55%{opacity:.5}78%{opacity:1}}`,
   draw(L) {
     const o: ArtOut = {},

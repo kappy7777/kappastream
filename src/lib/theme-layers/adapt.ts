@@ -217,6 +217,7 @@ function artLayout(l: ThemeLayout, native: boolean, paused: boolean): ArtLayout 
 export function adapt(theme: ArtTheme): LayerScene {
   return {
     keep: theme.keep,
+    foot: theme.foot,
     draw(l: ThemeLayout, native = false, paused = false): LayerArt {
       const al = artLayout(l, native, paused)
       if (!al) return {}
@@ -240,10 +241,16 @@ export function adapt(theme: ArtTheme): LayerScene {
         b ? crop(of(art), { x: 0, y: 0, w: b.w, h: b.h }, b.w, b.h, reach) : []
       const stage = of(out.stage)
       const back = of(out.back)
+      // The rows' art in the list scrolls with it; what lies in the foot under
+      // the list is shown there apart.
+      const side = l.side
+      const rows = side ? of(out.rows) : []
+      const list = side ? side.inner - side.foot : 0
       const art: LayerArt = {
         title: bar(out.title, l.title),
         side: bar(out.side, l.side),
-        rows: bar(out.rows, l.side && { ...l.side, h: l.side.inner }),
+        rows: side ? crop(rows, { x: 0, y: 0, w: side.w, h: list }, side.w, side.inner, reach) : [],
+        foot: side?.foot ? crop(rows, { x: 0, y: list, w: side.w, h: side.foot }, side.w, side.inner, reach) : [],
         chat: bar(out.chat, l.chat),
         status: bar(out.status, l.status),
         stage: (r: Box) => crop(stage, r, whole.w, whole.h, reach),
