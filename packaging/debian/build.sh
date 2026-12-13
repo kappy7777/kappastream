@@ -47,13 +47,13 @@ else
 	echo "==> Rust host: cargo build --release"
 	(
 		cd src-tauri
-		# The same three mandatory env tweaks as the AUR PKGBUILD — see that
-		# file for the full rationale. Short version:
-		#   1. drop the host's hardened toolchain flags (they break aws-lc-sys's
-		#      static-archive link with hundreds of undefined aws_lc_0_42_0_*
-		#      symbols)
-		#   2. force aws-lc-sys to build AWS-LC from bundled source (never
-		#      auto-link a host install lacking the symbol prefix)
+		# Three build-environment settings:
+		#   1. drop any host CFLAGS/CXXFLAGS/LDFLAGS/RUSTFLAGS: with GCC LTO
+		#      (-flto) in them, aws-lc-sys's C objects become GCC LTO objects
+		#      that rustc's bundled lld cannot read, and the final link reports
+		#      every aws_lc_* symbol as undefined
+		#   2. make aws-lc-sys build AWS-LC from its bundled source instead of
+		#      auto-detecting a system install
 		#   3. enable the embedded custom-protocol frontend (else no dist/)
 		unset CFLAGS CXXFLAGS LDFLAGS RUSTFLAGS || true
 		export AWS_LC_SYS_USE_SYSTEM=0
