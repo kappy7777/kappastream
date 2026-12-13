@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { readArt } from './theme-layers/adapt'
 import { boxIn, crop, reachOf, type Reach } from './theme-layers/crop'
+import { keepOff } from './theme-layers/art/current'
 import { chain, scene as contour } from './theme-layers/contour'
 import { scene as rain } from './theme-layers/rain'
 import { build, type LayerArt, type LayerScene, type Shape } from './theme-layers/kit'
@@ -472,5 +473,79 @@ describe('measureLayout', () => {
     expect(l.side?.tail).toBe(560 - 121)
     expect(l.chat).toBeNull()
     expect(measureLayout(document, { w: 1920, h: 990 }, 1.5, null).playing).toBe(false)
+  })
+})
+
+describe('Abyss Current', () => {
+  const framesOf = (sheet: string | undefined): Map<string, number[][]> =>
+    new Map(
+      [...(sheet ?? '').matchAll(/@keyframes ([\w-]+)\{((?:[^{}]*\{[^{}]*\})*)\}/g)].map((m) => [
+        m[1],
+        [
+          ...m[2].matchAll(
+            /([\d.]+)%\{transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\) rotate\((-?[\d.]+)deg\)(?: scaleX\(([\d.]+)\))?\}/g,
+          ),
+        ].map((k) => k.slice(1).map((n) => (n === undefined ? 1 : Number(n)))),
+      ]),
+    )
+
+  it('keeps its streaks off the picture, between keyframes and round its corners too', async () => {
+    const scene = await layerScene('current')!()
+    const small = layout({ video: { x: 400, y: 200, w: 320, h: 180 } })
+    for (const l of [layout(), iconRail, idle, small]) {
+      for (const native of [false, true]) {
+        const art = scene.draw(l, native)
+        const frames = framesOf(art.css)
+        const v = l.video
+        let streaks = 0
+        walk(art.free ?? [], (s) => {
+          const name = /animation:([\w-]+)/.exec(s.style ?? '')?.[1]
+          const kf = name ? frames.get(name) : undefined
+          if (!kf?.length) return
+          streaks++
+          // The streak trails its point by its length, scaled as the frames say.
+          const long = -Number(/left:(-?[\d.]+)px/.exec(s.kids?.[0]?.style ?? '')?.[1])
+          let deepest = -Infinity
+          for (let i = 0; i + 1 < kf.length; i++) {
+            const [, x0, y0, a0, k0] = kf[i]
+            const [, x1, y1, a1, k1] = kf[i + 1]
+            for (let t = 0; t <= 1; t += 0.02) {
+              const x = x0 + (x1 - x0) * t
+              const y = y0 + (y1 - y0) * t
+              const r = ((a0 + (a1 - a0) * t) * Math.PI) / 180
+              const len = long * (k0 + (k1 - k0) * t)
+              for (let d = 0; d <= len; d += 2) {
+                const px = x - Math.cos(r) * d
+                const py = y - Math.sin(r) * d
+                deepest = Math.max(deepest, Math.min(px - v.x, v.x + v.w - px, py - v.y, v.y + v.h - py))
+              }
+            }
+          }
+          expect(deepest, `${name} ${native ? 'native' : 'page'}`).toBeLessThanOrEqual(0)
+        })
+        expect(streaks).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('takes a way that would cut a corner of the picture round it instead', () => {
+    const v = { x: 100, y: 100, w: 200, h: 100 }
+    const way = keepOff(
+      [
+        [40, 150],
+        [100, 150],
+        [110, 100],
+        [150, 80],
+      ],
+      v,
+    )
+    const within = ([x, y]: number[]): boolean => x > 95 && x < 305 && y > 95 && y < 205
+    expect(way.filter(within)).toEqual([])
+    expect(way).toContainEqual([95, 95])
+    // The short way round: along the left edge and the top, not the far sides.
+    expect(Math.max(...way.map(([x]) => x))).toBe(150)
+    for (let i = 1; i < way.length; i++) {
+      expect(Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1])).toBeLessThanOrEqual(70)
+    }
   })
 })
