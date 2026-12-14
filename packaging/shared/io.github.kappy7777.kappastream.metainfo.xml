@@ -107,6 +107,18 @@
   </content_rating>
 
   <releases>
+    <release version="1.3.1" date="2026-12-14">
+      <url>https://github.com/kappy7777/kappastream/releases/tag/v1.3.1</url>
+      <description>
+        <p>The picture under the favorites stays visible when the list
+        fills the sidebar, the bar opacity setting fades the art in the
+        bars on animated themes, and Abyss Current's streaks keep off
+        the video with the mpv engine. The AUR's kappastream-git builds
+        with makepkg's hardening flags, kappastream-bin no longer builds
+        a debug package, and dependencies were refreshed past new
+        security advisories.</p>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-01">
       <url>https://github.com/kappy7777/kappastream/releases/tag/v1.3.0</url>
       <description>

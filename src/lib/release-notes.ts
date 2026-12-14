@@ -41,6 +41,14 @@ export interface VersionNotes {
 }
 
 export const RELEASE_NOTES: Record<string, VersionNotes> = {
+  '1.3.1': {
+    fixed: [
+      '🎨 The picture under the favorites stays visible in fourteen scenes, among them the koi and the jellyfish, even when the list fills the sidebar.',
+      "🎚️ The bar opacity setting now fades the art in the bars on animated themes when raised above the theme's default.",
+      "🌊 Abyss Current's streaks keep off the video with the mpv engine; they go round it now.",
+      '♻️ Dependencies refreshed: serde_json and the build tooling updated past new security advisories.',
+    ],
+  },
   '1.3.0': {
     added: [
       '🎨 Animated themes know the app now — each bar gets its own part of the scene, the art fills the space around the video, works in multi-view and rests while you pause.',

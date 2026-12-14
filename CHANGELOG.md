@@ -5,6 +5,36 @@ All notable changes to **kappastream** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-14
+
+### Fixed
+
+- **The picture under the favorites stays visible.** Fourteen scenes
+  draw one in the free space under the last favorite, among them the
+  koi, the jellyfish and the paper planes. Once the favorites filled
+  the sidebar there was no space left, so it was never seen. The
+  picture now stays at the foot of the sidebar, behind the list, and
+  the list keeps its full height.
+
+- **The bar opacity setting fades the art in the bars.** On animated
+  themes, raising it above the theme's default made no visible
+  difference, because the scene draws into the bars on top of their
+  glass. The bars' own fill is now laid over that art as well, up to
+  fully opaque at 100%. At and below the default nothing changes.
+
+- **Abyss Current's streaks keep off the video.** With the mpv engine,
+  a streak that crossed the picture showed on top of it. The streaks
+  now go round its edge, and grow shorter where a tail would reach in.
+
+- **kappastream-git keeps makepkg's build flags.** Only link-time
+  optimization stays off, because it breaks the final link; the
+  hardening flags are kept. kappastream-bin no longer builds a debug
+  package, which had nothing useful in it.
+
+- **Dependencies refreshed** (notably serde_json, minimatch and ws,
+  each updated past new security advisories, and Svelte with the ESLint
+  tooling).
+
 ## [1.3.0] - 2026-12-01
 
 ### Added
@@ -1475,7 +1505,8 @@ marks the milestone; it is not a breaking change.
 - 29 themes, configurable UI scale, theater mode, fullscreen, and
   per-channel quality preference. All state persisted to `localStorage`.
 
-[Unreleased]: https://github.com/kappy7777/kappastream/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/kappy7777/kappastream/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/kappy7777/kappastream/releases/tag/v1.3.1
 [1.3.0]: https://github.com/kappy7777/kappastream/releases/tag/v1.3.0
 [1.2.2]: https://github.com/kappy7777/kappastream/releases/tag/v1.2.2
 [1.2.1]: https://github.com/kappy7777/kappastream/releases/tag/v1.2.1
