@@ -390,26 +390,36 @@ jobs:
       # tamper with the AppImage the workflow then signs and ships.
       #
       # tauri-bundler's prepare_tools (crates/tauri-bundler/src/bundle/
-      # linux/appimage/linuxdeploy.rs — v2.9.4 as pulled in by
-      # @tauri-apps/cli 2.11.4; re-checked at the 2.12.0 bump, which moved
-      # linuxdeploy to the immutable tag `linuxdeploy-07333c6` and renamed
-      # its cache file accordingly) downloads a tool ONLY if it is missing
-      # from ${XDG_CACHE_HOME:-$HOME/.cache}/tauri/, under exactly the file
-      # names seeded below — so a seeded + hash-checked file is never
-      # fetched. A @tauri-apps/cli bump means RE-CHECKING prepare_tools: a
-      # new tool or a renamed cache file would be downloaded unpinned (the
-      # cache check at the end of the Build AppImage step then fails the
-      # job on the unexpected file).
+      # linux/appimage/linuxdeploy.rs) and its GStreamer plugin
+      # (crates/tauri-bundler/src/bundle/linux/gst_plugin.rs) — as pulled
+      # in by @tauri-apps/cli 2.13.0; re-checked at every cli bump since
+      # 2.11.4 — look each tool up in
+      # ${XDG_CACHE_HOME:-$HOME/.cache}/tauri/ under exactly the paths
+      # seeded below and download it only when it is missing (the plugin
+      # also when a cached copy fails the hash compiled into the cli,
+      # which prepare_tools does not check) — so a seeded + hash-checked
+      # file is never fetched. runtime-x86_64 is not a bundler lookup: the
+      # build step hands the seeded file to appimagetool through
+      # LDAI_RUNTIME_FILE. A @tauri-apps/cli bump means RE-CHECKING both:
+      # a new tool, or one moved to another path, is downloaded unpinned
+      # (2.13.0 moved linuxdeploy and the appimage plugin into
+      # directories of their own), and the cache check at the end of the
+      # Build AppImage step then fails the job on the unexpected entry.
+      # CI never builds an AppImage, so a cli bump surfaces here first.
       #
       # Sources, all downloaded and hash-verified on 2026-09-27 (linuxdeploy
-      # re-pinned 2026-10-09 at the cli 2.12.0 bump):
+      # re-pinned 2026-10-09 at the cli 2.12.0 bump; the paths and the
+      # GStreamer plugin checked at the 2.13.0 bump):
       #   AppRun-x86_64                tauri-apps/binary-releases, release tag `apprun-old` (mutable tag: the hash is the pin)
-      #   linuxdeploy-07333c6-x86_64.AppImage  tauri-apps/binary-releases, release tag `linuxdeploy-07333c6` (immutable)
-      #   linuxdeploy-plugin-gtk.sh    tauri-apps/linuxdeploy-plugin-gtk @ commit b5eb8d05b4c0ed40107fe2158c5d8527f94568ef
-      #   linuxdeploy-plugin-gstreamer.sh  tauri-apps/linuxdeploy-plugin-gstreamer @ commit 2a2e67491c32995a3f279ad0ecbe77abd512b42a
-      #   linuxdeploy-plugin-appimage.AppImage  linuxdeploy/linuxdeploy-plugin-appimage, dated release tag 1-alpha-20250213-1 (NOT `continuous`)
+      #   linuxdeploy-07333c6-x86_64/linuxdeploy-07333c6-x86_64.AppImage  tauri-apps/binary-releases, release tag `linuxdeploy-07333c6` (immutable)
+      #   linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage  linuxdeploy/linuxdeploy-plugin-appimage, dated release tag 1-alpha-20250213-1 (NOT `continuous`)
       #   runtime-x86_64               AppImage/type2-runtime, dated release 20251108 (NOT `continuous`) — the AppImage runtime
       #     handed to appimagetool via LDAI_RUNTIME_FILE in the build step
+      #   gstreamer-1.0/x86_64/libgsttauriasset.so  tauri-apps/tauri-gstreamer-plugin, release tag `gst-plugin-tauri-v0.0.2` (the bundler checks this hash itself)
+      #
+      # The gtk and gstreamer linuxdeploy hooks are compiled into the cli
+      # and written next to its working copy of linuxdeploy, so the cache
+      # holds nothing for them.
       #
       # Refreshing a hash: download the URL, `sha256sum` the file, update
       # the table below. For the two mutable-tag assets treat a hash change
@@ -422,34 +432,35 @@ jobs:
           APPRUN_SHA256: f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f
           LINUXDEPLOY_URL: https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage
           LINUXDEPLOY_SHA256: 36a2d7e274d12e1050d0e9ecfe11d339ed54720b2bec464c286d53f8b07f5c62
-          GTK_HOOK_URL: https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/b5eb8d05b4c0ed40107fe2158c5d8527f94568ef/linuxdeploy-plugin-gtk.sh
-          GTK_HOOK_SHA256: cb379f9b0733e9ad9f8bd78f8c2fa038aef2478523bb7d4c8e64ff6a1ea3501a
-          GSTREAMER_HOOK_URL: https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/2a2e67491c32995a3f279ad0ecbe77abd512b42a/linuxdeploy-plugin-gstreamer.sh
-          GSTREAMER_HOOK_SHA256: c107b49d84edbffc6ab226ed1007e0626a4f7aa2c3a36b7782bef62351d49e94
           APPIMAGE_PLUGIN_URL: https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage
           APPIMAGE_PLUGIN_SHA256: 992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3
           RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
           RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          GST_PLUGIN_URL: https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/download/gst-plugin-tauri-v0.0.2/libgsttauriasset-x86_64.so
+          GST_PLUGIN_SHA256: 7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8
         run: |
           set -euo pipefail
           cache="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
-          mkdir -p "$cache"
+          # Each path is where the build step's programs look the tool up:
+          # the bundler's cache entries, and the runtime the build step
+          # hands to appimagetool.
           seed() {
-            local name="$1" url="$2" sha="$3"
-            curl -fsSL "$url" -o "$cache/$name"
-            echo "$sha  $cache/$name" | sha256sum -c -
-            chmod +x "$cache/$name"
+            local path="$1" url="$2" sha="$3"
+            mkdir -p "$(dirname "$cache/$path")"
+            curl -fsSL "$url" -o "$cache/$path"
+            echo "$sha  $cache/$path" | sha256sum -c -
+            chmod +x "$cache/$path"
           }
           seed AppRun-x86_64 "$APPRUN_URL" "$APPRUN_SHA256"
-          seed linuxdeploy-07333c6-x86_64.AppImage "$LINUXDEPLOY_URL" "$LINUXDEPLOY_SHA256"
-          seed linuxdeploy-plugin-gtk.sh "$GTK_HOOK_URL" "$GTK_HOOK_SHA256"
-          seed linuxdeploy-plugin-gstreamer.sh "$GSTREAMER_HOOK_URL" "$GSTREAMER_HOOK_SHA256"
-          seed linuxdeploy-plugin-appimage.AppImage "$APPIMAGE_PLUGIN_URL" "$APPIMAGE_PLUGIN_SHA256"
+          seed linuxdeploy-07333c6-x86_64/linuxdeploy-07333c6-x86_64.AppImage "$LINUXDEPLOY_URL" "$LINUXDEPLOY_SHA256"
+          seed linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage "$APPIMAGE_PLUGIN_URL" "$APPIMAGE_PLUGIN_SHA256"
           seed runtime-x86_64 "$RUNTIME_URL" "$RUNTIME_SHA256"
+          seed gstreamer-1.0/x86_64/libgsttauriasset.so "$GST_PLUGIN_URL" "$GST_PLUGIN_SHA256"
           echo "Seeded tauri tool cache:"
-          ls -la "$cache"
+          find "$cache" -mindepth 1 | LC_ALL=C sort
 
       - name: Build AppImage
+        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -494,23 +505,31 @@ jobs:
               exit 1
             fi
           done
-          # And the tool cache must contain nothing but the six seeded
-          # files: a tauri-cli bump that adds or renames a tool would have
-          # downloaded it unpinned. Name-based on purpose — prepare_tools
-          # legitimately patches the cached linuxdeploy AppImage in place,
-          # so its content differs from the seeded hash after a build.
+          # And the tool cache must hold nothing but the five seeded files
+          # and the directories they sit in: a tauri-cli bump that adds,
+          # moves or renames a tool would have downloaded it unpinned.
+          # Every entry of the tree is listed, so nothing can hide inside
+          # a directory. Compared by path — the bundler copies each tool
+          # out of the cache and works on the copy, so the cache stays as
+          # it was seeded.
           cache="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
-          for f in "$cache"/*; do
-            [ -e "$f" ] || continue
-            case "$(basename "$f")" in
-              AppRun-x86_64|linuxdeploy-07333c6-x86_64.AppImage|linuxdeploy-plugin-gtk.sh|linuxdeploy-plugin-gstreamer.sh|linuxdeploy-plugin-appimage.AppImage|runtime-x86_64) ;;
-              *)
-                echo "ERROR: unexpected file in the tauri tool cache: $f" >&2
-                echo "       a tauri-cli bump may have added a tool — pin it in the pre-seed step" >&2
-                exit 1
-                ;;
-            esac
-          done
+          expected="$(printf '%s\n' \
+            AppRun-x86_64 \
+            gstreamer-1.0 \
+            gstreamer-1.0/x86_64 \
+            gstreamer-1.0/x86_64/libgsttauriasset.so \
+            linuxdeploy-07333c6-x86_64 \
+            linuxdeploy-07333c6-x86_64/linuxdeploy-07333c6-x86_64.AppImage \
+            linuxdeploy-plugin-appimage-x86_64 \
+            linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage \
+            runtime-x86_64 | LC_ALL=C sort)"
+          actual="$(cd "$cache" && find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort)"
+          if [ "$actual" != "$expected" ]; then
+            echo "ERROR: the tauri tool cache holds entries other than the seeded ones (seeded <, cache >):" >&2
+            diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") >&2 || true
+            echo "       a tauri-cli bump may have added or moved a tool — pin it in the pre-seed step" >&2
+            exit 1
+          fi
           echo "OK: pinned tools only; no runtime download"
 
       # WHY THIS GUARD: the AppImage must stay loader-complete on hosts that
