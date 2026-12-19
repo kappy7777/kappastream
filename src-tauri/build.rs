@@ -36,8 +36,9 @@ fn windows_libmpv(mpv: bool) {
     if mpv {
         println!("cargo:rustc-link-search=native={}", staged.display());
         // Mapped on the first call instead of at launch (src/mpv/win32.rs):
-        // the library is over 100 MB, and most runs never use it.
-        println!("cargo:rustc-link-arg-bins=/DELAYLOAD:libmpv-2.dll");
-        println!("cargo:rustc-link-arg-bins=delayimp.lib");
+        // the library is over 100 MB, and most runs never use it. For every
+        // target, so the test binaries start without a Vulkan loader too.
+        println!("cargo:rustc-link-arg=/DELAYLOAD:libmpv-2.dll");
+        println!("cargo:rustc-link-arg=delayimp.lib");
     }
 }

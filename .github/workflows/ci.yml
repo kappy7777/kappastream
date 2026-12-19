@@ -234,6 +234,12 @@ jobs:
           mkdir -p streamlink-bundle
           echo "CI placeholder: tauri.windows.conf.json maps this directory as a resource; the release job stages the real streamlink tree here." > streamlink-bundle/README-placeholder
 
+      # Also mapped as a resource, but a placeholder would not do: the test
+      # binaries link against it.
+      - name: "Windows: stage libmpv"
+        if: runner.os == 'Windows'
+        run: node scripts/stage-libmpv-windows.mjs
+
       - name: Clippy (deny warnings)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
