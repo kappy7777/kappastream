@@ -5,6 +5,24 @@ All notable changes to **kappastream** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The mpv engine runs on Windows.** Turn it on under Settings →
+  Playback. It works in the single view and in multi-view, with the
+  same controls as before. mpv comes with the installer, which grows
+  from about 24 to 59 MB. PCs without a Vulkan runtime, which graphics
+  drivers normally install, stay on hls.js.
+
+### Changed
+
+- **mpv decodes in hardware by default.** The decoder setting now
+  starts at `auto-safe`, on Linux too. A decoder you picked yourself
+  stays.
+
+- **Synthwave Grid no longer draws a sunset under the favorites.**
+
 ## [1.3.1] - 2026-12-14
 
 ### Fixed

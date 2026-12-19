@@ -23,7 +23,7 @@ Just the stream and the chat.
 
 kappastream is a desktop app for watching Twitch without an account. Open a channel and you get the stream and its real chat, with no sign-in, feed, or recommendations in between.
 
-Streams are resolved on your own machine with [streamlink](https://streamlink.github.io/) and play through `hls.js`, or on Linux through an experimental embedded mpv engine. Chat is read anonymously over Twitch IRC. You can watch up to four streams at once and merge their chats into one, keep favorites with live status and go-live alerts, and choose from 99 themes, 36 of them animated.
+Streams are resolved on your own machine with [streamlink](https://streamlink.github.io/) and play through `hls.js`, or on Linux and Windows through an experimental embedded mpv engine. Chat is read anonymously over Twitch IRC. You can watch up to four streams at once and merge their chats into one, keep favorites with live status and go-live alerts, and choose from 99 themes, 36 of them animated.
 
 There is no kappastream server, account system, or telemetry. Favorites, settings and themes are stored on your device.
 
@@ -56,7 +56,7 @@ There is no kappastream server, account system, or telemetry. Favorites, setting
 | | |
 |---|---|
 | 📺 **Live playback** | HLS playback with quality selection, fullscreen, theater mode, per-channel quality preferences, an optional low-latency mode, player keyboard shortcuts, and a sleep timer. |
-| 🎞️ **Native video engine** | Experimental, Linux only: play video through an embedded mpv instead of hls.js — opt in under Settings → Playback. Works in the single view and multi-view tiles, with the same HTML controls as hls.js. |
+| 🎞️ **Native video engine** | Experimental, Linux and Windows: play video through an embedded mpv instead of hls.js — opt in under Settings → Playback. Works in the single view and multi-view tiles, with the same HTML controls as hls.js. |
 | 🗂️ **Multi-stream view** | Watch up to four live streams at once in a draggable, resizable tile grid. Each tile has its own chat tab, quality, and volume, and any subset of the chats can be merged into one interleaved stream. |
 | 🎬 **VODs and clips** | Browse a channel's past broadcasts, highlights, recent and popular clips, and play them in the main player — with mpv handoff and Picture-in-Picture support. A Back-to-live control returns to the stream. Past broadcasts resume from where you left off, with a one-click restart, and the scrub bar shows chapters, muted segments, and storyboard seek previews. |
 | 💬 **Anonymous chat** | Read-only Twitch IRC chat with native Twitch emotes, 7TV, BTTV and FFZ emotes, badges, colored usernames, timestamps, mention highlighting, and a client-side mute list. Twitch links in chat are clickable, and clip links play in-app. |
@@ -369,7 +369,7 @@ The first Rust build can take considerably longer than subsequent builds.
 - **Svelte 5 and TypeScript** — user interface and local application state
 - **Vite** — frontend compilation
 - **hls.js** — HLS playback in the webview (the default engine)
-- **libmpv** — optional native video engine on Linux (opt in under Settings → Playback)
+- **libmpv** — optional native video engine on Linux and Windows (opt in under Settings → Playback)
 - **Twitch IRC over WebSocket** — anonymous, read-only chat
 - **streamlink** — local stream resolution
 - **System webview** — WebKitGTK on Linux, WKWebView on macOS, and WebView2 on Windows, avoiding a bundled Chromium runtime
