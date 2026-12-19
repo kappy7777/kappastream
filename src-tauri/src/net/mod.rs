@@ -90,7 +90,7 @@ pub fn extend_policy(context: &mut tauri::Context<tauri::Wry>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn the_gateway_is_never_looked_for_on_a_proxy() {
@@ -99,14 +99,14 @@ mod tests {
         assert_eq!(without_proxy("127.0.0.1,.lan"), "127.0.0.1,.lan");
     }
 
-    fn sources(dir: &Path, found: &mut Vec<(String, String)>) {
+    fn sources(dir: &Path, found: &mut Vec<(PathBuf, String)>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 sources(&path, found);
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let text = std::fs::read_to_string(&path).unwrap();
-                found.push((path.display().to_string(), text));
+                found.push((path, text));
             }
         }
     }
@@ -118,7 +118,7 @@ mod tests {
         let mut files = Vec::new();
         sources(&src, &mut files);
         assert!(files.len() > 25, "{}", files.len());
-        let inside = src.join("net").display().to_string();
+        let inside = src.join("net");
         for (path, text) in files.iter().filter(|(path, _)| !path.starts_with(&inside)) {
             for word in [
                 "reqwest",
@@ -130,7 +130,7 @@ mod tests {
                 "tokio::net",
                 "updater_builder",
             ] {
-                assert!(!text.contains(word), "{word} in {path}");
+                assert!(!text.contains(word), "{word} in {}", path.display());
             }
         }
     }
@@ -142,11 +142,11 @@ mod tests {
         let mut files = Vec::new();
         sources(&dir, &mut files);
         for (path, text) in files {
-            if path.ends_with("client.rs") || path.ends_with("net/mod.rs") {
+            if path == dir.join("client.rs") || path == dir.join("mod.rs") {
                 continue;
             }
             for word in ["Client::builder", "Client::new", "ClientBuilder::new"] {
-                assert!(!text.contains(word), "{word} in {path}");
+                assert!(!text.contains(word), "{word} in {}", path.display());
             }
         }
     }

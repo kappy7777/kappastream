@@ -35,7 +35,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 use tower_service::Service;
-use url::{Position, Url};
+use url::Url;
 
 use super::{client, hosts, media, playlist};
 
@@ -89,7 +89,7 @@ pub(super) fn origin() -> String {
 /// The address under which a player gets this video.
 #[cfg(any(mpv_engine, target_os = "linux"))]
 pub(crate) fn video_url(url: &Url) -> String {
-    gateway().prefix() + &url[Position::BeforeHost..]
+    gateway().prefix() + &url[url::Position::BeforeHost..]
 }
 
 /// Send everything streamlink fetches through the gateway. A proxy in
@@ -373,6 +373,7 @@ async fn dial(host: &str) -> Result<TokioIo<TcpStream>, String> {
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use url::Position;
 
     /// Send `head` to a fresh gateway and return its status. `{port}`,
     /// `{video}` and `{tunnel}` stand for what a legitimate user knows.
