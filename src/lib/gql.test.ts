@@ -16,6 +16,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
  * visible error instead of silently showing "no results".
  */
 
+/** A channel search response holding these users. */
+const found = (users: unknown[]) => ({ searchUsers: { edges: users.map((node) => ({ node })) } })
+
 const gql = vi.hoisted(() => ({
   handler: async (_body: string): Promise<string> => {
     throw new Error('gql handler not configured for this test')
@@ -217,37 +220,33 @@ describe('gql favorites layer (refactor smoke)', () => {
 })
 
 describe('gql search (searchChannels)', () => {
-  it('parses searchFor.channels.items into SearchChannelResult', async () => {
+  it('parses searchUsers edges into SearchChannelResult', async () => {
     gql.handler = async () =>
-      ok({
-        searchFor: {
-          channels: {
-            items: [
-              {
-                id: '11',
-                login: 'chan1',
-                displayName: 'chan1',
-                profileImageURL: 'https://img/chan1.png',
-                stream: {
-                  id: 'st',
-                  title: 'Aimlabs',
-                  viewersCount: 9001,
-                  game: { id: 'g', name: 'valorant', displayName: 'VALORANT' },
-                },
-              },
-              {
-                id: '22',
-                login: 'chan6',
-                displayName: 'chan6',
-                profileImageURL: 'https://img/poki.png',
-                stream: null,
-              },
-            ],
+      ok(
+        found([
+          {
+            id: '11',
+            login: 'chan1',
+            displayName: 'chan1',
+            profileImageURL: 'https://img/chan1.png',
+            stream: {
+              id: 'st',
+              title: 'Aimlabs',
+              viewersCount: 9001,
+              game: { id: 'g', name: 'valorant', displayName: 'VALORANT' },
+            },
           },
-        },
-      })
+          {
+            id: '22',
+            login: 'chan6',
+            displayName: 'chan6',
+            profileImageURL: 'https://img/chan6.png',
+            stream: null,
+          },
+        ]),
+      )
 
-    const results = await G.searchChannels('shro')
+    const results = await G.searchChannels('chan')
     expect(results).toHaveLength(2)
     expect(results[0]).toMatchObject({
       login: 'chan1',
@@ -263,14 +262,7 @@ describe('gql search (searchChannels)', () => {
   })
 
   it('drops malformed/null items but keeps the rest', async () => {
-    gql.handler = async () =>
-      ok({
-        searchFor: {
-          channels: {
-            items: [null, { id: '9', login: 'good', displayName: 'Good' }, { id: 'x', login: '' }],
-          },
-        },
-      })
+    gql.handler = async () => ok(found([null, { id: '9', login: 'good', displayName: 'Good' }, { id: 'x', login: '' }]))
 
     const results = await G.searchChannels('goo')
     expect(results).toHaveLength(1)
@@ -278,21 +270,22 @@ describe('gql search (searchChannels)', () => {
   })
 
   it('treats an empty items list as a success (returns [])', async () => {
-    gql.handler = async () => ok({ searchFor: { channels: { items: [] } } })
+    gql.handler = async () => ok(found([]))
     await expect(G.searchChannels('zzz')).resolves.toEqual([])
   })
 
-  it('treats missing/null channels gracefully as success', async () => {
-    gql.handler = async () => ok({ searchFor: {} })
+  it('treats missing edges gracefully as success', async () => {
+    gql.handler = async () => ok({ searchUsers: {} })
     await expect(G.searchChannels('zzz')).resolves.toEqual([])
   })
 
-  it('sends the CHANNEL target index against searchFor', async () => {
-    gql.handler = async () => ok({ searchFor: { channels: { items: [] } } })
+  // searchFor answers anonymous clients with IntegrityCheckFailed.
+  it('asks searchUsers, never searchFor', async () => {
+    gql.handler = async () => ok(found([]))
     await G.searchChannels('chan2')
     const body = gql.calls.at(-1) ?? ''
-    expect(body).toContain('searchFor')
-    expect(body).toContain('index: CHANNEL')
+    expect(body).toContain('searchUsers(')
+    expect(body).not.toContain('searchFor')
     expect(body).toContain('"query":"chan2"')
   })
 
@@ -306,21 +299,17 @@ describe('gql search (searchChannels)', () => {
     // a perfectly parseable items list, so only the top-level errors check
     // can turn this into the visible failure the caller needs.
     gql.handler = async () =>
-      partialErrors({
-        searchFor: {
-          channels: {
-            items: [
-              {
-                id: '11',
-                login: 'chan1',
-                displayName: 'chan1',
-                profileImageURL: 'https://img/chan1.png',
-                stream: null,
-              },
-            ],
+      partialErrors(
+        found([
+          {
+            id: '11',
+            login: 'chan1',
+            displayName: 'chan1',
+            profileImageURL: 'https://img/chan1.png',
+            stream: null,
           },
-        },
-      })
+        ]),
+      )
     await expect(G.searchChannels('x')).rejects.toThrow('schema error')
   })
 
@@ -515,7 +504,7 @@ describe('gql abort support', () => {
     const controller = new AbortController()
     controller.abort()
     // No gql_fetch should have been issued.
-    gql.handler = async () => ok({ searchFor: { channels: { items: [] } } })
+    gql.handler = async () => ok(found([]))
     await expect(G.searchChannels('x', controller.signal)).rejects.toThrow('aborted')
     expect(gql.calls).toHaveLength(0)
   })
@@ -525,7 +514,7 @@ describe('gql abort support', () => {
     gql.handler = async () => {
       // Abort mid-flight (after invoke was dispatched, before the caller sees it).
       controller.abort()
-      return ok({ searchFor: { channels: { items: [{ id: '1', login: 'stale' }] } } })
+      return ok(found([{ id: '1', login: 'stale' }]))
     }
     await expect(G.searchChannels('x', controller.signal)).rejects.toThrow('aborted')
   })

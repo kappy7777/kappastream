@@ -412,9 +412,10 @@ export async function fetchChannelStatuses(logins: string[], signal?: AbortSigna
  * Operation names, argument shapes and field/argument names below were verified
  * field-by-field against the live schema dump (SuperSonicHub1/twitch-graphql-api
  * schema.graphql):
- *   - searchFor(userQuery, platform, target: { index: CHANNEL }) → SearchFor
- *       .channels: SearchForResultUsers → .items: [User!]   (USER fields incl.
- *       profileImageURL(width: Int!) + stream: Stream)
+ *   - searchUsers(userQuery, first) → UserConnection.edges: [{ node: User }]
+ *       (USER fields incl. profileImageURL(width: Int!) + stream: Stream). The
+ *       twitch.tv search itself uses searchFor, which anonymous clients can no
+ *       longer call ("IntegrityCheckFailed").
  *   - streams(first) → StreamConnection.edges: [StreamEdge] { node: Stream }
  *       (root streams rejects first > 30; see TOP_STREAMS_FIRST)
  *   - games(first) → GameConnection.edges: [GameEdge!] { node: Game }
@@ -519,11 +520,13 @@ interface RawBrowseGameConnection {
   edges?: (RawBrowseGameEdge | null)[] | null
 }
 
+const SEARCH_FIRST = 10
+
 const SEARCH_QUERY = `
   query($query: String!) {
-    searchFor(userQuery: $query, platform: "web", target: { index: CHANNEL }) {
-      channels {
-        items {
+    searchUsers(userQuery: $query, first: ${SEARCH_FIRST}) {
+      edges {
+        node {
           id
           login
           displayName
@@ -624,8 +627,8 @@ interface RawSearchUser {
     game?: { name?: string; displayName?: string } | null
   } | null
 }
-interface RawSearchFor {
-  searchFor?: { channels?: { items?: (RawSearchUser | null)[] | null } | null } | null
+interface RawUserSearch {
+  searchUsers?: { edges?: ({ node?: RawSearchUser | null } | null)[] | null } | null
 }
 
 function toSearchResult(user: RawSearchUser | null): SearchChannelResult | null {
@@ -675,11 +678,11 @@ function toCategory(node: RawBrowseGame | null | undefined): BrowseCategory | nu
  * a request (the caller is expected to skip the call for empty input anyway).
  */
 export async function searchChannels(query: string, signal?: AbortSignal): Promise<SearchChannelResult[]> {
-  const data = await gqlRequest<RawSearchFor>(SEARCH_QUERY, { query }, signal)
-  const items = data?.searchFor?.channels?.items ?? []
+  const data = await gqlRequest<RawUserSearch>(SEARCH_QUERY, { query }, signal)
+  const edges = data?.searchUsers?.edges ?? []
   const out: SearchChannelResult[] = []
-  for (const item of items) {
-    const result = toSearchResult(item ?? null)
+  for (const edge of edges) {
+    const result = toSearchResult(edge?.node ?? null)
     if (result) out.push(result)
   }
   return out

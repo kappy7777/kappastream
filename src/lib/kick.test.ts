@@ -278,7 +278,7 @@ describe('kick: pinned message', () => {
 
 describe('channel data: search on both platforms', () => {
   const twitchUser = { id: '1', login: 'chan1', displayName: 'Chan1', profileImageURL: '', stream: null }
-  const twitchAnswer = { data: { searchFor: { channels: { items: [twitchUser] } } } }
+  const twitchAnswer = { data: { searchUsers: { edges: [{ node: twitchUser }] } } }
   const kickAnswer = { channels: Array.from({ length: 20 }, (_, i) => ({ slug: `chan${i}`, isLive: i === 0 })) }
 
   it('lists Twitch first and keeps Kick short', async () => {
