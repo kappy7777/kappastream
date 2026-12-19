@@ -45,6 +45,7 @@ export default defineConfig([
             'eslint.config.js',
             'svelte.config.js',
             'scripts/generate-badges.mjs',
+            'scripts/generate-kick-badges.mjs',
             'scripts/npm-audit.mjs',
             'scripts/check-flatpak-sources.mjs',
             'scripts/stage-libmpv-windows.mjs',
