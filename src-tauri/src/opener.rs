@@ -54,7 +54,9 @@ fn validated_url(raw_url: &str) -> Option<String> {
     let parsed = Url::parse(raw_url).ok()?;
     let host = parsed.host_str()?;
     if parsed.scheme() != "https"
-        || !(host == "twitch.tv" || host.ends_with(".twitch.tv") || host == "kick.com")
+        || !["twitch.tv", "kick.com"]
+            .iter()
+            .any(|site| host == *site || host.strip_suffix(site).is_some_and(|h| h.ends_with('.')))
         || has_explicit_userinfo(raw_url)
         || !parsed[Position::BeforeUsername..Position::BeforeHost].is_empty()
         || parsed.port_or_known_default() != Some(443)
@@ -532,7 +534,6 @@ mod tests {
         for url in [
             "http://twitch.tv/channel",
             "https://notwitch.tv/channel",
-            "https://web.kick.com/channel",
             "https://notkick.com/channel",
             "https://kick.com.example/channel",
             "https://twitch.tv.example/channel",
@@ -558,6 +559,10 @@ mod tests {
         assert_eq!(
             validated_url("https://kick.com/some-channel"),
             Some("https://kick.com/some-channel".to_string())
+        );
+        assert_eq!(
+            validated_url("https://www.kick.com/some-channel"),
+            Some("https://www.kick.com/some-channel".to_string())
         );
     }
 

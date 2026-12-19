@@ -54,10 +54,10 @@ static PROXY_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 // whole URLs that are never re-requested, so only the cap reclaims those.
 // Every entry removes itself when its task finishes (or is aborted).
 
-/// Headroom over the realistic concurrent set (one frag load per player,
-/// at most four tiles + the main window): past it, the oldest fetch is
-/// treated as abandoned.
-const MAX_INFLIGHT_PROXY_FETCHES: usize = 6;
+/// Headroom over the realistic concurrent set (a playlist and a segment per
+/// player, at most four tiles + the main window): past it, the oldest fetch
+/// is treated as abandoned.
+const MAX_INFLIGHT_PROXY_FETCHES: usize = 12;
 
 struct InflightFetch {
     id: u64,
