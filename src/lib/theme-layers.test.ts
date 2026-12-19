@@ -629,7 +629,6 @@ describe('the foot of the sidebar', () => {
     'fireflies',
     'fireworks',
     'gliders',
-    'grid',
     'jellies',
     'koi',
     'lava',

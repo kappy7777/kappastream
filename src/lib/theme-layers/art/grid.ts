@@ -1,9 +1,8 @@
 import type { ArtOut, ArtTheme } from './types'
-import { rng, f1, halo, svg, lg, rep, rect, path, line } from './kit'
+import { rng, f1, halo, svg, lg, rep, rect, path } from './kit'
 export const theme: ArtTheme = {
   keep: false,
-  foot: true,
-  css: `@keyframes sg-zoom{to{transform:scale(1.16)}}@keyframes sg-a{0%,100%{opacity:.72}50%{opacity:1}}@keyframes sg-sun{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}`,
+  css: `@keyframes sg-zoom{to{transform:scale(1.16)}}@keyframes sg-a{0%,100%{opacity:.72}50%{opacity:1}}`,
   draw(L) {
     const o: ArtOut = {},
       run = L.play === 'live' ? 'running' : 'paused',
@@ -104,7 +103,7 @@ export const theme: ArtTheme = {
         svg(w, h, tube(`M0 ${h - 1.5}H${w}`, P, 1.3)).replace('<svg', `<svg style="opacity:${lo}"`)
     }
     if (L.side) {
-      const { w, rows, icons, tail, inner } = L.side
+      const { w, rows, icons, inner } = L.side
       o.side =
         `<i style="inset:0;background:linear-gradient(90deg,rgb(60 70 210/.04),rgb(230 60 200/.04))"></i>` +
         room(L.side.x, L.side.y, 0.26, 's')
@@ -127,82 +126,28 @@ export const theme: ArtTheme = {
         )
         if (r.live) e += tube(`M${w - 5} ${r.y + 9}V${y - 9}`, r.active ? P : C, 1.8)
       })
-      if (tail > 46) {
-        const gy = inner - Math.min(30, tail * 0.26),
-          r = icons ? 22 : Math.min(48, tail * 0.4),
-          x = w / 2
-        b += rect(0, inner - tail + 2, w, tail, 'url(#sgk)')
-        const fl =
-          rep(6, (i) => rect(0, gy + Math.pow(i / 5, 1.7) * (inner - gy), w, 1, P, `opacity="${f1(0.25 + i * 0.1)}"`)) +
-          rep(icons ? 6 : 13, (i) => {
-            const n = icons ? 5 : 12,
-              q = i / n - 0.5
-            return line(x + q * w * 0.6, gy, x + q * w * 2.6, inner, P, 1, 'opacity=".5"')
-          })
-        e += `</svg>`
-        const sunL = `<i style="left:0;top:0;width:${w}px;height:${inner}px;opacity:${lo}"><i style="inset:0;animation:sg-sun 40s ease-in-out infinite ${run};will-change:transform">${svg(w, inner, sun(x, gy - r * 0.55, r, 'a'), sd('a'))}</i></i>`
-        o.rows =
-          svg(
-            w,
-            inner,
-            b,
-            lg(
-              'sga',
-              [
-                [0, P, 0.16],
-                [1, C, 0.06],
-              ],
-              'x',
-            ) +
-              lg(
-                'sgl',
-                [
-                  [0, C, 0],
-                  [1, C, 0.16],
-                ],
-                'x',
-              ) +
-              lg('sgk', [
-                [0, P, 0],
-                [1, P, 0.16],
-              ]),
+      o.rows =
+        svg(
+          w,
+          inner,
+          b,
+          lg(
+            'sga',
+            [
+              [0, P, 0.16],
+              [1, C, 0.06],
+            ],
+            'x',
           ) +
-          `<i style="left:0;top:0;width:${w}px;height:${inner}px;opacity:${lo}"><svg width="${w}" height="${inner}">` +
-          e +
-          `</i>` +
-          sunL +
-          svg(
-            w,
-            inner,
-            rect(0, gy, w, inner - gy, '#0d0520') +
-              fl +
-              hills(-6, w * 0.36, gy + 0.5, r * 0.62, 5) +
-              hills(w * 0.64, w + 6, gy + 0.5, r * 0.72, 8) +
-              rect(0, gy, w, 1.4, C),
-          )
-      } else
-        o.rows =
-          svg(
-            w,
-            inner,
-            b,
             lg(
-              'sga',
+              'sgl',
               [
-                [0, P, 0.16],
-                [1, C, 0.06],
+                [0, C, 0],
+                [1, C, 0.16],
               ],
               'x',
-            ) +
-              lg(
-                'sgl',
-                [
-                  [0, C, 0],
-                  [1, C, 0.16],
-                ],
-                'x',
-              ),
-          ) + `<i style="left:0;top:0;width:${w}px;height:${inner}px;opacity:${lo}">${svg(w, inner, e)}</i>`
+            ),
+        ) + `<i style="left:0;top:0;width:${w}px;height:${inner}px;opacity:${lo}">${svg(w, inner, e)}</i>`
     }
     if (L.chat) {
       const { w, h } = L.chat
