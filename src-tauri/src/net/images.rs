@@ -106,9 +106,11 @@ impl Picture {
 
     /// How long the picture may be reused, given what the server says.
     fn lifetime(&self, cache_control: Option<&str>) -> Duration {
+        const HOUR: Duration = Duration::from_secs(3_600);
         const DAY: Duration = Duration::from_secs(86_400);
         match self {
-            Self::File(_) => cache_control.map(max_age).unwrap_or_default().min(DAY),
+            // Who says nothing has a new address for every new picture.
+            Self::File(_) => cache_control.map_or(HOUR, max_age).min(DAY),
             Self::Thumbnail(_) => Duration::from_secs(60),
             Self::Video { .. } | Self::Badge(_) => DAY,
         }
@@ -277,6 +279,14 @@ pub(crate) fn avatar_url(raw: &str) -> Option<Url> {
     hosts::checked_url(raw, hosts::is_avatar)
 }
 
+/// WebKit keeps a picture from a scheme like ours while the app runs, whatever
+/// `Cache-Control` says; only `Vary: *` has it ask again. A preview that
+/// changes under its address needs that. The memory above answers for it for as
+/// long as it is fresh.
+fn changes_soon(rest: Duration) -> bool {
+    rest < Duration::from_secs(600)
+}
+
 fn respond(status: StatusCode, bitmap: Option<Bitmap>) -> Response<Cow<'static, [u8]>> {
     let mut builder =
         media::inert(Response::builder().status(status)).header("access-control-allow-origin", "*");
@@ -286,6 +296,9 @@ fn respond(status: StatusCode, bitmap: Option<Bitmap>) -> Response<Cow<'static, 
             builder = builder
                 .header("content-type", bitmap.kind)
                 .header("cache-control", format!("max-age={}", rest.as_secs()));
+            if changes_soon(rest) {
+                builder = builder.header("vary", "*");
+            }
             bitmap.bytes.to_vec()
         }
         None => Vec::new(),
@@ -409,7 +422,22 @@ mod tests {
         assert_eq!(seconds(Some("public, max-age=31536000, immutable")), 86_400);
         assert_eq!(seconds(Some("no-store, max-age=600")), 0);
         assert_eq!(seconds(Some("max-age=soon")), 0);
-        assert_eq!(seconds(None), 0);
+        assert_eq!(seconds(None), 3_600);
+    }
+
+    #[test]
+    fn the_page_asks_again_for_what_changes() {
+        let varies = |seconds| {
+            let bitmap = Bitmap {
+                kind: "image/jpeg",
+                bytes: Arc::from(&b"x"[..]),
+                until: Instant::now() + Duration::from_secs(seconds),
+            };
+            let response = respond(StatusCode::OK, Some(bitmap));
+            response.headers().get("vary").is_some_and(|v| v == "*")
+        };
+        assert!(varies(0) && varies(60) && varies(300));
+        assert!(!varies(3_600) && !varies(14_400));
     }
 
     fn bitmap(size: usize, seconds: u64) -> Bitmap {
