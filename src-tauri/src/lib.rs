@@ -3,8 +3,8 @@ mod export;
 mod gql;
 mod keep_awake;
 mod kick;
-mod kick_chat;
 mod kick_image;
+mod kick_realtime;
 mod migrate;
 mod opener;
 mod platform;
@@ -151,9 +151,9 @@ pub fn run() {
         // One handler for both: a second on_page_load replaces the first.
         .on_page_load(|webview, payload| {
             keep_awake::on_page_load(webview, payload);
-            kick_chat::on_page_load(webview, payload);
+            kick_realtime::on_page_load(webview, payload);
         })
-        .on_window_event(kick_chat::on_window_event);
+        .on_window_event(kick_realtime::on_window_event);
 
     // Window lifecycle for the mpv module (the MPRIS page stand-in drops a
     // destroyed window's note). Same cfg as the module itself.
@@ -203,8 +203,9 @@ pub fn run() {
             release_notice::release_notice,
             gql::gql_fetch,
             kick::kick_fetch,
-            kick_chat::kick_chat_open,
-            kick_chat::kick_chat_close,
+            kick_realtime::kick_chat_open,
+            kick_realtime::kick_live_open,
+            kick_realtime::kick_realtime_close,
             export::save_favorites_export,
             export::save_theme_export,
             keep_awake::set_keep_awake,

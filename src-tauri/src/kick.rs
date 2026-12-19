@@ -25,7 +25,7 @@ const KEY_PREFIX: &str = "kick:";
 
 #[derive(Clone)]
 pub struct KickClient {
-    /// Everything but the chat socket. Kick answers 403 to a browser
+    /// Everything but the realtime socket. Kick answers 403 to a browser
     /// User-Agent on HTTP/1.1, so this one negotiates HTTP/2.
     pub(crate) api: reqwest::Client,
     /// The websocket upgrade only exists in HTTP/1.1.
@@ -215,6 +215,10 @@ pub enum KickRequest {
         /// Unix seconds.
         start_time: i64,
     },
+    /// Viewer counts of running broadcasts, ten at a time.
+    Viewers {
+        livestream_ids: Vec<u64>,
+    },
 }
 
 const SITE: &str = "https://kick.com";
@@ -318,6 +322,12 @@ impl KickRequest {
                     format!("{SITE}/api/v2/channels/{channel_id}/messages"),
                     &[("start_time", &stamp)],
                 )
+            }
+            Self::Viewers { livestream_ids } => {
+                (1..=10).contains(&livestream_ids.len()).then_some(())?;
+                let ids: Vec<String> = livestream_ids.iter().map(u64::to_string).collect();
+                let query: Vec<_> = ids.iter().map(|id| ("ids[]", id.as_str())).collect();
+                url_with(format!("{SITE}/current-viewers"), &query)
             }
         }
     }
@@ -459,18 +469,18 @@ pub(crate) async fn clip_media(client: &reqwest::Client, id: &str) -> Result<url
 }
 
 // ---------------------------------------------------------------------------
-// Chat handshake
+// Realtime handshake
 // ---------------------------------------------------------------------------
 
-/// What a chat connection needs: where to connect and a guest token.
-pub(crate) struct ChatGrant {
+/// What a realtime connection needs: where to connect and a guest token.
+pub(crate) struct RealtimeGrant {
     pub endpoint: url::Url,
     pub token: String,
 }
 
 /// The realtime socket is on Kick's own platform domain. The scheme is turned
 /// into https for the upgrade request.
-fn chat_endpoint(raw: &str) -> Option<url::Url> {
+fn realtime_endpoint(raw: &str) -> Option<url::Url> {
     let https = format!("https://{}", raw.strip_prefix("wss://")?);
     parse_media_url(&https, |host| host.ends_with(".kick.com"))
 }
@@ -511,17 +521,16 @@ pub(crate) async fn guest_token(
         .as_str()
         .or_else(|| body["token"].as_str())
         .map(str::to_string)
-        .ok_or_else(|| "Kick returned no chat token".to_string())
+        .ok_or_else(|| "Kick returned no realtime token".to_string())
 }
 
-pub(crate) async fn chat_grant(
+pub(crate) async fn realtime_grant(
     client: &reqwest::Client,
-    channel_id: u64,
     client_id: &str,
-) -> Result<ChatGrant, String> {
+) -> Result<RealtimeGrant, String> {
     let body = post(
         client,
-        format!("{WEB}/api/v1/realtime/channels/{channel_id}/chat/connection"),
+        format!("{WEB}/api/v1/realtime/connection"),
         serde_json::json!({
             "client": { "id": client_id, "type": "web" },
             "capabilities": { "accepted_providers": [{ "provider": "centrifugo" }] },
@@ -533,10 +542,10 @@ pub(crate) async fn chat_grant(
         .into_iter()
         .flatten()
         .filter(|c| c["provider"] == "centrifugo")
-        .find_map(|c| chat_endpoint(c["credentials"]["url"].as_str()?))
-        .ok_or_else(|| "Kick returned no chat server".to_string())?;
+        .find_map(|c| realtime_endpoint(c["credentials"]["url"].as_str()?))
+        .ok_or_else(|| "Kick returned no realtime server".to_string())?;
     let token = guest_token(client, client_id).await?;
-    Ok(ChatGrant { endpoint, token })
+    Ok(RealtimeGrant { endpoint, token })
 }
 
 #[cfg(test)]
@@ -647,6 +656,10 @@ mod tests {
                 r#"{"route":"messages","channelId":7,"startTime":1797616889}"#,
                 "https://kick.com/api/v2/channels/7/messages?start_time=2026-12-18T18%3A01%3A29.000Z",
             ),
+            (
+                r#"{"route":"viewers","livestreamIds":[7,8]}"#,
+                "https://kick.com/current-viewers?ids%5B%5D=7&ids%5B%5D=8",
+            ),
         ] {
             assert_eq!(url_of(request).as_deref(), Some(url));
         }
@@ -661,6 +674,8 @@ mod tests {
             r#"{"route":"clip","id":"clip_a/b"}"#,
             r#"{"route":"search","query":"   "}"#,
             r#"{"route":"messages","channelId":1,"startTime":0}"#,
+            r#"{"route":"viewers","livestreamIds":[]}"#,
+            r#"{"route":"viewers","livestreamIds":[1,2,3,4,5,6,7,8,9,10,11]}"#,
         ] {
             assert_eq!(url_of(request), None, "{request}");
         }
@@ -684,9 +699,9 @@ mod tests {
     }
 
     #[test]
-    fn the_chat_server_must_be_kicks() {
+    fn the_realtime_server_must_be_kicks() {
         assert_eq!(
-            chat_endpoint("wss://realtime.us-east-1.platform.kick.com/connection/websocket")
+            realtime_endpoint("wss://realtime.us-east-1.platform.kick.com/connection/websocket")
                 .map(String::from)
                 .as_deref(),
             Some("https://realtime.us-east-1.platform.kick.com/connection/websocket")
@@ -698,7 +713,7 @@ mod tests {
             "wss://realtime.platform.kick.com:8443/x",
             "https://realtime.platform.kick.com/x",
         ] {
-            assert_eq!(chat_endpoint(bad), None, "{bad}");
+            assert_eq!(realtime_endpoint(bad), None, "{bad}");
         }
     }
 }

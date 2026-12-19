@@ -48,6 +48,7 @@ function channelRecord(slug: string, live = true): Record<string, unknown> {
     user: { username: slug.toUpperCase(), bio: 'about', profile_pic: 'https://files.kick.com/images/user/22/a.webp' },
     livestream: live
       ? {
+          id: 99,
           session_title: 'a title',
           start_time: '2026-01-02 03:04:05',
           viewer_count: 77,
@@ -71,6 +72,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('kick: viewer counts', () => {
+  it('asks for ten broadcasts at a time', async () => {
+    host.kick = (request) => (request.livestreamIds as number[]).map((id) => ({ livestream_id: id, viewers: id * 2 }))
+    const viewers = await kick.fetchKickViewers(Array.from({ length: 23 }, (_, i) => i + 1))
+    expect(host.requests.map((r) => (r.livestreamIds as number[]).length)).toEqual([10, 10, 3])
+    expect(viewers.get(23)).toBe(46)
+  })
 })
 
 describe('kick: when requests are made', () => {
@@ -124,6 +134,7 @@ describe('kick: channel status', () => {
     host.kick = () => channelRecord('chan1')
     expect(await kick.fetchKickStatuses(['kick:chan1'])).toEqual([
       {
+        livestreamId: 99,
         login: 'kick:chan1',
         userId: '11',
         displayName: 'CHAN1',

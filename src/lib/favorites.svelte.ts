@@ -3,7 +3,7 @@ import { SvelteSet } from 'svelte/reactivity'
 import { settings } from './settings.svelte.ts'
 import { notifications } from './notifications.svelte.ts'
 import { fetchChannelStatuses as fetchStatuses } from './channel-data'
-import { fetchKickStatuses } from './kick'
+import { KickFavorites } from './kick-favorites'
 import {
   CHANNEL_ID_RE,
   fetchChannelStatuses,
@@ -81,10 +81,6 @@ export const MAX_FAVORITES = 1000
 // backoff retry (channels simply wait for the next successful poll).
 const CIRCUIT_BREAKER_MS = 30_000
 const RETRY_JITTER_MS = 5_000
-
-// Kick favorites take one request each, so a refresh covers at most this many,
-// the longest-waiting ones first; a longer list takes turns.
-const KICK_POLL_MAX = 60
 
 // Channel-name validation lives in the pure channel-name module; re-exported
 // here so long-standing importers (App, Sidebar, this store) stay untouched.
@@ -303,12 +299,19 @@ export class FavoritesStore {
 
   rateLimited: boolean = $state(false)
 
-  // Kick is polled on the same cadence but apart from the Twitch batch: its
-  // failures must not trip the breaker above, nor the other way round.
+  // Kick is kept current apart from the Twitch batch: its failures must not
+  // trip the breaker above, nor the other way round.
   kickUnreachable: boolean = $state(false)
-  private kickFailures = 0
-  private kickPolling = false
-  private kickPollRequested = false
+  private readonly kick = new KickFavorites({
+    names: () =>
+      settings.kickEnabled && !this.disposed
+        ? this.entries.map((e) => e.name).filter((name) => platformOf(name) === 'kick')
+        : [],
+    apply: (statuses) => this.applyStatuses(statuses),
+    onunreachable: (unreachable) => {
+      this.kickUnreachable = unreachable
+    },
+  })
 
   constructor() {
     this.notifChannels = new SvelteSet(loadNotifChannels())
@@ -405,7 +408,7 @@ export class FavoritesStore {
     // list. A "retry" is therefore just a forced poll, which covers this
     // channel too. (Respects the breaker: if GQL is backed off, pollOnce
     // defers to the scheduled batch retry.)
-    if (platformOf(n) === 'kick') void this.pollKick([n])
+    if (platformOf(n) === 'kick') this.kick.lookUp(n)
     else void this.pollOnce()
   }
 
@@ -571,7 +574,7 @@ export class FavoritesStore {
       // Resolve via the GQL batch poll (one poll covers the whole list).
       this.scheduleNextPoll()
       void this.pollOnce()
-      void this.pollKick()
+      this.kick.refresh()
     }
     return { added, skipped, invalid }
   }
@@ -593,7 +596,7 @@ export class FavoritesStore {
     // engages on a second consecutive failure).
     if (this.entries.length > 0) {
       void this.pollOnce()
-      void this.pollKick()
+      this.kick.refresh()
     }
     this.scheduleNextPoll()
   }
@@ -613,6 +616,7 @@ export class FavoritesStore {
   dispose(): void {
     this.disposed = true
     this.stop()
+    this.kick.dispose()
     if (this.batchRetryTimer) {
       clearTimeout(this.batchRetryTimer)
       this.batchRetryTimer = null
@@ -629,7 +633,7 @@ export class FavoritesStore {
       this.pollTimer = null
       if (this.disposed) return
       void this.pollOnce()
-      void this.pollKick()
+      this.kick.refresh()
       this.scheduleNextPoll()
     }, GQL_REFRESH_INTERVAL_MS)
   }
@@ -691,52 +695,11 @@ export class FavoritesStore {
     }
   }
 
-  /** Refresh `only`, or the Kick favorites that have waited longest. */
-  private async pollKick(only?: string[]): Promise<void> {
-    if (this.disposed || !settings.kickEnabled) return
-    if (this.kickPolling) {
-      this.kickPollRequested = true
-      return
-    }
-    const waited = (name: string) => this.statuses.get(name)?.lastFetched ?? 0
-    const names =
-      only ??
-      this.entries
-        .map((e) => e.name)
-        .filter((name) => platformOf(name) === 'kick')
-        .sort((a, b) => waited(a) - waited(b))
-        .slice(0, KICK_POLL_MAX)
-    if (names.length === 0) return
-    const versions = this.snapshotVersions(names)
-    this.kickPolling = true
-    let missing = true
-    try {
-      const statuses = await fetchKickStatuses(names)
-      // Turned off meanwhile: the answer is no longer wanted.
-      if (this.disposed || !settings.kickEnabled) return
-      this.applyStatuses(statuses, versions)
-      missing = statuses.length < names.length
-    } catch {
-      /* every channel keeps its last-known status */
-    } finally {
-      this.kickPolling = false
-    }
-    if (this.disposed) return
-    // As for Twitch, a single lost poll stays quiet.
-    this.kickFailures = missing ? this.kickFailures + 1 : 0
-    this.kickUnreachable = this.kickFailures >= 2
-    if (this.kickPollRequested) {
-      this.kickPollRequested = false
-      void this.pollKick()
-    }
-  }
-
   /** The Kick setting changed. */
   kickToggled(): void {
-    this.kickFailures = 0
-    this.kickUnreachable = false
+    this.kick.reset()
     if (settings.kickEnabled) {
-      if (this.started) void this.pollKick()
+      if (this.started) this.kick.refresh()
     } else {
       // What was known ages while Kick is off; starting over also keeps a
       // later poll from announcing a channel that went live in between.
@@ -763,7 +726,7 @@ export class FavoritesStore {
   // channel) — there is no second source.
   private async resolveSingle(name: string): Promise<void> {
     if (this.disposed) return
-    if (platformOf(name) === 'kick') return this.pollKick([name])
+    if (platformOf(name) === 'kick') return this.kick.lookUp(name)
     if (this.isOnCooldown()) return
     const version = this.entryVersions.get(name) ?? 0
     try {

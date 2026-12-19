@@ -2,34 +2,78 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GQL_REFRESH_INTERVAL_MS } from './gql'
 
 /*
- * Kick favorites (src/lib/favorites.svelte.ts): polled on the Twitch cadence
- * but apart from the Twitch batch, so neither site can hold up the other.
+ * Kick favorites (src/lib/kick-favorites.ts behind favorites.svelte.ts): looked
+ * up once, then followed through the realtime connection, and apart from the
+ * Twitch batch, so neither site can hold up the other.
  */
+
+interface Connection {
+  session: number
+  channelIds: number[]
+  send: (frame: object) => void
+}
 
 const host = vi.hoisted(() => ({
   live: new Set<string>(),
   fail: false,
   asked: [] as string[],
   gqlLogins: [] as string[],
+  viewers: [] as number[][],
+  /** Whether the realtime server can be reached. */
+  realtime: false,
+  connections: [] as Connection[],
+  closed: [] as number[],
 }))
+/** A channel's number is the one in its name, its broadcast's is 1000 more. */
+const idOf = vi.hoisted(() => (name: string) => Number(name.replace(/\D/g, '')))
 const settings = vi.hoisted(() => ({ sortMode: 'manual', kickEnabled: true }))
 const notified = vi.hoisted(() => [] as string[])
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: async (cmd: string, args: { request?: { slug?: string }; body?: string }): Promise<string> => {
+  Channel: class {
+    onmessage: (frame: object) => void = () => {}
+  },
+  invoke: async (
+    cmd: string,
+    args: {
+      request?: { route?: string; slug?: string; livestreamIds?: number[] }
+      body?: string
+      session?: number
+      channelIds?: number[]
+      onFrame?: { onmessage: (frame: object) => void }
+    },
+  ): Promise<string> => {
+    if (cmd === 'kick_live_open') {
+      if (!host.realtime) throw new Error('unreachable')
+      const { session = 0, channelIds = [], onFrame } = args
+      host.connections.push({ session, channelIds, send: (frame) => onFrame?.onmessage(frame) })
+      setTimeout(() => onFrame?.onmessage({ type: 'open', refused: [] }), 10)
+      return ''
+    }
+    if (cmd === 'kick_realtime_close') {
+      host.closed.push(args.session ?? 0)
+      return ''
+    }
     if (cmd === 'gql_fetch') {
       const logins = (JSON.parse(args.body ?? '{}') as { variables: { logins: string[] } }).variables.logins
       host.gqlLogins.push(...logins)
       return JSON.stringify({ data: { users: logins.map((login) => ({ id: login, login, stream: null })) } })
     }
     if (cmd !== 'kick_fetch') throw new Error('unexpected invoke: ' + cmd)
+    if (args.request?.route === 'viewers') {
+      const ids = args.request.livestreamIds ?? []
+      host.viewers.push(ids)
+      return JSON.stringify(ids.map((id) => ({ livestream_id: id, viewers: 77 })))
+    }
     const slug = args.request?.slug ?? ''
     host.asked.push(slug)
     if (host.fail) throw new Error('HTTP 500')
     return JSON.stringify({
-      id: 1,
+      id: idOf(slug),
       slug,
-      livestream: host.live.has(slug) ? { session_title: 't', viewer_count: 5, categories: [] } : null,
+      livestream: host.live.has(slug)
+        ? { id: 1000 + idOf(slug), session_title: 't', viewer_count: 5, categories: [] }
+        : null,
     })
   },
   convertFileSrc: (path: string, scheme: string) => `${scheme}://localhost/${path}`,
@@ -66,6 +110,10 @@ beforeEach(() => {
   host.fail = false
   host.asked.length = 0
   host.gqlLogins.length = 0
+  host.viewers.length = 0
+  host.realtime = false
+  host.connections.length = 0
+  host.closed.length = 0
   notified.length = 0
   settings.kickEnabled = true
 })
@@ -109,13 +157,23 @@ describe('kick favorites', () => {
     expect(store.kickUnreachable).toBe(false)
   })
 
-  it('limits one refresh to 60 channels and takes the others next time', async () => {
-    await open(Array.from({ length: 80 }, (_, i) => `kick:chan${i}`))
+  it('spreads a long list over minutes of 60 lookups', async () => {
+    await open(Array.from({ length: 130 }, (_, i) => `kick:chan${i}`))
     expect(host.asked).toHaveLength(60)
+    await vi.advanceTimersByTimeAsync(58_000)
+    expect(host.asked).toHaveLength(60)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(host.asked).toHaveLength(120)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(host.asked).toEqual(Array.from({ length: 130 }, (_, i) => `chan${i}`))
+  })
+
+  it('looks a new favorite up at once, however long the list', async () => {
+    await open(Array.from({ length: 130 }, (_, i) => `kick:chan${i}`))
     host.asked.length = 0
-    await nextPoll()
-    expect(host.asked).toHaveLength(60)
-    expect(host.asked.slice(0, 20)).toEqual(Array.from({ length: 20 }, (_, i) => `chan${60 + i}`))
+    store.add('kick:chan500')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(host.asked).toEqual(['chan500'])
   })
 
   it('asks nothing and shows nothing while Kick is off, but keeps the favorites', async () => {
@@ -144,6 +202,154 @@ describe('kick favorites', () => {
     store.kickToggled()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(stateOf('kick:chan1')).toBe('live')
+    expect(notified).toEqual([])
+  })
+})
+
+describe('kick favorites on the realtime connection', () => {
+  const event = (id: number, name: string, livestream: object) =>
+    host.connections.at(-1)!.send({
+      type: 'event',
+      topic: `channel.${id}`,
+      name,
+      data: JSON.stringify({ livestream }),
+    })
+  const goLive = (id: number, stream?: number) =>
+    event(id, 'StreamerIsLive', { id: stream, session_title: 'from the event', created_at: '2026-01-01T00:00:00Z' })
+  const goOffline = (id: number, stream?: number) => event(id, 'StopStreamBroadcast', { id: stream, channel: { id } })
+  const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000)
+  const live = (name: string) => {
+    const status = store.getStatus(name)?.status
+    return status?.state === 'live' ? status : null
+  }
+
+  beforeEach(() => {
+    host.realtime = true
+  })
+
+  it('announces a channel right away and completes it once the lookup has caught up', async () => {
+    await open(['kick:chan1'], ['kick:chan1'])
+    expect(host.connections.map((c) => c.channelIds)).toEqual([[1]])
+    host.asked.length = 0
+    goLive(1)
+    goLive(1, 1001)
+    await wait(2)
+    expect(notified).toEqual(['kick:chan1'])
+    expect(live('kick:chan1')).toMatchObject({ title: 'from the event', viewers: 0 })
+    expect(host.asked).toEqual([])
+    host.live.add('chan1')
+    await wait(15)
+    expect(host.asked).toEqual(['chan1'])
+    expect(live('kick:chan1')).toMatchObject({ title: 't', viewers: 5 })
+    expect(notified).toEqual(['kick:chan1'])
+  })
+
+  it('does not believe a lookup that still shows the state before the event', async () => {
+    await open(['kick:chan1'], ['kick:chan1'])
+    goLive(1)
+    await wait(3)
+    // The lookup is behind and says offline.
+    store.retryFetch('kick:chan1')
+    await wait(1)
+    expect(stateOf('kick:chan1')).toBe('live')
+    host.live.add('chan1')
+    await wait(20)
+    expect(stateOf('kick:chan1')).toBe('live')
+    expect(notified).toEqual(['kick:chan1'])
+  })
+
+  it('corrects an event the later lookup contradicts', async () => {
+    await open(['kick:chan1'])
+    goLive(1)
+    await wait(3)
+    expect(stateOf('kick:chan1')).toBe('live')
+    await wait(15)
+    expect(stateOf('kick:chan1')).toBe('offline')
+  })
+
+  it('does not announce a restarted broadcast again', async () => {
+    host.live.add('chan1')
+    await open(['kick:chan1'], ['kick:chan1'])
+    goOffline(1)
+    await wait(0.5)
+    goLive(1, 2001)
+    await wait(3)
+    expect(live('kick:chan1')).toMatchObject({ title: 'from the event', viewers: 5 })
+    await wait(20)
+    expect(stateOf('kick:chan1')).toBe('live')
+    expect(notified).toEqual([])
+  })
+
+  it('tells the end of the previous broadcast from the end of the new one', async () => {
+    host.live.add('chan1')
+    await open(['kick:chan1'], ['kick:chan1'])
+    goLive(1)
+    await wait(3)
+    goOffline(1, 1001)
+    await wait(3)
+    expect(stateOf('kick:chan1')).toBe('live')
+    goLive(1, 2001)
+    await wait(3)
+    expect(notified).toEqual([])
+    goOffline(1, 2001)
+    await wait(3)
+    expect(stateOf('kick:chan1')).toBe('offline')
+  })
+
+  it('shows the end of a broadcast and its new title', async () => {
+    host.live.add('chan1')
+    await open(['kick:chan1'])
+    event(1, 'LivestreamUpdated', { session_title: 'new title', categories: [{ name: 'Chess' }] })
+    expect(live('kick:chan1')).toMatchObject({ title: 'new title', game: 'Chess', viewers: 5 })
+    goOffline(1)
+    await wait(2)
+    expect(stateOf('kick:chan1')).toBe('offline')
+  })
+
+  it('stops asking about quiet channels and keeps the viewers of live ones current', async () => {
+    host.live.add('chan1')
+    await open(['kick:chan1', 'kick:chan2'])
+    // Something may have happened between the first lookup and the connection.
+    await nextPoll()
+    expect(host.asked).toEqual(['chan1', 'chan2', 'chan1', 'chan2'])
+    host.asked.length = 0
+    host.viewers.length = 0
+    await nextPoll()
+    await nextPoll()
+    expect(host.asked).toEqual([])
+    expect(host.viewers).toEqual([[1001], [1001]])
+    expect(live('kick:chan1')?.viewers).toBe(77)
+    // The second look, in case an event got lost.
+    await wait(30 * 60)
+    expect(host.asked).toEqual(['chan1', 'chan2'])
+  })
+
+  it('polls again while the connection is down', async () => {
+    await open(['kick:chan1'])
+    await nextPoll()
+    host.asked.length = 0
+    host.realtime = false
+    host.connections[0].send({ type: 'closed', error: 'x' })
+    await nextPoll()
+    await nextPoll()
+    expect(host.asked).toEqual(['chan1', 'chan1'])
+    host.realtime = true
+    window.dispatchEvent(new Event('online'))
+    await wait(1)
+    expect(host.connections).toHaveLength(2)
+    host.asked.length = 0
+    await nextPoll()
+    await nextPoll()
+    expect(host.asked).toEqual(['chan1'])
+  })
+
+  it('disconnects when Kick is turned off', async () => {
+    await open(['kick:chan1'], ['kick:chan1'])
+    settings.kickEnabled = false
+    store.kickToggled()
+    expect(host.closed).toEqual([host.connections[0].session])
+    goLive(1)
+    await wait(20)
     expect(notified).toEqual([])
   })
 })

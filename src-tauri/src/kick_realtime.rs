@@ -1,12 +1,13 @@
-//! Kick chat connections.
+//! Connections to Kick's realtime server: one per open chat, and one for every
+//! 128 favorites that reports when they go live or offline.
 //!
-//! Kick's chat server refuses a websocket whose `Origin` is not its own site,
-//! and a page cannot leave that header out, so the socket lives here. It
-//! speaks the Centrifugo JSON protocol: one JSON object per line, `{}` as the
-//! ping in both directions.
+//! The server refuses a websocket whose `Origin` is not Kick's own site, and a
+//! page cannot leave that header out, so the socket lives here. It speaks the
+//! Centrifugo JSON protocol: one JSON object per line, `{}` as the ping in both
+//! directions.
 //!
-//! This side only transports: the page gets every chat event as it arrived
-//! and owns parsing and the reconnect policy, the way it does for Twitch.
+//! This side only transports: the page gets every event as it arrived and owns
+//! parsing and the reconnect policy, the way it does for Twitch.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
@@ -22,7 +23,7 @@ use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
-use crate::kick::{chat_grant, guest_token, is_uuid, KickClient};
+use crate::kick::{guest_token, is_uuid, realtime_grant, KickClient};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The server pings every 25 s. Two missed pings mean the connection died
@@ -32,9 +33,18 @@ const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 const REFRESH_MARGIN: Duration = Duration::from_secs(120);
 const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
-/// The events the page has a use for. The server also sends leaderboards and
-/// goal progress many times a minute.
-const EVENTS: &[&str] = &[
+/// What to listen to on one connection.
+struct Plan {
+    topics: Vec<String>,
+    /// How many of the topics, counted from the first, the connection is
+    /// pointless without.
+    required: usize,
+    /// The events the page has a use for. The server also sends leaderboards
+    /// and goal progress many times a minute.
+    events: &'static [&'static str],
+}
+
+const CHAT_EVENTS: &[&str] = &[
     "ChatMessageEvent",
     "MessageDeletedEvent",
     "UserBannedEvent",
@@ -46,13 +56,52 @@ const EVENTS: &[&str] = &[
     "KicksGifted",
 ];
 
-#[derive(Debug, Clone, Serialize)]
+const LIVE_EVENTS: &[&str] = &["StreamerIsLive", "StopStreamBroadcast", "LivestreamUpdated"];
+
+/// The server's limit of subscriptions per connection.
+const MAX_TOPICS: usize = 128;
+
+impl Plan {
+    /// The chatroom itself comes first: without it there is no chat, while the
+    /// others only add gifted subscriptions and Kicks.
+    fn chat(channel_id: u64, chatroom_id: u64) -> Self {
+        Self {
+            topics: vec![
+                format!("chatrooms.{chatroom_id}.v2"),
+                format!("chatroom_{chatroom_id}"),
+                format!("channel.{channel_id}"),
+                format!("channel_{channel_id}"),
+            ],
+            required: 1,
+            events: CHAT_EVENTS,
+        }
+    }
+
+    /// `None` for more channels than one connection takes, or none at all.
+    fn live(channel_ids: &[u64]) -> Option<Self> {
+        (1..=MAX_TOPICS).contains(&channel_ids.len()).then(|| Self {
+            topics: channel_ids
+                .iter()
+                .map(|id| format!("channel.{id}"))
+                .collect(),
+            required: 0,
+            events: LIVE_EVENTS,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
-pub enum ChatFrame {
-    /// Connected and subscribed to the chatroom.
-    Open,
-    /// One chat event; `data` is its JSON text.
-    Event { name: String, data: String },
+pub enum Frame {
+    /// Connected, and every subscription answered. `refused` names the topics
+    /// the server turned down.
+    Open { refused: Vec<String> },
+    /// One event; `data` is its JSON text.
+    Event {
+        topic: String,
+        name: String,
+        data: String,
+    },
     /// The connection ended and will not come back by itself.
     Closed { error: String },
 }
@@ -72,6 +121,7 @@ enum Incoming {
         ttl: Option<u64>,
     },
     Event {
+        topic: String,
         name: String,
         data: String,
     },
@@ -106,13 +156,10 @@ fn parse_line(line: &str) -> Option<Incoming> {
         return Some(Incoming::Reply { id, error, ttl });
     }
     let event = &value["push"]["pub"]["data"];
-    // Laravel class names: `App\Events\ChatMessageEvent`.
-    let name = event["event"].as_str()?.rsplit('\\').next()?;
-    if !EVENTS.contains(&name) {
-        return None;
-    }
     Some(Incoming::Event {
-        name: name.to_string(),
+        topic: value["push"]["channel"].as_str()?.to_string(),
+        // Laravel class names: `App\Events\ChatMessageEvent`.
+        name: event["event"].as_str()?.rsplit('\\').next()?.to_string(),
         data: match &event["data"] {
             serde_json::Value::String(text) => text.clone(),
             other => other.to_string(),
@@ -120,19 +167,50 @@ fn parse_line(line: &str) -> Option<Incoming> {
     })
 }
 
-/// The chatroom itself comes first: without it there is no chat, while the
-/// others only add gifted subscriptions and Kicks.
-fn topics(channel_id: u64, chatroom_id: u64) -> [String; 4] {
-    [
-        format!("chatrooms.{chatroom_id}.v2"),
-        format!("chatroom_{chatroom_id}"),
-        format!("channel.{channel_id}"),
-        format!("channel_{channel_id}"),
-    ]
+const CONNECT_ID: u64 = 1;
+/// The first subscription; the others follow in order.
+const FIRST_TOPIC_ID: u64 = 2;
+const FIRST_REFRESH_ID: u64 = 1_000;
+
+/// Collects the answers to the subscriptions.
+struct Subscriptions {
+    waiting: usize,
+    refused: Vec<String>,
 }
 
-const CONNECT_ID: u64 = 1;
-const CHATROOM_ID: u64 = 2;
+impl Subscriptions {
+    fn new(plan: &Plan) -> Self {
+        Self {
+            waiting: plan.topics.len(),
+            refused: Vec::new(),
+        }
+    }
+
+    /// Note one answer. Yields the refused topics once the last one is in, and
+    /// an error when nothing useful is left to listen to.
+    fn answer(
+        &mut self,
+        plan: &Plan,
+        id: u64,
+        error: Option<String>,
+    ) -> Result<Option<Vec<String>>, String> {
+        let Some(index) = id
+            .checked_sub(FIRST_TOPIC_ID)
+            .and_then(|i| usize::try_from(i).ok())
+            .filter(|&i| i < plan.topics.len())
+        else {
+            return Ok(None);
+        };
+        self.waiting = self.waiting.saturating_sub(1);
+        if let Some(error) = error {
+            self.refused.push(plan.topics[index].clone());
+            if index < plan.required || self.refused.len() == plan.topics.len() {
+                return Err(error);
+            }
+        }
+        Ok((self.waiting == 0).then(|| std::mem::take(&mut self.refused)))
+    }
+}
 
 type Socket = WebSocketStream<reqwest::Upgraded>;
 
@@ -146,21 +224,24 @@ async fn open_socket(client: &reqwest::Client, endpoint: url::Url) -> Result<Soc
         .header("sec-websocket-key", &key)
         .send()
         .await
-        .map_err(|error| format!("chat: {}", error.without_url()))?;
+        .map_err(|error| format!("kick realtime: {}", error.without_url()))?;
     if response.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {
-        return Err(format!("chat: HTTP {}", response.status().as_u16()));
+        return Err(format!(
+            "kick realtime: HTTP {}",
+            response.status().as_u16()
+        ));
     }
     let accepted = response
         .headers()
         .get("sec-websocket-accept")
         .is_some_and(|value| value.as_bytes() == derive_accept_key(key.as_bytes()).as_bytes());
     if !accepted {
-        return Err("chat: not a websocket".to_string());
+        return Err("kick realtime: not a websocket".to_string());
     }
     let upgraded = response
         .upgrade()
         .await
-        .map_err(|error| format!("chat: {}", error.without_url()))?;
+        .map_err(|error| format!("kick realtime: {}", error.without_url()))?;
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_MESSAGE_BYTES));
@@ -171,7 +252,7 @@ async fn send(socket: &mut Socket, value: serde_json::Value) -> Result<(), Strin
     socket
         .send(Message::text(value.to_string()))
         .await
-        .map_err(|error| format!("chat: {error}"))
+        .map_err(|error| format!("kick realtime: {error}"))
 }
 
 /// The next protocol messages, or an error once the connection is unusable.
@@ -179,12 +260,12 @@ async fn receive(socket: &mut Socket) -> Result<Vec<Incoming>, String> {
     loop {
         let message = timeout(SILENCE_LIMIT, socket.next())
             .await
-            .map_err(|_| "chat: no answer from the server".to_string())?
-            .ok_or_else(|| "chat: connection closed".to_string())?
-            .map_err(|error| format!("chat: {error}"))?;
+            .map_err(|_| "kick realtime: no answer from the server".to_string())?
+            .ok_or_else(|| "kick realtime: connection closed".to_string())?
+            .map_err(|error| format!("kick realtime: {error}"))?;
         match message {
             Message::Text(text) => return Ok(parse_message(&text)),
-            Message::Close(_) => return Err("chat: connection closed".to_string()),
+            Message::Close(_) => return Err("kick realtime: connection closed".to_string()),
             _ => {}
         }
     }
@@ -193,33 +274,31 @@ async fn receive(socket: &mut Socket) -> Result<Vec<Incoming>, String> {
 /// Run one connection until it ends. Only ever returns the reason it ended.
 async fn run(
     client: &KickClient,
-    channel_id: u64,
-    chatroom_id: u64,
+    plan: Plan,
     client_id: &str,
-    emit: impl Fn(ChatFrame) -> bool,
+    emit: impl Fn(Frame) -> bool,
 ) -> String {
-    match run_inner(client, channel_id, chatroom_id, client_id, emit).await {
-        Ok(()) => "chat: the page is gone".to_string(),
+    match run_inner(client, plan, client_id, emit).await {
+        Ok(()) => "kick realtime: the page is gone".to_string(),
         Err(error) => error,
     }
 }
 
 async fn run_inner(
     client: &KickClient,
-    channel_id: u64,
-    chatroom_id: u64,
+    plan: Plan,
     client_id: &str,
-    emit: impl Fn(ChatFrame) -> bool,
+    emit: impl Fn(Frame) -> bool,
 ) -> Result<(), String> {
     let mut socket = timeout(CONNECT_TIMEOUT, async {
-        let grant = chat_grant(&client.api, channel_id, client_id).await?;
+        let grant = realtime_grant(&client.api, client_id).await?;
         let mut socket = open_socket(&client.socket, grant.endpoint).await?;
         send(
             &mut socket,
             serde_json::json!({ "id": CONNECT_ID, "connect": { "token": grant.token, "name": "js" } }),
         )
         .await?;
-        for (id, topic) in (CHATROOM_ID..).zip(topics(channel_id, chatroom_id)) {
+        for (id, topic) in (FIRST_TOPIC_ID..).zip(&plan.topics) {
             send(
                 &mut socket,
                 serde_json::json!({ "id": id, "subscribe": { "channel": topic } }),
@@ -229,20 +308,25 @@ async fn run_inner(
         Ok::<_, String>(socket)
     })
     .await
-    .map_err(|_| "chat: connecting took too long".to_string())??;
+    .map_err(|_| "kick realtime: connecting took too long".to_string())??;
 
-    let mut next_id = 100;
+    let mut subscriptions = Subscriptions::new(&plan);
+    let mut refresh_id = FIRST_REFRESH_ID;
     let mut refresh_at: Option<Instant> = None;
+    let answers_due = Instant::now() + CONNECT_TIMEOUT;
     loop {
+        if subscriptions.waiting > 0 && Instant::now() >= answers_due {
+            return Err("kick realtime: subscribing took too long".to_string());
+        }
         // Checked between messages: the server's pings make that at least
         // every 25 s, well inside the margin.
         if refresh_at.is_some_and(|at| Instant::now() >= at) {
             refresh_at = None;
             let token = guest_token(&client.api, client_id).await?;
-            next_id += 1;
+            refresh_id += 1;
             send(
                 &mut socket,
-                serde_json::json!({ "id": next_id, "refresh": { "token": token } }),
+                serde_json::json!({ "id": refresh_id, "refresh": { "token": token } }),
             )
             .await?;
         }
@@ -257,15 +341,21 @@ async fn run_inner(
                         let ttl = Duration::from_secs(ttl);
                         refresh_at = Some(Instant::now() + ttl.saturating_sub(REFRESH_MARGIN));
                     }
-                    match (id, error) {
-                        (CONNECT_ID | CHATROOM_ID, Some(error)) => {
-                            return Err(format!("chat: {error}"));
-                        }
-                        (CHATROOM_ID, None) => ChatFrame::Open,
-                        _ => continue,
+                    if let (CONNECT_ID, Some(error)) = (id, &error) {
+                        return Err(format!("kick realtime: {error}"));
+                    }
+                    match subscriptions.answer(&plan, id, error) {
+                        Ok(Some(refused)) => Frame::Open { refused },
+                        Ok(None) => continue,
+                        Err(error) => return Err(format!("kick realtime: {error}")),
                     }
                 }
-                Incoming::Event { name, data } => ChatFrame::Event { name, data },
+                Incoming::Event { topic, name, data } => {
+                    if !plan.events.contains(&name.as_str()) {
+                        continue;
+                    }
+                    Frame::Event { topic, name, data }
+                }
             };
             if !emit(frame) {
                 return Ok(());
@@ -289,11 +379,43 @@ fn sessions() -> MutexGuard<'static, Sessions> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-/// More than the grid, the merged chats and a reconnect overlap can need.
-const MAX_SESSIONS: usize = 16;
+/// More than the favorites, the grid, the merged chats and a reconnect overlap
+/// can need.
+const MAX_SESSIONS: usize = 24;
 
-/// Open a chat connection. Everything that happens to it arrives on
-/// `on_frame`; a connection that could not be opened ends with `closed` too.
+/// Start a connection. Everything that happens to it arrives on `on_frame`; one
+/// that could not be opened ends with `closed` too.
+fn open(
+    webview: &tauri::Webview,
+    client: &KickClient,
+    session: u32,
+    client_id: String,
+    plan: Plan,
+    on_frame: Channel<Frame>,
+) -> Result<(), String> {
+    if !is_uuid(&client_id) {
+        return Err("invalid client id".to_string());
+    }
+    let key = (webview.label().to_string(), session);
+    let client = client.clone();
+    let mut sessions = sessions();
+    sessions.retain(|_, task| !task.inner().is_finished());
+    if let Some(previous) = sessions.remove(&key) {
+        previous.abort();
+    }
+    if sessions.len() >= MAX_SESSIONS {
+        return Err("too many Kick connections".to_string());
+    }
+    let task = tauri::async_runtime::spawn(async move {
+        let emit = |frame| on_frame.send(frame).is_ok();
+        let error = run(&client, plan, &client_id, emit).await;
+        let _ = on_frame.send(Frame::Closed { error });
+    });
+    sessions.insert(key, task);
+    Ok(())
+}
+
+/// Listen to one channel's chat.
 #[tauri::command]
 pub async fn kick_chat_open(
     webview: tauri::Webview,
@@ -302,32 +424,28 @@ pub async fn kick_chat_open(
     client_id: String,
     channel_id: u64,
     chatroom_id: u64,
-    on_frame: Channel<ChatFrame>,
+    on_frame: Channel<Frame>,
 ) -> Result<(), String> {
-    if !is_uuid(&client_id) {
-        return Err("invalid client id".to_string());
-    }
-    let key = (webview.label().to_string(), session);
-    let client = client.inner().clone();
-    let mut sessions = sessions();
-    sessions.retain(|_, task| !task.inner().is_finished());
-    if let Some(previous) = sessions.remove(&key) {
-        previous.abort();
-    }
-    if sessions.len() >= MAX_SESSIONS {
-        return Err("too many chat connections".to_string());
-    }
-    let task = tauri::async_runtime::spawn(async move {
-        let emit = |frame| on_frame.send(frame).is_ok();
-        let error = run(&client, channel_id, chatroom_id, &client_id, emit).await;
-        let _ = on_frame.send(ChatFrame::Closed { error });
-    });
-    sessions.insert(key, task);
-    Ok(())
+    let plan = Plan::chat(channel_id, chatroom_id);
+    open(&webview, &client, session, client_id, plan, on_frame)
+}
+
+/// Listen for up to 128 channels going live or offline.
+#[tauri::command]
+pub async fn kick_live_open(
+    webview: tauri::Webview,
+    client: tauri::State<'_, KickClient>,
+    session: u32,
+    client_id: String,
+    channel_ids: Vec<u64>,
+    on_frame: Channel<Frame>,
+) -> Result<(), String> {
+    let plan = Plan::live(&channel_ids).ok_or("invalid number of channels")?;
+    open(&webview, &client, session, client_id, plan, on_frame)
 }
 
 #[tauri::command]
-pub fn kick_chat_close(webview: tauri::Webview, session: u32) {
+pub fn kick_realtime_close(webview: tauri::Webview, session: u32) {
     if let Some(task) = sessions().remove(&(webview.label().to_string(), session)) {
         task.abort();
     }
@@ -387,6 +505,7 @@ mod tests {
                     ttl: None
                 },
                 Incoming::Event {
+                    topic: "chatrooms.7.v2".to_string(),
                     name: "ChatMessageEvent".to_string(),
                     data: r#"{"id":"m1"}"#.to_string()
                 },
@@ -407,20 +526,17 @@ mod tests {
     }
 
     #[test]
-    fn event_names_without_a_class_path_work_and_unused_ones_are_dropped() {
-        let event = |name: &str| {
-            format!(
-                r#"{{"push":{{"channel":"channel_7","pub":{{"data":{{"event":"{name}","data":{{"a":1}}}}}}}}}}"#
-            )
-        };
+    fn event_names_without_a_class_path_work() {
         assert_eq!(
-            parse_message(&event("KicksGifted")),
+            parse_message(
+                r#"{"push":{"channel":"channel_7","pub":{"data":{"event":"KicksGifted","data":{"a":1}}}}}"#
+            ),
             vec![Incoming::Event {
+                topic: "channel_7".to_string(),
                 name: "KicksGifted".to_string(),
                 data: r#"{"a":1}"#.to_string()
             }]
         );
-        assert_eq!(parse_message(&event("KicksLeaderboardUpdated")), vec![]);
     }
 
     #[test]
@@ -431,7 +547,46 @@ mod tests {
     }
 
     #[test]
-    fn the_chatroom_is_the_first_topic() {
-        assert_eq!(topics(5, 7)[0], "chatrooms.7.v2");
+    fn a_live_plan_takes_what_one_connection_holds() {
+        assert!(Plan::live(&[]).is_none());
+        assert!(Plan::live(&[1; MAX_TOPICS + 1]).is_none());
+        assert_eq!(Plan::live(&[5, 7]).unwrap().topics[1], "channel.7");
+    }
+
+    fn refused() -> Option<String> {
+        Some("limit exceeded".to_string())
+    }
+
+    #[test]
+    fn chat_opens_without_the_extra_topics_but_not_without_the_chatroom() {
+        let plan = Plan::chat(5, 7);
+        assert_eq!(plan.topics[0], "chatrooms.7.v2");
+        let mut answers = Subscriptions::new(&plan);
+        assert_eq!(answers.answer(&plan, 2, None), Ok(None));
+        assert_eq!(answers.answer(&plan, 3, refused()), Ok(None));
+        assert_eq!(answers.answer(&plan, 4, None), Ok(None));
+        assert_eq!(
+            answers.answer(&plan, 5, None),
+            Ok(Some(vec!["chatroom_7".to_string()]))
+        );
+        assert!(Subscriptions::new(&plan)
+            .answer(&plan, 2, refused())
+            .is_err());
+    }
+
+    #[test]
+    fn live_opens_with_whatever_was_accepted() {
+        let plan = Plan::live(&[5, 7]).unwrap();
+        let mut answers = Subscriptions::new(&plan);
+        assert_eq!(answers.answer(&plan, 2, refused()), Ok(None));
+        // The answer to a token refresh is none of its business.
+        assert_eq!(answers.answer(&plan, FIRST_REFRESH_ID + 1, None), Ok(None));
+        assert_eq!(
+            answers.answer(&plan, 3, None),
+            Ok(Some(vec!["channel.5".to_string()]))
+        );
+        let mut none = Subscriptions::new(&plan);
+        assert_eq!(none.answer(&plan, 2, refused()), Ok(None));
+        assert!(none.answer(&plan, 3, refused()).is_err());
     }
 }

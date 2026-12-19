@@ -40,6 +40,7 @@ type KickRequest =
   | { route: 'categories'; page: number }
   | { route: 'search'; query: string }
   | { route: 'messages'; channelId: number; startTime: number }
+  | { route: 'viewers'; livestreamIds: number[] }
 
 const TIMEOUT_MS = 10_000
 // A 403 or 429 means Kick wants fewer requests or none. Everything pauses
@@ -104,7 +105,8 @@ function fileImage(url: string | null | undefined): string {
   return url && /^https:\/\/(files|clips)\.kick\.com\//.test(url) ? url : ''
 }
 
-function liveThumbnail(channelId: number): string {
+/** The picture of what a channel is showing right now. */
+export function liveThumbnail(channelId: number): string {
   return proxiedImage(`thumbnail/${channelId}`)
 }
 
@@ -155,6 +157,7 @@ interface RawChannel {
   followers_count?: number | string
   subscriber_badges?: { months?: number; badge_image?: { src?: string | null } | null }[] | null
   livestream?: {
+    id?: number
     session_title?: string | null
     start_time?: string | null
     viewer_count?: number | null
@@ -181,10 +184,10 @@ function requireSlug(channel: string): string {
 const CHANNEL_TTL_MS = 15_000
 const channels = new Map<string, { at: number; record: Promise<RawChannel> }>()
 
-async function loadChannel(slug: string, signal?: AbortSignal): Promise<RawChannel> {
+async function loadChannel(slug: string, signal?: AbortSignal, fresh = false): Promise<RawChannel> {
   const known = channels.get(slug)
   let record: Promise<RawChannel>
-  if (known && Date.now() - known.at < CHANNEL_TTL_MS) {
+  if (!fresh && known && Date.now() - known.at < CHANNEL_TTL_MS) {
     record = known.record
   } else {
     // Shared between callers, so no single caller's signal may cancel it.
@@ -228,7 +231,7 @@ export async function kickIdentity(channel: string, signal?: AbortSignal): Promi
   return identity
 }
 
-function toStatus(key: string, channel: RawChannel): ChannelStatus {
+function toStatus(key: string, channel: RawChannel): KickStatus {
   const live = channel.livestream ?? null
   const followers = Number(channel.followers_count)
   return {
@@ -246,27 +249,39 @@ function toStatus(key: string, channel: RawChannel): ChannelStatus {
     collabOthers: 0,
     collabAvatar: '',
     followers: Number.isFinite(followers) ? followers : null,
+    livestreamId: live?.id ?? null,
   }
 }
 
-// Kick has no batch route, so a favorites poll is one request per channel.
+/** A channel's status with the number its viewer count is listed under. */
+export interface KickStatus extends ChannelStatus {
+  /** null while offline. */
+  livestreamId: number | null
+}
+
+// Kick has no batch route, so a status is one request per channel.
 const STATUS_PARALLEL = 3
 const GIVE_UP_AFTER = 3
 
 /**
  * Status of each channel. Channels whose request failed are missing from the
  * result; it throws only when every one failed. A channel that does not exist
- * reads as offline with an empty userId, as on Twitch.
+ * reads as offline with an empty userId, as on Twitch. `fresh` asks Kick even
+ * when the answer of a few seconds ago is still around.
  */
-export async function fetchKickStatuses(keys: string[], signal?: AbortSignal): Promise<ChannelStatus[]> {
-  const results = new Map<string, ChannelStatus>()
+export async function fetchKickStatuses(
+  keys: string[],
+  signal?: AbortSignal,
+  { fresh = false } = {},
+): Promise<KickStatus[]> {
+  const results = new Map<string, KickStatus>()
   let firstError: unknown = null
   let failures = 0
   const queue = [...keys]
   const worker = async (): Promise<void> => {
     for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
       try {
-        results.set(key, toStatus(key, await loadChannel(requireSlug(key), signal)))
+        results.set(key, toStatus(key, await loadChannel(requireSlug(key), signal, fresh)))
       } catch (err) {
         if (err instanceof KickNotFound) results.set(key, toStatus(key, {}))
         else {
@@ -280,6 +295,23 @@ export async function fetchKickStatuses(keys: string[], signal?: AbortSignal): P
   await Promise.all(Array.from({ length: STATUS_PARALLEL }, worker))
   if (results.size === 0 && firstError !== null) throw firstError
   return keys.flatMap((key) => results.get(key) ?? [])
+}
+
+const VIEWERS_PER_REQUEST = 10
+
+/** Current viewers by broadcast. An ended broadcast keeps its last count. */
+export async function fetchKickViewers(livestreamIds: number[]): Promise<Map<number, number>> {
+  const viewers = new Map<number, number>()
+  for (let i = 0; i < livestreamIds.length; i += VIEWERS_PER_REQUEST) {
+    const rows = await kickRequest<{ livestream_id?: number; viewers?: number }[]>({
+      route: 'viewers',
+      livestreamIds: livestreamIds.slice(i, i + VIEWERS_PER_REQUEST),
+    })
+    for (const row of rows) {
+      if (row.livestream_id !== undefined && row.viewers !== undefined) viewers.set(row.livestream_id, row.viewers)
+    }
+  }
+  return viewers
 }
 
 export async function fetchKickChannelInfo(key: string, signal?: AbortSignal): Promise<ChannelInfo | null> {

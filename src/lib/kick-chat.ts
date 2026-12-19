@@ -1,15 +1,13 @@
 /*
- * Kick chat: the connection (held by the host, see kick_chat.rs) and the
- * translation of its events into the ones ChatSession already handles for
- * Twitch. Pure functions plus one thin connection wrapper; reconnecting stays
- * with ChatSession.
+ * Kick chat: its connection and the translation of its events into the ones
+ * ChatSession already handles for Twitch. Reconnecting stays with ChatSession.
  */
 
-import { Channel, invoke } from '@tauri-apps/api/core'
 import type { EmoteRange } from './emotes'
 import { t } from './i18n/index.svelte'
 import { normalizeColor, type BadgeInfo, type ParsedMessage, type RoomstateEvent, type UsernoticeEvent } from './irc'
 import { kickBadgeImage, kickFragments, kickIdentity, type RawChatroom, type RawKickMessage } from './kick'
+import { connectKick, type KickConnection, type KickConnectionHandlers } from './kick-realtime'
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -274,52 +272,14 @@ export function parseKickEvent(name: string, data: string, channel: string): Kic
 // Connection
 // ---------------------------------------------------------------------------
 
-type Frame = { type: 'open' } | { type: 'event'; name: string; data: string } | { type: 'closed'; error: string }
-
-export interface KickChatHandlers {
-  onopen: () => void
-  onevent: (name: string, data: string) => void
-  /** Ended or never opened. Not called after close(). */
-  onclose: () => void
-}
-
-let lastSession = 0
-
 /** Open one chat connection. */
-export function openKickChat(channel: string, handlers: KickChatHandlers): { close: () => void } {
-  const session = ++lastSession
-  let closed = false
-  const end = (): void => {
-    if (closed) return
-    closed = true
-    handlers.onclose()
-  }
-  void (async () => {
-    try {
+export function openKickChat(channel: string, handlers: KickConnectionHandlers): KickConnection {
+  return connectKick(
+    'kick_chat_open',
+    async () => {
       const { channelId, chatroomId } = await kickIdentity(channel)
-      if (closed) return
-      const onFrame = new Channel<Frame>()
-      onFrame.onmessage = (frame) => {
-        if (closed) return
-        if (frame.type === 'open') handlers.onopen()
-        else if (frame.type === 'event') handlers.onevent(frame.name, frame.data)
-        else end()
-      }
-      // A fresh id per connection: Kick's server wants one, and a lasting one
-      // would tie the visits together.
-      const clientId = crypto.randomUUID()
-      await invoke('kick_chat_open', { session, clientId, channelId, chatroomId, onFrame })
-      // close() ran while the host was opening.
-      if (closed) void invoke('kick_chat_close', { session })
-    } catch {
-      end()
-    }
-  })()
-  return {
-    close: () => {
-      if (closed) return
-      closed = true
-      void invoke('kick_chat_close', { session }).catch(() => {})
+      return { channelId, chatroomId }
     },
-  }
+    handlers,
+  )
 }

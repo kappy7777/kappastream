@@ -8,6 +8,7 @@ interface Frame {
   name?: string
   data?: string
   error?: string
+  refused?: string[]
 }
 const host = vi.hoisted(() => ({
   opened: [] as {
@@ -39,7 +40,7 @@ vi.mock('@tauri-apps/api/core', () => ({
       host.opened.push({ ...(args as never as (typeof host.opened)[0]), send: (f) => channel.onmessage(f) })
       return undefined
     }
-    if (cmd === 'kick_chat_close') {
+    if (cmd === 'kick_realtime_close') {
       host.closed.push(args.session as number)
       return undefined
     }
@@ -77,7 +78,7 @@ describe('ChatSession on Kick', () => {
   it('connects with the chatroom number and asks for the chat modes', async () => {
     expect(host.opened).toHaveLength(1)
     expect(host.opened[0]).toMatchObject({ channelId: 11, chatroomId: 33 })
-    host.opened[0].send({ type: 'open' })
+    host.opened[0].send({ type: 'open', refused: [] })
     await vi.advanceTimersByTimeAsync(0)
     expect(session.status).toBe('connected')
     expect(session.roomState?.followersOnly).toBe(0)
@@ -85,7 +86,7 @@ describe('ChatSession on Kick', () => {
 
   it('stores messages and strikes the deleted and timed-out ones', () => {
     const { send } = host.opened[0]
-    send({ type: 'open' })
+    send({ type: 'open', refused: [] })
     send(message('m1', 1))
     send(message('m2', 2))
     send(message('m3', 3))
@@ -96,7 +97,7 @@ describe('ChatSession on Kick', () => {
 
   it('shows a notice once although Kick sends it on two channels', () => {
     const { send } = host.opened[0]
-    send({ type: 'open' })
+    send({ type: 'open', refused: [] })
     const gift = event('GiftedSubscriptionsEvent', {
       correlation_id: 'c1',
       gifter_username: 'a',
@@ -108,7 +109,7 @@ describe('ChatSession on Kick', () => {
   })
 
   it('reconnects under a new client id after the connection ends', async () => {
-    host.opened[0].send({ type: 'open' })
+    host.opened[0].send({ type: 'open', refused: [] })
     host.opened[0].send({ type: 'closed', error: 'gone' })
     expect(session.status).not.toBe('connected')
     await vi.advanceTimersByTimeAsync(60_000)
@@ -118,7 +119,7 @@ describe('ChatSession on Kick', () => {
 
   it('closes the connection on dispose and ignores what still arrives', () => {
     const { send, session: id } = host.opened[0]
-    send({ type: 'open' })
+    send({ type: 'open', refused: [] })
     session.dispose()
     expect(host.closed).toEqual([id])
     send(message('late'))
