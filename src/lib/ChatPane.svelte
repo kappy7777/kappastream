@@ -24,6 +24,7 @@
   // the mute list are read from `settings` at RENDER time, so flipping any of
   // them retroactively re-evaluates already-buffered messages.
 
+  import { picture } from './outside'
   import { tick, untrack } from 'svelte'
   import type { Snippet } from 'svelte'
   import LinkifiedText from './LinkifiedText.svelte'
@@ -396,7 +397,7 @@
                         class="emote"
                         class:emote--twitch={part.provider === 'twitch'}
                         class:emote--kick={part.provider === 'kick'}
-                        src={part.url}
+                        src={picture(part.url)}
                         alt={part.name}
                         title={part.name}
                         loading="lazy"
@@ -424,7 +425,7 @@
               {#if effUrl && !erroredBadges.has(effUrl)}
                 <img
                   class="badge badge--{b.id}"
-                  src={effUrl}
+                  src={picture(effUrl)}
                   alt={b.label}
                   use:tooltip={b.label}
                   loading="lazy"
@@ -444,7 +445,7 @@
                     class="emote"
                     class:emote--twitch={part.provider === 'twitch'}
                     class:emote--kick={part.provider === 'kick'}
-                    src={part.url}
+                    src={picture(part.url)}
                     alt={part.name}
                     title={part.name}
                     loading="lazy"

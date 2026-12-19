@@ -7,7 +7,7 @@ import type { EmoteRange } from './emotes'
 import { t } from './i18n/index.svelte'
 import { normalizeColor, type BadgeInfo, type ParsedMessage, type RoomstateEvent, type UsernoticeEvent } from './irc'
 import { kickBadgeImage, kickFragments, kickIdentity, type RawChatroom, type RawKickMessage } from './kick'
-import { connectKick, type KickConnection, type KickConnectionHandlers } from './kick-realtime'
+import { connect, type Connection, type ConnectionHandlers } from './connection'
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -273,8 +273,8 @@ export function parseKickEvent(name: string, data: string, channel: string): Kic
 // ---------------------------------------------------------------------------
 
 /** Open one chat connection. */
-export function openKickChat(channel: string, handlers: KickConnectionHandlers): KickConnection {
-  return connectKick(
+export function openKickChat(channel: string, handlers: ConnectionHandlers): Connection {
+  return connect(
     'kick_chat_open',
     async () => {
       const { channelId, chatroomId } = await kickIdentity(channel)

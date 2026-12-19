@@ -50,9 +50,8 @@ pub const SAFE_ENV_VARS: &[&str] = &[
     "KDE_SESSION_VERSION",
     // Proxy configuration, both spellings: children differ on which case
     // they read (curl-style lowercase, most Go/Rust clients uppercase).
-    // The app's own HTTP (reqwest) keeps the parent env under the AppImage
-    // and honors the proxy, so without these the spawned streamlink and
-    // the external-player handoff would silently bypass it.
+    // Without these the external-player handoff would silently bypass it;
+    // streamlink runs for the app itself get their own (net::route_streamlink).
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "ALL_PROXY",

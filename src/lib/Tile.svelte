@@ -16,7 +16,7 @@
   // The engine is hls.js OR the embedded native mpv engine (mpvEnabled).
   // Both cover the same video area (inset-0) and render the SAME HTML
   // overlay controls (the page paints over the native surface's aperture
-  // hole); a native tile plays the RAW resolved URL through its own engine
+  // hole); a native tile plays the resolved URL through its own engine
   // id (multi-view = one mpv core per tile; see MultiView's id allocation).
   //
   // Audio authority (mirrors src/lib/pip-controller.svelte.ts): the authority
@@ -44,7 +44,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import { settings } from './settings.svelte.ts'
   import { clearApertureHole, setApertureHole } from './native-aperture.svelte'
-  import { liveSourceUrl, shouldRecoverStallAfterPause } from './playback'
+  import { shouldRecoverStallAfterPause } from './playback'
   import { PlaybackSession, resolveLiveStream } from './playback-session.svelte'
   import { GQL_REFRESH_INTERVAL_MS } from './gql'
   import { fetchLiveStatus } from './favorites.svelte'
@@ -68,7 +68,6 @@
   interface Props {
     tile: TileState
     isAuthority: boolean
-    isWindows: boolean
     /** True while THIS tile is being dragged (visual affordance). */
     isDragging: boolean
     /** True while another tile is being dragged over this one (drop highlight). */
@@ -106,7 +105,6 @@
   const {
     tile,
     isAuthority,
-    isWindows,
     isDragging,
     isDropTarget,
     onTileHandles,
@@ -241,9 +239,8 @@
     if (!el) return { ok: false, error: 'no video element' }
     const current = () => isCurrent(gen, q)
     if (!current()) return { ok: false, error: 'stale' }
-    // Native engine first: the RAW resolved URL (mpv fetches it itself — no
-    // ksvod proxy). A failed load falls through to the hls path for THIS
-    // item (mirrors the single-stream policy in App.svelte). The load
+    // Native engine first. A failed load falls through to the hls path for
+    // THIS item (mirrors the single-stream policy in App.svelte). The load
     // carries the MODEL-driven audio state (same math as the audio effect):
     // the backend's local default is unmuted, so loading bare would play
     // audio before the effect corrects it (the watch-together all-audible
@@ -263,11 +260,10 @@
         return res
       }
     }
-    const sourceUrl = liveSourceUrl(url, channel, isWindows)
     if (Hls.isSupported()) {
       return await playback.attachHls({
         video: el,
-        url: sourceUrl,
+        url,
         lowLatency: settings.lowLatency,
         isCurrent: current,
         onManifestParsed: () => tileStore.setStatus(tile.id, 'loading'),
@@ -284,7 +280,7 @@
       })
     }
     if (el.canPlayType('application/vnd.apple.mpegurl')) {
-      return await playback.attachNative(el, sourceUrl, {
+      return await playback.attachNative(el, url, {
         isCurrent: current,
         errorPrefix: 'native HLS play failed: ',
         onPlayed: () => tileStore.setStatus(tile.id, 'playing'),

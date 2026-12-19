@@ -8,14 +8,15 @@
 // Every piece of extras data is OPTIONAL by design — a fetch failure leaves
 // chapters/mutes/previews empty and the scrubber renders its baseline state.
 //
-// `position` is playlist-relative (the VOD runs through the ksvod proxy and
-// currentTime is relative to that playlist). The same player writes and reads
+// `position` is playlist-relative (currentTime is relative to the VOD's
+// playlist). The same player writes and reads
 // it, so it is self-consistent — but it does NOT match Twitch's broadcast
 // offset. Clips are out of scope (too short). See vod-positions.svelte.ts for
 // the bounded storage + thresholds.
 
 import { parseStoryboard, type Storyboard } from './vod-extras'
 import { fetchVideoExtras } from './channel-data'
+import { stream } from './outside'
 import type { VodChapter, VodMuteSpan } from './gql'
 import { vodPositions } from './vod-positions.svelte.ts'
 import { HtmlVideoBackend, type VideoBackend } from './video-backend'
@@ -60,8 +61,6 @@ export class VodPlaybackController {
 
   constructor(
     private readonly opts: {
-      /** Rewrites an https URL to the ksvod-proxy form for the current platform. */
-      proxyUrl: (httpsUrl: string) => string
       /** The player backend positions are saved from / restored to (may be
        *  briefly absent mid source-swap). */
       getBackend: () => VideoBackend | null | undefined
@@ -78,9 +77,7 @@ export class VodPlaybackController {
   }
 
   /**
-   * Fetch chapters + muted segments (+ the storyboard JSON, through the ksvod
-   * proxy — the VOD CDN sends no CORS; the strip IMAGES are plain
-   * background-images straight from the CDN, CORS-exempt). A token guards
+   * Fetch chapters + muted segments (+ the storyboard JSON). A token guards
    * against a stale response landing after the playback mode changed.
    */
   async loadExtras(videoId: string): Promise<void> {
@@ -98,7 +95,7 @@ export class VodPlaybackController {
     const url = extras.seekPreviewsUrl
     if (!url) return
     try {
-      const res = await fetch(this.opts.proxyUrl(url))
+      const res = await fetch(stream(url))
       if (!res.ok) return
       const sb = parseStoryboard(await res.json(), url)
       if (myToken !== this.extrasToken) return

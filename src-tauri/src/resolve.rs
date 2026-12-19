@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::kick::KickClient;
+use crate::net::{hosts, kick};
 
 const RESOLVE_TIMEOUT: Duration = Duration::from_millis(25_000);
 
@@ -242,7 +242,11 @@ impl Target {
 
     /// Arguments every streamlink run on this target takes.
     pub(crate) fn base_args(&self) -> Vec<String> {
-        let mut args = vec!["--loglevel".to_string(), "error".to_string()];
+        let mut args = vec![
+            "--loglevel=error".to_string(),
+            // It would ask a host that is not needed for anything here.
+            "--auto-version-check=no".to_string(),
+        ];
         if self.kick {
             // The plugin would otherwise start a local Chromium when Kick
             // answers with a challenge page.
@@ -253,25 +257,25 @@ impl Target {
 
     fn live_host_ok(&self) -> fn(&str) -> bool {
         if self.kick {
-            crate::kick::is_live_media_host
+            hosts::is_kick_live
         } else {
-            is_allowed_live_host
+            hosts::is_twitch_live
         }
     }
 
     fn vod_host_ok(&self) -> fn(&str) -> bool {
         if self.kick {
-            crate::kick::is_stored_media_host
+            hosts::is_kick_stored
         } else {
-            is_allowed_vod_host
+            hosts::is_twitch_stored
         }
     }
 }
 
 /// The live page of a channel key, or `None` for a malformed one.
 pub(crate) fn live_target(channel: &str) -> Option<Target> {
-    if crate::kick::is_kick_key(channel) {
-        let slug = crate::kick::channel_slug(channel)?;
+    if kick::is_kick_key(channel) {
+        let slug = kick::channel_slug(channel)?;
         return Some(Target::kick(format!("https://kick.com/{slug}")));
     }
     is_channel_name_valid(channel).then(|| Target::twitch(format!("https://twitch.tv/{channel}")))
@@ -280,10 +284,10 @@ pub(crate) fn live_target(channel: &str) -> Option<Target> {
 /// A past broadcast. For Kick this takes a lookup: the plugin reads video
 /// pages by scraping them and finds no stream there, so streamlink gets the
 /// recording's playlist instead.
-pub(crate) async fn vod_target(kick: &KickClient, id: &str) -> Result<Target, String> {
-    if crate::kick::is_kick_key(id) {
-        let video = crate::kick::video_ref(id).ok_or("invalid video id")?;
-        let master = crate::kick::video_master(&kick.api, &video).await?;
+pub(crate) async fn vod_target(id: &str) -> Result<Target, String> {
+    if kick::is_kick_key(id) {
+        let video = kick::video_ref(id).ok_or("invalid video id")?;
+        let master = kick::video_master(&video).await?;
         return Ok(Target::kick(format!("hls://{master}")));
     }
     if !is_vod_id_valid(id) {
@@ -294,8 +298,8 @@ pub(crate) async fn vod_target(kick: &KickClient, id: &str) -> Result<Target, St
 
 /// A clip page, or `None` for a malformed id.
 pub(crate) fn clip_target(id: &str) -> Option<Target> {
-    if crate::kick::is_kick_key(id) {
-        let clip = crate::kick::clip_ref(id)?;
+    if kick::is_kick_key(id) {
+        let clip = kick::clip_ref(id)?;
         return Some(Target::kick(format!(
             "https://kick.com/{}/clips/{}",
             clip.slug, clip.id
@@ -339,6 +343,7 @@ async fn spawn_streamlink<S: AsRef<std::ffi::OsStr>>(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     crate::env_spawn::configure(cmd.as_std_mut(), None);
+    crate::net::route_streamlink(cmd.as_std_mut());
     // A Windows GUI app would otherwise pop a console window for the
     // short-lived streamlink resolve call (which happens on every live/VOD/
     // clip play). No-op on Unix.
@@ -515,7 +520,7 @@ pub async fn resolve_stream(
 
     match result {
         Ok(url) => {
-            let parsed = parse_media_url(&url, target.live_host_ok());
+            let parsed = hosts::checked_url(&url, target.live_host_ok());
             if parsed.is_none() {
                 let err = if include_detail() {
                     format!(
@@ -676,11 +681,8 @@ pub async fn stream_qualities(
 /// live at 1080p60 can have a VOD capped at 720p, and the static vocabulary
 /// would offer rungs whose resolve is a guaranteed streamlink failure.
 #[tauri::command]
-pub async fn vod_qualities(
-    kick: tauri::State<'_, KickClient>,
-    video_id: String,
-) -> Result<Vec<String>, String> {
-    let Ok(target) = vod_target(&kick, video_id.trim()).await else {
+pub async fn vod_qualities(video_id: String) -> Result<Vec<String>, String> {
+    let Ok(target) = vod_target(video_id.trim()).await else {
         return Ok(Vec::new());
     };
     let bin = streamlink_bin();
@@ -690,145 +692,6 @@ pub async fn vod_qualities(
     match spawn_streamlink(&bin, args).await {
         Ok(stdout) => Ok(parse_available_qualities(&stdout)),
         Err(_) => Ok(Vec::new()),
-    }
-}
-
-/// The one URL validator every streamlink-output consumer uses —
-/// resolve_stream, resolve_vod, resolve_clip, validate_media_url (the
-/// mpv_load trust boundary) and the ksvod proxy's reconstructed targets:
-/// https, no userinfo, the default port, an allowlisted host, a single
-/// line of input, and no raw byte the WHATWG parser would rewrite before
-/// validating. Returns the parsed `Url` so callers use its serialized
-/// form (`as_str`) rather than any raw string they were handed — the proxy
-/// in particular must never fetch a hand-assembled target.
-pub(crate) fn parse_media_url(raw: &str, host_ok: fn(&str) -> bool) -> Option<url::Url> {
-    if raw.lines().count() != 1 {
-        return None;
-    }
-    // The WHATWG parser silently rewrites some raw bytes ('\'
-    // becomes '/', tabs and newlines are deleted, leading/trailing
-    // spaces and controls are trimmed) while consumers downstream of
-    // this validator read the bytes verbatim: FFmpeg's av_url_split
-    // inside mpv parses `https://host\@evil:8443/x` as userinfo and
-    // connects to `evil`, though the parser validated the host as
-    // `host`. Raw backslashes, ASCII controls, and spaces are rejected
-    // outright so the returned serialization means the same thing to
-    // every parser that consumes it.
-    if raw
-        .as_bytes()
-        .iter()
-        .any(|&b| b == b'\\' || b == b' ' || b.is_ascii_control())
-    {
-        return None;
-    }
-    let parsed = url::Url::parse(raw).ok()?;
-    if parsed.scheme() != "https"
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.port_or_known_default() != Some(443)
-        || !parsed.host_str().is_some_and(host_ok)
-    {
-        return None;
-    }
-    Some(parsed)
-}
-
-// VOD/clip media (resolved HLS playlists and clip MP4s) are served from
-// Twitch's CloudFront distributions (e.g. d2nvs31859zcd8.cloudfront.net), which
-// the live host list above intentionally does NOT include.
-// The VOD path gets its own broader host set so the live path stays untouched.
-// Shared (pub(crate)) with vod_proxy.rs so the proxy validates fetches against
-// the SAME single list — two copies would silently drift (a security-relevant
-// failure mode).
-pub(crate) fn is_allowed_vod_host(host: &str) -> bool {
-    host == "twitch.tv"
-        || host.ends_with(".twitch.tv")
-        || host == "ttvnw.net"
-        || host.ends_with(".ttvnw.net")
-        || host == "ttv-clips.net"
-        || host.ends_with(".ttv-clips.net")
-        || is_twitch_cloudfront_host(host)
-}
-
-/// What the ksvod proxy may fetch: both platforms' media hosts, live ones
-/// included (Twitch's on Windows, Kick's everywhere).
-pub(crate) fn is_proxied_host(host: &str) -> bool {
-    is_allowed_vod_host(host)
-        || crate::kick::is_live_media_host(host)
-        || crate::kick::is_stored_media_host(host)
-}
-
-/// Twitch's CloudFront media distributions all have the single-label shape
-/// `d[a-z0-9]{13}.cloudfront.net` (observed on VOD playlist URIs and clip
-/// MP4s: d2nvs31859zcd8, d3vd9lfkzbru3h, d2vi6trrdongqn, d1ndex63qxojbr)
-/// — and so does every other AWS customer's distribution: the shape
-/// identifies a distribution HOSTNAME, not its owner. What the check
-/// actually keeps out is the bare apex and multi-label hosts under
-/// cloudfront.net; whatever it lets through, the proxy serves back as
-/// inert data (see vod_proxy's hardened responses).
-fn is_twitch_cloudfront_host(host: &str) -> bool {
-    let Some(label) = host.strip_suffix(".cloudfront.net") else {
-        return false;
-    };
-    label.len() == 14
-        && label.starts_with('d')
-        && label[1..]
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-}
-
-/// Host families the LIVE path may resolve to: the twitch.tv page itself
-/// (rare redirects), Twitch's live video CDN (`ttvnw.net` — usher /
-/// video-edge hosts), and the clip CDN (`ttv-clips.net`). Extracted from
-/// resolve_stream's inline closure so `validate_media_url` (the mpv_load
-/// trust boundary) enforces the SAME set — a second copy of a host list is
-/// exactly how one quietly drifts open.
-pub(crate) fn is_allowed_live_host(host: &str) -> bool {
-    host == "twitch.tv"
-        || host.ends_with(".twitch.tv")
-        || host == "ttvnw.net"
-        || host.ends_with(".ttvnw.net")
-        || host == "ttv-clips.net"
-        || host.ends_with(".ttv-clips.net")
-}
-
-/// Validate a media URL before it reaches mpv's `loadfile` (mpv_load).
-/// The webview is the caller, so this is a trust boundary: handed an
-/// attacker-chosen string, mpv will open `file://`, `edl://`, `memory://`,
-/// `lavf://`, `smb://` and local playlist files just as readily as https.
-/// Uses the same shared parse_media_url validator the resolvers apply to
-/// streamlink's output, with the host set chosen by media kind: live
-/// resolves inside `is_allowed_live_host`; VOD playlists AND clip MP4s
-/// inside `is_allowed_vod_host` (streamlink signs both onto CloudFront).
-/// Debug builds may name the offending host; release builds get a stable
-/// generic message (include_detail()). Returns the parsed URL so mpv_load
-/// hands mpv the parser's own serialization, never the raw string it was
-/// given — FFmpeg does not read URLs the way the WHATWG parser validated
-/// them, so only the normalized form keeps both parsers on the same host.
-#[cfg(mpv_engine)]
-pub(crate) fn validate_media_url(url: &str, kind: &str) -> Result<url::Url, String> {
-    let host_ok: fn(&str) -> bool = match kind {
-        "live" => |host| is_allowed_live_host(host) || crate::kick::is_live_media_host(host),
-        "vod" | "clip" => {
-            |host| is_allowed_vod_host(host) || crate::kick::is_stored_media_host(host)
-        }
-        other => return Err(format!("unknown media kind: {other}")),
-    };
-    match parse_media_url(url, host_ok) {
-        Some(parsed) => Ok(parsed),
-        None => {
-            if include_detail() {
-                let host = url::Url::parse(url)
-                    .ok()
-                    .and_then(|parsed| parsed.host_str().map(str::to_string))
-                    .unwrap_or_else(|| "<unparseable>".to_string());
-                Err(format!(
-                    "rejected media url for kind '{kind}' (host '{host}')"
-                ))
-            } else {
-                Err("invalid media url".to_string())
-            }
-        }
     }
 }
 
@@ -856,7 +719,6 @@ fn looks_sub_only(detail: &str) -> bool {
 /// is reported as a clean, user-facing paywall message rather than a raw error.
 #[tauri::command]
 pub async fn resolve_vod(
-    kick: tauri::State<'_, KickClient>,
     video_id: String,
     quality: Option<String>,
 ) -> Result<ResolveResponse, String> {
@@ -873,7 +735,7 @@ pub async fn resolve_vod(
         });
     }
 
-    let target = match vod_target(&kick, video_id.trim()).await {
+    let target = match vod_target(video_id.trim()).await {
         Ok(target) => target,
         Err(error) => {
             return Ok(ResolveResponse {
@@ -892,7 +754,7 @@ pub async fn resolve_vod(
 
     match result {
         Ok(url) => {
-            let parsed = parse_media_url(&url, target.vod_host_ok());
+            let parsed = hosts::checked_url(&url, target.vod_host_ok());
             if parsed.is_none() {
                 let err = if include_detail() {
                     format!(
@@ -990,7 +852,6 @@ pub async fn resolve_vod(
 /// host allowlist as `resolve_vod`.
 #[tauri::command]
 pub async fn resolve_clip(
-    kick: tauri::State<'_, KickClient>,
     slug: String,
     quality: Option<String>,
 ) -> Result<ResolveResponse, String> {
@@ -1022,9 +883,8 @@ pub async fn resolve_clip(
     let bin = streamlink_bin();
     let mut result = run_streamlink(&bin, &target, &q, false).await;
     // Kick's oldest clips are plain MP4 files, which the plugin rejects.
-    if let (Err(StreamlinkError::Failed { .. }), Some(clip)) = (&result, crate::kick::clip_ref(&s))
-    {
-        if let Ok(media) = crate::kick::clip_media(&kick.api, clip.id).await {
+    if let (Err(StreamlinkError::Failed { .. }), Some(clip)) = (&result, kick::clip_ref(&s)) {
+        if let Ok(media) = kick::clip_media(clip.id).await {
             if media.path().ends_with(".mp4") {
                 result = Ok(media.into());
             }
@@ -1033,7 +893,7 @@ pub async fn resolve_clip(
 
     match result {
         Ok(url) => {
-            let parsed = parse_media_url(&url, target.vod_host_ok());
+            let parsed = hosts::checked_url(&url, target.vod_host_ok());
             if parsed.is_none() {
                 let err = if include_detail() {
                     format!(
@@ -1388,101 +1248,6 @@ mod tests {
     }
 
     #[test]
-    fn vod_host_allowlist_accepts_cloudfront() {
-        // VOD/clip media is served from Twitch's CloudFront distributions —
-        // the live allowlist omits them, but resolve_vod's allowlist must
-        // accept exactly the observed single-label shape.
-        assert!(is_allowed_vod_host("d2nvs31859zcd8.cloudfront.net"));
-        assert!(is_allowed_vod_host("d1ndex63qxojbr.cloudfront.net"));
-        assert!(is_allowed_vod_host("eun12.playlist.ttvnw.net"));
-        assert!(is_allowed_vod_host("twitch.tv"));
-        // Not accepted: unrelated hosts, the bare apex, and other AWS
-        // customers under *.cloudfront.net.
-        assert!(!is_allowed_vod_host("evil.example.net"));
-        assert!(!is_allowed_vod_host("notcloudfront.net")); // suffix must be .cloudfront.net
-        assert!(!is_allowed_vod_host("cloudfront.net.evil.com"));
-        assert!(!is_allowed_vod_host("cloudfront.net"));
-        assert!(!is_allowed_vod_host("evil.cloudfront.net"));
-        assert!(!is_allowed_vod_host("a.b.cloudfront.net"));
-    }
-
-    #[test]
-    fn parse_media_url_requires_single_line_https_no_userinfo() {
-        assert!(parse_media_url(
-            "https://d2nvs31859zcd8.cloudfront.net/v/playlist.m3u8?sig=abc&token=def",
-            is_allowed_vod_host
-        )
-        .is_some());
-        assert_eq!(
-            parse_media_url(
-                "https://user@d2nvs31859zcd8.cloudfront.net/x",
-                is_allowed_vod_host
-            ),
-            None
-        );
-        assert_eq!(
-            parse_media_url(
-                "https://d2nvs31859zcd8.cloudfront.net:8443/x",
-                is_allowed_vod_host
-            ),
-            None
-        );
-        // Multi-line output is never a URL, no matter what line 1 says.
-        assert_eq!(
-            parse_media_url(
-                "https://d2nvs31859zcd8.cloudfront.net/x\nhttps://evil.example/y",
-                is_allowed_vod_host
-            ),
-            None
-        );
-    }
-
-    #[test]
-    fn parse_media_url_rejects_bytes_the_url_parser_would_rewrite() {
-        // The url crate reads '\' as a path separator, so bare Url::parse
-        // accepts this string with host usher.ttvnw.net — but FFmpeg's
-        // av_url_split reads the same bytes as userinfo and connects to
-        // 127.0.0.1:8443. That disagreement is why the raw bytes are
-        // rejected outright instead of laundered through the parser.
-        let smuggled = "https://usher.ttvnw.net\\@127.0.0.1:8443/x.m3u8";
-        assert_eq!(
-            url::Url::parse(smuggled)
-                .expect("url crate accepts the smuggled string")
-                .host_str(),
-            Some("usher.ttvnw.net")
-        );
-        assert_eq!(parse_media_url(smuggled, is_allowed_live_host), None);
-        // Tabs are deleted and edge spaces/controls trimmed by the
-        // parser before the host is ever checked — a validator must not
-        // pass any of them through for someone else to re-read.
-        assert_eq!(
-            parse_media_url("https://usher.ttvnw.net/a\tb.m3u8", is_allowed_live_host),
-            None
-        );
-        assert_eq!(
-            parse_media_url(
-                " https://usher.ttvnw.net/api/channel/hls/x.m3u8",
-                is_allowed_live_host
-            ),
-            None
-        );
-        assert_eq!(
-            parse_media_url(
-                "https://usher.ttvnw.net/api/channel/hls/x.m3u8 ",
-                is_allowed_live_host
-            ),
-            None
-        );
-        assert_eq!(
-            parse_media_url(
-                "https://usher.ttvnw.net/api/channel/hls/x.m3u8\u{7f}",
-                is_allowed_live_host
-            ),
-            None
-        );
-    }
-
-    #[test]
     fn sub_only_detection() {
         assert!(looks_sub_only("error: This content is subscribers-only"));
         assert!(looks_sub_only("HTTP 403 Forbidden"));
@@ -1550,84 +1315,6 @@ mod tests {
         assert!(!is_clip_slug_valid(&"a".repeat(101)));
     }
 
-    #[test]
-    #[cfg(mpv_engine)]
-    fn validate_media_url_rejects_local_and_offsite_sources() {
-        // mpv would open every one of these if it were handed them raw.
-        let rejected = [
-            "file:///etc/passwd",
-            "edl://media",
-            "memory://1024",
-            "lavf://whatever",
-            "smb://nas/share/video",
-            "http://video-edge-cdn.ttvnw.net/live.m3u8",
-            "https://user:pass@video-edge-cdn.ttvnw.net/live.m3u8",
-            "https://video-edge-cdn.ttvnw.net:8443/live.m3u8",
-            "https://evil.example.net/live.m3u8",
-            "https://d2nvs31859zcd8.cloudfront.net.evil.com/v/playlist.m3u8",
-        ];
-        for url in rejected {
-            for kind in ["live", "vod", "clip"] {
-                assert!(
-                    validate_media_url(url, kind).is_err(),
-                    "expected rejection: {url} (kind {kind})"
-                );
-            }
-        }
-        // A CloudFront VOD host is fine for vod/clip but NOT part of the
-        // live families — cross-kind leakage must not pass either.
-        assert!(validate_media_url(
-            "https://d2nvs31859zcd8.cloudfront.net/v/playlist.m3u8",
-            "live"
-        )
-        .is_err());
-        // Unknown kind never validates anything.
-        assert!(validate_media_url("https://video-edge-cdn.ttvnw.net/x.m3u8", "weird").is_err());
-    }
-
-    #[test]
-    #[cfg(mpv_engine)]
-    fn validate_media_url_accepts_real_resolved_urls() {
-        // The shapes streamlink really returns: a signed usher playlist for
-        // live, a signed CloudFront playlist for VOD, a signed CloudFront
-        // MP4 for a clip.
-        assert!(validate_media_url(
-            "https://usher.ttvnw.net/api/channel/hls/somechannel.m3u8?sig=abc&token=def",
-            "live"
-        )
-        .is_ok());
-        assert!(validate_media_url(
-            "https://d2nvs31859zcd8.cloudfront.net/abc/playlist.m3u8?sig=abc&token=def",
-            "vod"
-        )
-        .is_ok());
-        assert!(validate_media_url(
-            "https://d2nvs31859zcd8.cloudfront.net/AT-cm%7Cclip.mp4?sig=abc&token=def",
-            "clip"
-        )
-        .is_ok());
-    }
-
-    #[test]
-    #[cfg(mpv_engine)]
-    fn validate_media_url_hands_back_the_parser_serialization() {
-        // mpv_load passes this serialization to loadfile — the round trip
-        // must be exact for real resolved URLs.
-        let parsed = validate_media_url(
-            "https://usher.ttvnw.net/api/channel/hls/somechannel.m3u8?sig=abc&token=def",
-            "live",
-        )
-        .expect("a real resolved live URL validates");
-        assert_eq!(
-            parsed.as_str(),
-            "https://usher.ttvnw.net/api/channel/hls/somechannel.m3u8?sig=abc&token=def"
-        );
-        // The backslash smuggle never gets far enough to serialize.
-        assert!(
-            validate_media_url("https://usher.ttvnw.net\\@127.0.0.1:8443/x.m3u8", "live").is_err()
-        );
-    }
-
     const KICK_VIDEO: &str = "kick:7/01a28a1d-9fd8-79a0-a72c-17f505eb1dba";
 
     #[test]
@@ -1674,11 +1361,5 @@ mod tests {
         assert!(kick.live_host_ok()(ivs) && !kick.live_host_ok()(ttv));
         assert!(kick.vod_host_ok()("stream.kick.com"));
         assert!(!kick.vod_host_ok()("d2nvs31859zcd8.cloudfront.net"));
-        for host in [ttv, ivs, "stream.kick.com", "clips.kick.com"] {
-            assert!(is_proxied_host(host), "{host}");
-        }
-        for host in ["kick.com", "web.kick.com", "example.com", "live-video.net"] {
-            assert!(!is_proxied_host(host), "{host}");
-        }
     }
 }

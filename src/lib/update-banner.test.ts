@@ -5,11 +5,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, unmount, tick } from 'svelte'
 
 vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {},
   isTauri: () => false,
   invoke: vi.fn(async () => ({})),
-}))
-vi.mock('@tauri-apps/plugin-updater', () => ({
-  check: vi.fn(async () => null),
 }))
 vi.mock('@tauri-apps/plugin-process', () => ({
   relaunch: vi.fn(async () => {}),

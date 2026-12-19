@@ -1,42 +1,31 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 /*
- * Unit tests for src/lib/update.svelte.ts — the in-app updater store.
+ * Unit tests for src/lib/update.svelte.ts, the in-app updater store.
  *
- * The plugin boundary is the ONLY thing mocked (the pip-controller suite's
- * pattern): `check` and `relaunch` are captured closures, `isTauri` is a
- * switch, and each test re-imports the module (vi.resetModules) so the
- * exported singleton starts clean. The fake Update handle carries a vi.fn
- * downloadAndInstall so "nothing downloads without an explicit click" is
- * assertable.
+ * The host is the only thing mocked: `checkImpl` answers update_check,
+ * `installImpl` update_install. Each test re-imports the module
+ * (vi.resetModules) so the exported singleton starts clean.
  *
- * The load-bearing contract under test is the header's silence rule: a
- * FAILED check must never surface UI. The AUR clause especially — there the
- * plugins are unregistered and `check()` rejects immediately; a regression
- * that shows a banner there is both a bug report and an embarrassment. The
- * one path allowed to show UI is 'error', and only because the user clicked.
+ * The load-bearing contract is the header's silence rule: a FAILED check must
+ * never surface UI. The one path allowed to show an error is the one after the
+ * user clicked.
  */
 
+type Progress = { downloaded: number; total: number }
+
 const updater = vi.hoisted(() => ({
-  // Swapped per test; resolves to a fake Update handle or null.
   checkImpl: async (): Promise<unknown> => null,
-  checkCalls: 0,
+  installImpl: async (_report: (p: { downloaded: number; total: number }) => void): Promise<void> => {},
   relaunchCalls: 0,
   // Swapped per test; rejects to simulate a failed relaunch.
   relaunchImpl: (): Promise<void> => Promise.resolve(),
   tauriEnabled: true,
-  // invoke() dispatcher, keyed by tauri command name.
+  // Every other command.
   invokeImpl: (_cmd: string): Promise<unknown> => Promise.resolve(null),
   invokeCalls: [] as string[],
 }))
 
-vi.mock('@tauri-apps/plugin-updater', () => ({
-  check: (opts: unknown): Promise<unknown> => {
-    updater.checkCalls++
-    void opts
-    return updater.checkImpl()
-  },
-}))
 vi.mock('@tauri-apps/plugin-process', () => ({
   relaunch: (): Promise<void> => {
     updater.relaunchCalls++
@@ -44,9 +33,14 @@ vi.mock('@tauri-apps/plugin-process', () => ({
   },
 }))
 vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {
+    onmessage: (p: { downloaded: number; total: number }) => void = () => {}
+  },
   isTauri: () => updater.tauriEnabled,
-  invoke: (cmd: string): Promise<unknown> => {
+  invoke: (cmd: string, args?: { onProgress: { onmessage: (p: Progress) => void } }): Promise<unknown> => {
     updater.invokeCalls.push(cmd)
+    if (cmd === 'update_check') return updater.checkImpl()
+    if (cmd === 'update_install') return updater.installImpl((p) => args?.onProgress.onmessage(p))
     return updater.invokeImpl(cmd)
   },
 }))
@@ -55,43 +49,26 @@ type UpdateMod = typeof import('./update.svelte')
 let U: UpdateMod
 let store: UpdateMod['updateStore']
 
-interface FakeUpdateOpts {
-  version?: string
-  currentVersion?: string
-  body?: string | null
-  date?: string | null
-  downloadAndInstall?: (onEvent?: (e: { event: string; data: never }) => void) => Promise<void>
-}
-
-/** The plugin's Update handle, reduced to the fields the store reads. */
-function fakeUpdate(opts: FakeUpdateOpts = {}) {
-  const handle: {
-    version: string
-    currentVersion: string
-    body: string | null
-    date: string | null
-    downloadAndInstall: NonNullable<FakeUpdateOpts['downloadAndInstall']>
-  } = {
-    version: opts.version ?? '1.0.5',
-    currentVersion: opts.currentVersion ?? '1.0.4',
-    body: 'Release notes for 1.0.5.',
-    date: '2026-09-15T00:00:00Z',
-    downloadAndInstall: opts.downloadAndInstall ?? vi.fn(async () => {}),
+/** What the host found. */
+function release(over: Record<string, unknown> = {}) {
+  return {
+    version: '1.0.5',
+    currentVersion: '1.0.4',
+    notes: 'Release notes for 1.0.5.',
+    pubDate: '2026-09-15T00:00:00Z',
+    installable: true,
+    ...over,
   }
-  // Explicit null must survive (null and "unset" differ for body/date).
-  if (opts.body !== undefined) handle.body = opts.body
-  if (opts.date !== undefined) handle.date = opts.date
-  return handle
 }
 
 beforeEach(async () => {
   vi.resetModules()
   localStorage.clear()
-  updater.checkCalls = 0
   updater.relaunchCalls = 0
   updater.relaunchImpl = () => Promise.resolve()
   updater.tauriEnabled = true
   updater.checkImpl = async () => null
+  updater.installImpl = async () => {}
   updater.invokeCalls = []
   updater.invokeImpl = () => Promise.resolve(null)
   // The store logs failures to the console by design; keep test output clean.
@@ -112,17 +89,7 @@ describe('silent-failure contract (the header rule)', () => {
     expect(store.errorMsg).toBeNull()
   })
 
-  it('a plugin-not-found rejection (the AUR path) stays fully silent', async () => {
-    updater.checkImpl = async () => {
-      throw new Error('plugin updater not found')
-    }
-    await store.check()
-    expect(store.status).toBe('idle')
-    expect(store.visible).toBe(false)
-    expect(store.errorMsg).toBeNull()
-  })
-
-  it('check() resolving null (no update) stays idle with no UI', async () => {
+  it('no update (and the answer of an AUR build) stays idle with no UI', async () => {
     updater.checkImpl = async () => null
     await store.check()
     expect(store.status).toBe('idle')
@@ -133,10 +100,10 @@ describe('silent-failure contract (the header rule)', () => {
 })
 
 describe('environment gating', () => {
-  it('isTauri() false: check() returns without calling the plugin at all', async () => {
+  it('isTauri() false: check() returns without asking the host', async () => {
     updater.tauriEnabled = false
     await store.check()
-    expect(updater.checkCalls).toBe(0)
+    expect(updater.invokeCalls).toHaveLength(0)
     expect(store.status).toBe('idle')
     expect(store.visible).toBe(false)
   })
@@ -144,7 +111,7 @@ describe('environment gating', () => {
 
 describe('the isVersionNewer gate', () => {
   it('an EQUAL version does not produce a banner', async () => {
-    updater.checkImpl = async () => fakeUpdate({ version: '1.0.4', currentVersion: '1.0.4' })
+    updater.checkImpl = async () => release({ version: '1.0.4' })
     await store.check()
     expect(store.status).toBe('idle')
     expect(store.visible).toBe(false)
@@ -152,7 +119,7 @@ describe('the isVersionNewer gate', () => {
   })
 
   it('an OLDER version does not produce a banner (downgrade guard)', async () => {
-    updater.checkImpl = async () => fakeUpdate({ version: '1.0.3', currentVersion: '1.0.4' })
+    updater.checkImpl = async () => release({ version: '1.0.3' })
     await store.check()
     expect(store.status).toBe('idle')
     expect(store.visible).toBe(false)
@@ -162,8 +129,7 @@ describe('the isVersionNewer gate', () => {
 
 describe('a genuine update', () => {
   it('sets status available with metadata, and downloads/installs NOTHING without a click', async () => {
-    const dl = vi.fn(async () => {})
-    updater.checkImpl = async () => fakeUpdate({ downloadAndInstall: dl })
+    updater.checkImpl = async () => release()
     await store.check()
     expect(store.status).toBe('available')
     expect(store.visible).toBe(true)
@@ -171,14 +137,13 @@ describe('a genuine update', () => {
     expect(store.currentVersion).toBe('1.0.4')
     expect(store.notes).toBe('Release notes for 1.0.5.')
     expect(store.pubDate).toBe('2026-09-15T00:00:00Z')
-    // The silence of the plugin is the point: no download, no install, no
-    // relaunch until the user explicitly clicks Update.
-    expect(dl).not.toHaveBeenCalled()
+    // No download, no install, no relaunch until the user clicks Update.
+    expect(updater.invokeCalls).toEqual(['update_check'])
     expect(updater.relaunchCalls).toBe(0)
   })
 
-  it('a null body/date surfaces as null (not undefined, not a placeholder)', async () => {
-    updater.checkImpl = async () => fakeUpdate({ body: null, date: null })
+  it('missing notes and date surface as null (not undefined, not a placeholder)', async () => {
+    updater.checkImpl = async () => release({ notes: null, pubDate: null })
     await store.check()
     expect(store.status).toBe('available')
     expect(store.notes).toBeNull()
@@ -190,7 +155,7 @@ describe('getters', () => {
   it('visible is false only for idle, and a dismissed banner stays hidden', async () => {
     expect(store.visible).toBe(false) // idle
 
-    updater.checkImpl = async () => fakeUpdate()
+    updater.checkImpl = async () => release()
     await store.check()
     expect(store.visible).toBe(true) // available
 
@@ -301,8 +266,9 @@ describe('displayUpdateNotes (the banner one-line filter)', () => {
 })
 
 describe('apply() — the explicit-click path', () => {
-  async function makeAvailable(downloadAndInstall: FakeUpdateOpts['downloadAndInstall']): Promise<void> {
-    updater.checkImpl = async () => fakeUpdate({ downloadAndInstall })
+  async function makeAvailable(install: typeof updater.installImpl): Promise<void> {
+    updater.checkImpl = async () => release()
+    updater.installImpl = install
     await store.check()
   }
 
@@ -312,19 +278,31 @@ describe('apply() — the explicit-click path', () => {
     expect(updater.relaunchCalls).toBe(0)
   })
 
-  it('drives Started/Progress/Finished events into the visible state, then relaunches', async () => {
-    await makeAvailable(async (onEvent) => {
-      onEvent?.({ event: 'Started', data: { contentLength: 100 } as never })
-      onEvent?.({ event: 'Progress', data: { chunkLength: 40 } as never })
-      onEvent?.({ event: 'Progress', data: { chunkLength: 40 } as never })
-      onEvent?.({ event: 'Finished', data: {} as never })
+  it('shows the progress, then the installation, then relaunches', async () => {
+    const seen: [string, number | null][] = []
+    await makeAvailable(async (report) => {
+      for (const downloaded of [40, 100]) {
+        report({ downloaded, total: 100 })
+        seen.push([store.status, store.fraction])
+      }
     })
     await store.apply()
+    expect(seen).toEqual([
+      ['downloading', 0.4],
+      ['installing', 1],
+    ])
     expect(store.status).toBe('installing')
-    expect(store.downloaded).toBe(80)
-    expect(store.contentLength).toBe(100)
-    expect(store.fraction).toBe(0.8)
     expect(updater.relaunchCalls).toBe(1)
+  })
+
+  it('a second click while it is downloading does nothing', async () => {
+    let finish!: () => void
+    await makeAvailable(() => new Promise<void>((resolve) => (finish = resolve)))
+    const applying = store.apply()
+    await store.apply()
+    expect(updater.invokeCalls.filter((c) => c === 'update_install')).toHaveLength(1)
+    finish()
+    await applying
   })
 
   it('dismiss() is ignored while busy (the × control is hidden by contract)', async () => {
@@ -345,7 +323,7 @@ describe('apply() — the explicit-click path', () => {
   })
 
   it('a failed relaunch after a successful install lands in restart (dismissable, not busy)', async () => {
-    // The Linux path: downloadAndInstall resolved, so the update IS on disk,
+    // The Linux path: the installation went through, so the update IS on disk,
     // but the automatic relaunch threw — the user must restart manually.
     updater.relaunchImpl = () => Promise.reject(new Error('spawn failed'))
     await makeAvailable(async () => {})
@@ -386,70 +364,28 @@ vi.mock('./toast.svelte', () => ({
   },
 }))
 
-describe('the flatpak release notice (release_notice command path)', () => {
-  function noticeResult(version: string, currentVersion = '1.0.4') {
-    return { version, currentVersion, notes: 'Release notes.', pubDate: '2026-11-04T08:17:00Z' }
-  }
-
-  it('a newer notice sets status notice and never calls the plugin', async () => {
-    updater.invokeImpl = (cmd) =>
-      cmd === 'release_notice' ? Promise.resolve(noticeResult('1.0.5')) : Promise.resolve(null)
+describe('a release the app cannot install itself (flatpak)', () => {
+  it('becomes a notice, and apply() stays a no-op', async () => {
+    updater.checkImpl = async () => release({ installable: false })
     await store.check()
-    expect(updater.invokeCalls).toEqual(['release_notice'])
-    expect(updater.checkCalls).toBe(0)
     expect(store.status).toBe('notice')
     expect(store.visible).toBe(true)
     expect(store.version).toBe('1.0.5')
-    expect(store.currentVersion).toBe('1.0.4')
-    expect(store.notes).toBe('Release notes.')
-    expect(store.pubDate).toBe('2026-11-04T08:17:00Z')
-  })
-
-  it('an equal-version notice stays idle and never calls the plugin', async () => {
-    updater.invokeImpl = (cmd) =>
-      cmd === 'release_notice' ? Promise.resolve(noticeResult('1.0.4')) : Promise.resolve(null)
-    await store.check()
-    expect(updater.checkCalls).toBe(0)
-    expect(store.status).toBe('idle')
-    expect(store.visible).toBe(false)
-  })
-
-  it('an OLDER notice version stays idle too (downgrade guard)', async () => {
-    updater.invokeImpl = (cmd) =>
-      cmd === 'release_notice' ? Promise.resolve(noticeResult('1.0.3')) : Promise.resolve(null)
-    await store.check()
-    expect(updater.checkCalls).toBe(0)
-    expect(store.status).toBe('idle')
-    expect(store.visible).toBe(false)
-    expect(store.version).toBeNull()
-  })
-
-  it('a null result (not a flatpak) falls through to the plugin path', async () => {
-    updater.invokeImpl = () => Promise.resolve(null)
-    updater.checkImpl = async () => fakeUpdate()
-    await store.check()
-    expect(updater.invokeCalls).toEqual(['release_notice'])
-    expect(updater.checkCalls).toBe(1)
-    expect(store.status).toBe('available')
-  })
-
-  it('a throwing invoke falls through to the plugin path, silently', async () => {
-    updater.invokeImpl = () => Promise.reject(new Error('command failed'))
-    updater.checkImpl = async () => fakeUpdate()
-    await store.check()
-    expect(updater.checkCalls).toBe(1)
-    expect(store.status).toBe('available')
-    expect(store.errorMsg).toBeNull()
-  })
-
-  it('notice is dismissable and not busy; apply() stays a no-op', async () => {
-    updater.invokeImpl = () => Promise.resolve(noticeResult('1.0.5'))
-    await store.check()
     expect(store.busy).toBe(false)
+    await store.apply()
+    expect(store.status).toBe('notice')
+    expect(updater.invokeCalls).toEqual(['update_check'])
     store.dismiss()
     expect(store.visible).toBe(false)
-    await store.apply()
-    expect(store.status).toBe('notice') // nothing was downloaded or installed
+  })
+
+  it('an older or equal version stays idle', async () => {
+    for (const version of ['1.0.4', '1.0.3']) {
+      updater.checkImpl = async () => release({ version, installable: false })
+      await store.check()
+      expect(store.status).toBe('idle')
+      expect(store.version).toBeNull()
+    }
   })
 })
 

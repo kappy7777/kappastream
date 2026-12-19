@@ -1,18 +1,13 @@
 mod env_spawn;
 mod export;
-mod gql;
 mod keep_awake;
-mod kick;
-mod kick_image;
-mod kick_realtime;
 mod migrate;
+mod net;
 mod opener;
 mod platform;
 mod player;
-mod release_notice;
 mod resolve;
 mod tray;
-mod vod_proxy;
 
 // Embedded libmpv engine — a DEFAULT Cargo feature, for Linux and Windows
 // (`mpv_engine`, set by build.rs for that combination). On macOS the
@@ -76,9 +71,9 @@ pub fn run() {
     // migrate.rs.
     migrate::migrate();
 
-    let mut builder = tauri::Builder::default()
-        .manage(gql::GqlClient::new().expect("failed to build GQL HTTP client"))
-        .manage(kick::KickClient::new().expect("failed to build Kick HTTP client"));
+    net::prepare_env();
+
+    let mut builder = tauri::Builder::default();
 
     // Single-instance guard: a second launch (e.g. the user clicks the
     // dock/AppImage while the window is hidden to the tray) must NOT start a
@@ -127,16 +122,9 @@ pub fn run() {
     // In-app self-update. Gated behind the `updater` Cargo feature (default
     // on). AUR builds compile with `--no-default-features`, so neither the
     // updater nor the process (relaunch) plugin is registered there — pacman
-    // owns updates and a second self-update path must never fire. With the
-    // plugins absent the JS `check()` call rejects immediately and is
-    // swallowed silently by the frontend, so no AUR user ever sees a prompt.
-    //
-    // CSP note: the updater fetches latest.json + the signed artifacts via
-    // reqwest here in Rust, NOT from the webview, so its HTTP never crosses
-    // tauri.conf.json's CSP. Do NOT "fix" the absence of github.com / the
-    // releases CDN from `connect-src` — that would only widen the page's
-    // network surface for no benefit. (tauri.conf.json is parsed as strict
-    // JSON, which is why this rationale lives here instead of in the CSP.)
+    // owns updates and a second self-update path must never fire. The page
+    // reaches the updater through `net::updates` only, not through the
+    // plugin's own commands.
     #[cfg(feature = "updater")]
     {
         builder = builder
@@ -144,16 +132,13 @@ pub fn run() {
             .plugin(tauri_plugin_process::init());
     }
 
-    builder = vod_proxy::register(builder);
-    builder = kick_image::register(builder);
-    builder = builder
+    builder = net::register(builder)
         .on_window_event(keep_awake::on_window_event)
         // One handler for both: a second on_page_load replaces the first.
         .on_page_load(|webview, payload| {
             keep_awake::on_page_load(webview, payload);
-            kick_realtime::on_page_load(webview, payload);
-        })
-        .on_window_event(kick_realtime::on_window_event);
+            net::sockets::on_page_load(webview, payload);
+        });
 
     // Window lifecycle for the mpv module (the MPRIS page stand-in drops a
     // destroyed window's note). Same cfg as the module itself.
@@ -161,6 +146,9 @@ pub fn run() {
     {
         builder = builder.on_window_event(mpv::on_window_event);
     }
+
+    let mut context = tauri::generate_context!();
+    net::extend_policy(&mut context);
 
     builder
         .setup(|app| {
@@ -200,12 +188,16 @@ pub fn run() {
             platform::target_os,
             opener::open_url_robust,
             opener::open_release_page,
-            release_notice::release_notice,
-            gql::gql_fetch,
-            kick::kick_fetch,
-            kick_realtime::kick_chat_open,
-            kick_realtime::kick_live_open,
-            kick_realtime::kick_realtime_close,
+            net::twitch::gql_fetch,
+            net::kick::kick_fetch,
+            net::emotes::emotes_fetch,
+            net::media::video_source,
+            net::twitch_chat::twitch_chat_open,
+            net::kick_realtime::kick_chat_open,
+            net::kick_realtime::kick_live_open,
+            net::sockets::socket_close,
+            net::updates::update_check,
+            net::updates::update_install,
             export::save_favorites_export,
             export::save_theme_export,
             keep_awake::set_keep_awake,
@@ -245,6 +237,6 @@ pub fn run() {
             #[cfg(mpv_engine)]
             mpv::mpv_set_rect,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

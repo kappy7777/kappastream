@@ -19,6 +19,7 @@
   // `settings`, exactly as App.svelte does, so the session always stores every
   // event and toggles apply retroactively.
 
+  import { picture } from './outside'
   import { onDestroy, untrack } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { tileStore } from './tile-store.svelte'
@@ -64,7 +65,6 @@
   import { HtmlVideoBackend, type TileShortcutHandles, type VideoBackend } from './video-backend'
 
   interface Props {
-    isWindows: boolean
     chatSize: number
     onAuthorityVideo: (el: HTMLVideoElement | null) => void
     /** The authority tile's playback BACKEND (native-engine tiles) — the
@@ -85,7 +85,6 @@
     zoomK: number
   }
   const {
-    isWindows,
     chatSize,
     onAuthorityVideo,
     onAuthorityBackend,
@@ -1026,7 +1025,6 @@
             isAuthority={tileStore.isAuthority(tile.id)}
             isDragging={draggingId === tile.id}
             isDropTarget={dropTargetId === tile.id}
-            {isWindows}
             {onTileHandles}
             onTileActivate={activateTile}
             onTileDragStart={startDrag}
@@ -1121,7 +1119,7 @@
                 class="mv-status-avatar"
                 data-platform={platformRing(tile.channel)}
                 class:mv-status-avatar--off={s.state === 'offline'}
-                src={s.avatarUrl}
+                src={picture(s.avatarUrl)}
                 alt=""
               />
             {/if}
@@ -1188,7 +1186,13 @@
           {@const av = e.tileId !== null ? mergeAvatarUrl(e.tileId) : null}
           <span class="mv-merge-src" title={channelLabel(e.channel)}>
             {#if av}
-              <img class="mv-mini-avatar" data-platform={platformRing(e.channel)} src={av} alt="" loading="lazy" />
+              <img
+                class="mv-mini-avatar"
+                data-platform={platformRing(e.channel)}
+                src={picture(av)}
+                alt=""
+                loading="lazy"
+              />
             {:else}
               <span
                 class="mv-mini-avatar mv-mini-avatar--fallback"
@@ -1256,7 +1260,7 @@
                           class="mv-tab-avatar"
                           data-platform={platformRing(tile.channel)}
                           class:mv-tab-avatar--off={s.state === 'offline'}
-                          src={s.avatarUrl}
+                          src={picture(s.avatarUrl)}
                           alt=""
                         />
                       {:else}
@@ -1286,7 +1290,7 @@
                   >
                     <span class="mv-tab-avatar-wrap">
                       {#if av}
-                        <img class="mv-tab-avatar" data-platform={platformRing(channel)} src={av} alt="" />
+                        <img class="mv-tab-avatar" data-platform={platformRing(channel)} src={picture(av)} alt="" />
                       {:else}
                         <span
                           class="mv-tab-avatar mv-tab-avatar--fallback"
@@ -1359,7 +1363,7 @@
                       <img
                         class="mv-tab-avatar mv-tab-avatar--stack"
                         data-platform={platformRing(m.channel)}
-                        src={m.avatar}
+                        src={picture(m.avatar)}
                         alt=""
                       />
                     {:else}
@@ -1396,7 +1400,7 @@
                       class="mv-tab-avatar"
                       data-platform={platformRing(tile.channel)}
                       class:mv-tab-avatar--off={s.state === 'offline'}
-                      src={s.avatarUrl}
+                      src={picture(s.avatarUrl)}
                       alt=""
                     />
                   {:else}

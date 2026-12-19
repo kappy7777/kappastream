@@ -442,13 +442,6 @@
     },
     {
         "type": "file",
-        "url": "https://registry.npmjs.org/@tauri-apps/plugin-updater/-/plugin-updater-2.14.1.tgz",
-        "sha512": "1ebee79419b5c13eb16f0ce367f4b7e9850b6b3bbc30d963e6fbcec0c978edf5c8ec74dae418e5d4f6c31305476994c02b3135559b14cb7e54aa76eb43199843",
-        "dest-filename": "e79419b5c13eb16f0ce367f4b7e9850b6b3bbc30d963e6fbcec0c978edf5c8ec74dae418e5d4f6c31305476994c02b3135559b14cb7e54aa76eb43199843",
-        "dest": "flatpak-node/npm-cache/_cacache/content-v2/sha512/1e/be"
-    },
-    {
-        "type": "file",
         "url": "https://registry.npmjs.org/@tsconfig/svelte/-/svelte-5.0.9.tgz",
         "sha512": "81bb5baac105abd805cc69a024c201dfe95e5d59a452db68163cde1ec6ea37aa852acb78d1fbf19cdf7edc08dd97c565206c0f7afb3d2cd27c61485081c86a6b",
         "dest-filename": "5baac105abd805cc69a024c201dfe95e5d59a452db68163cde1ec6ea37aa852acb78d1fbf19cdf7edc08dd97c565206c0f7afb3d2cd27c61485081c86a6b",
@@ -2035,12 +2028,6 @@
         "contents": "3f75dcd8395c00123f2751290cf554a151f365c5\t{\"key\": \"make-fetch-happen:request-cache:https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz\", \"integrity\": \"sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==\", \"time\": 0, \"size\": 4199, \"metadata\": {\"url\": \"https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz\", \"reqHeaders\": {}, \"resHeaders\": {}}}",
         "dest-filename": "71b2d1452a6c218b9b534041f2e2b4b9ce6235c552e2515e16f03820d00e",
         "dest": "flatpak-node/npm-cache/_cacache/index-v5/12/80"
-    },
-    {
-        "type": "inline",
-        "contents": "43400eea8a3906754cd0d89be207b04fc03e074e\t{\"key\": \"make-fetch-happen:request-cache:https://registry.npmjs.org/@tauri-apps/plugin-updater/-/plugin-updater-2.14.1.tgz\", \"integrity\": \"sha512-Hr7nlBm1wT6xbwzjZ/S36YULazu8MNlj5vvOwMl47fXI7HTa5Bjl1PbDEwVHaZTAKzE1VZsUy35UqnbrQxmYQw==\", \"time\": 0, \"size\": 4898, \"metadata\": {\"url\": \"https://registry.npmjs.org/@tauri-apps/plugin-updater/-/plugin-updater-2.14.1.tgz\", \"reqHeaders\": {}, \"resHeaders\": {}}}",
-        "dest-filename": "f6d1c538af5bd05a6cfd76353e582ed66f0e4f6db792adb4cf2d164cf53f",
-        "dest": "flatpak-node/npm-cache/_cacache/index-v5/b6/c1"
     },
     {
         "type": "inline",

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { picture } from './outside'
   import { fetchChannelVideos, fetchChannelClips } from './channel-data'
   import { platformOf } from './channel-name'
   import type { ChannelVideo, ChannelClip } from './gql'
@@ -223,7 +224,14 @@
         {#each archives.slice(0, archivesVisible) as v (v.id)}
           <button type="button" class="cc-card" onclick={() => onplayVod(v)}>
             <div class="cc-thumb">
-              <img src={v.thumbnailUrl || ''} alt="" width="320" height="180" loading="lazy" onerror={onThumbError} />
+              <img
+                src={picture(v.thumbnailUrl)}
+                alt=""
+                width="320"
+                height="180"
+                loading="lazy"
+                onerror={onThumbError}
+              />
               <span class="cc-dur">{formatDuration(v.lengthSeconds)}</span>
             </div>
             <span class="cc-name">{v.title || t('cc_untitledVod')}</span>
@@ -264,7 +272,14 @@
           {#each highlights.slice(0, highlightsVisible) as v (v.id)}
             <button type="button" class="cc-card" onclick={() => onplayVod(v)}>
               <div class="cc-thumb">
-                <img src={v.thumbnailUrl || ''} alt="" width="320" height="180" loading="lazy" onerror={onThumbError} />
+                <img
+                  src={picture(v.thumbnailUrl)}
+                  alt=""
+                  width="320"
+                  height="180"
+                  loading="lazy"
+                  onerror={onThumbError}
+                />
                 <span class="cc-dur">{formatDuration(v.lengthSeconds)}</span>
               </div>
               <span class="cc-name">{v.title || t('cc_untitledHighlight')}</span>
@@ -306,7 +321,14 @@
         {#each recentClips.slice(0, recentClipsVisible) as c (c.id)}
           <button type="button" class="cc-card" onclick={() => onplayClip(c)}>
             <div class="cc-thumb">
-              <img src={c.thumbnailUrl || ''} alt="" width="320" height="180" loading="lazy" onerror={onThumbError} />
+              <img
+                src={picture(c.thumbnailUrl)}
+                alt=""
+                width="320"
+                height="180"
+                loading="lazy"
+                onerror={onThumbError}
+              />
               <span class="cc-dur">{formatDuration(c.durationSeconds)}</span>
             </div>
             <span class="cc-name">{c.title || t('cc_untitledClip')}</span>
@@ -349,7 +371,14 @@
         {#each popularClips.slice(0, popularClipsVisible) as c (c.id)}
           <button type="button" class="cc-card" onclick={() => onplayClip(c)}>
             <div class="cc-thumb">
-              <img src={c.thumbnailUrl || ''} alt="" width="320" height="180" loading="lazy" onerror={onThumbError} />
+              <img
+                src={picture(c.thumbnailUrl)}
+                alt=""
+                width="320"
+                height="180"
+                loading="lazy"
+                onerror={onThumbError}
+              />
               <span class="cc-dur">{formatDuration(c.durationSeconds)}</span>
             </div>
             <span class="cc-name">{c.title || t('cc_untitledClip')}</span>

@@ -1,25 +1,17 @@
-// In-app self-update store (tauri-plugin-updater).
+// In-app self-update store. The host checks, downloads, verifies and installs
+// (src-tauri/src/net/updates.rs); this is the state behind the banner.
 //
-// Behaviour contract (see the updater task):
 //   • Checks for an update on startup, non-blocking.
-//   • A FAILED check is ALWAYS silent — a network hiccup, a 404 on
-//     latest.json, or the plugin being unregistered (AUR build, where the
-//     `updater` Cargo feature is off) must never surface any UI. Errors are
-//     logged to the console only.
+//   • A FAILED check is ALWAYS silent: a network hiccup or a missing
+//     latest.json must never surface any UI. Errors go to the console only.
 //   • When an update exists, the banner shows the new version and waits for
 //     an explicit click. Nothing auto-downloads; nothing auto-installs.
 //
-// On an AUR build the updater + process plugins are not registered, so
-// `check()` rejects with "plugin ... not found" immediately — caught here and
-// swallowed. No AUR user ever sees a prompt (pacman owns updates there).
-// The flatpak is in the same registration state, but its updates are
-// installed by replacing the whole bundle, so there the same check() runs
-// one notify-only fetch of the updater's own latest.json (the
-// `release_notice` command) and the banner points at the release page
-// instead of downloading anything.
-import { check, type Update } from '@tauri-apps/plugin-updater'
+// AUR builds never see a prompt (pacman owns updates there): the host answers
+// "nothing" without a request. A flatpak is updated by replacing the whole
+// bundle, so there the banner points at the release page.
 import { relaunch } from '@tauri-apps/plugin-process'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 import { isVersionNewer } from './version'
 import { toast } from './toast.svelte'
 import { t } from './i18n/index.svelte'
@@ -33,12 +25,14 @@ export type UpdateStatus =
   | 'restart' // installed, but the automatic relaunch failed — manual restart needed
   | 'error' // download/install/verify failed (only after a user click)
 
-/** Shape of the `release_notice` command's non-null result. */
-interface ReleaseNoticeResult {
+/** What `update_check` found. */
+interface Release {
   version: string
   currentVersion: string
   notes: string | null
   pubDate: string | null
+  /** False where the app cannot replace itself (flatpak). */
+  installable: boolean
 }
 
 interface OpenReleasePageResult {
@@ -67,8 +61,6 @@ class UpdateStore {
   contentLength = $state(0)
   errorMsg = $state<string | null>(null)
   dismissed = $state(false)
-  /** Held between check() and apply() — the resolved Update handle. */
-  private pending: Update | null = null
 
   get visible(): boolean {
     return (
@@ -96,78 +88,44 @@ class UpdateStore {
   /** Check for an update. Silent on every failure path (see file header). */
   async check(): Promise<void> {
     if (!isTauri()) return
-    // Flatpak builds have no updater plugin but can still learn that a
-    // newer release exists: one notify-only fetch of the updater's own
-    // latest.json. Inside the flatpak the plugin path below could only
-    // reject, so this returns either way; everywhere else the command
-    // answers null without touching the network and the plugin path runs
-    // unchanged. A failed fetch degrades to exactly that null.
     try {
-      const notice = (await invoke('release_notice')) as ReleaseNoticeResult | null
-      if (notice) {
-        if (isVersionNewer(notice.version, notice.currentVersion)) {
-          this.version = notice.version
-          this.currentVersion = notice.currentVersion
-          this.notes = notice.notes ?? null
-          this.pubDate = notice.pubDate ?? null
-          this.status = 'notice'
-          this.dismissed = false
-          this.errorMsg = null
-        }
+      const release = await invoke<Release | null>('update_check')
+      if (!release) return
+      if (!isVersionNewer(release.version, release.currentVersion)) {
+        // Downgrade guard. A malformed or retagged latest.json must never walk
+        // an install back to an older build: the signature would not catch
+        // that, since every release is signed by the same key.
+        console.warn(`[update] ignoring non-newer version ${release.version} (current ${release.currentVersion})`)
         return
       }
-    } catch {
-      // Silent, like every other failed check.
-    }
-    try {
-      const update = await check({ timeout: 20000 })
-      if (update && isVersionNewer(update.version, update.currentVersion)) {
-        this.pending = update
-        this.version = update.version
-        this.currentVersion = update.currentVersion
-        this.notes = update.body ?? null
-        this.pubDate = update.date ?? null
-        this.status = 'available'
-        this.dismissed = false
-        this.errorMsg = null
-      } else if (update) {
-        // Downgrade guard: the plugin normally returns null for an equal/older
-        // version, but treat a non-null older/equal result as "no update" too.
-        // A malformed or retagged latest.json must never walk an install back to
-        // an older legitimately-signed build — signature verification would not
-        // catch that, since every archived release is signed by the same key.
-        console.warn(`[update] ignoring non-newer version ${update.version} (current ${update.currentVersion})`)
-      }
-      // else: no update available — stay idle, no UI.
+      this.version = release.version
+      this.currentVersion = release.currentVersion
+      this.notes = release.notes
+      this.pubDate = release.pubDate
+      this.status = release.installable ? 'available' : 'notice'
+      this.dismissed = false
+      this.errorMsg = null
     } catch (err) {
-      // Silent. Network error, endpoint 404, or AUR (plugin unregistered).
       console.warn('[update] check failed (silent):', err)
     }
   }
 
   /** User clicked "Update". Downloads, verifies, installs, then relaunches. */
   async apply(): Promise<void> {
-    const update = this.pending
-    if (!update || this.busy) return
+    if (this.status !== 'available' && this.status !== 'error') return
     this.status = 'downloading'
     this.downloaded = 0
     this.contentLength = 0
     this.errorMsg = null
     try {
-      await update.downloadAndInstall((event) => {
-        switch (event.event) {
-          case 'Started':
-            this.contentLength = event.data.contentLength ?? 0
-            this.status = 'downloading'
-            break
-          case 'Progress':
-            this.downloaded += event.data.chunkLength
-            break
-          case 'Finished':
-            this.status = 'installing'
-            break
-        }
-      })
+      const onProgress = new Channel<{ downloaded: number; total: number }>()
+      onProgress.onmessage = ({ downloaded, total }) => {
+        if (this.status !== 'downloading') return
+        this.downloaded = downloaded
+        this.contentLength = total
+        if (downloaded === total) this.status = 'installing'
+      }
+      await invoke('update_install', { onProgress })
       // On Windows the NSIS installer exits the app during install, so this
       // line is reached on every other target (Linux AppImage/.deb/.rpm and
       // macOS). Relaunch there; if it fails the update IS installed but the

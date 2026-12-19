@@ -144,7 +144,7 @@ describe('kick: channel status', () => {
         viewersCount: 77,
         // Kick leaves the time zone out; the value is UTC.
         startedAt: '2026-01-02T03:04:05Z',
-        thumbnailUrl: 'kickimg://localhost/thumbnail/11',
+        thumbnailUrl: 'ksimg://localhost/kick/thumbnail/11',
         avatarUrl: 'https://files.kick.com/images/user/22/a.webp',
         collabViewers: null,
         collabOthers: 0,
@@ -208,7 +208,7 @@ describe('kick: badges', () => {
 
   it('routes level badges through the cookie-free image scheme and refuses other hosts', () => {
     expect(kick.kickBadgeImage('https://ext.cdn.kick.com/chat/badges/level-12.png')).toBe(
-      'kickimg://localhost/badge/level-12.png',
+      'ksimg://localhost/kick/badge/level-12.png',
     )
     expect(kick.kickBadgeImage('https://elsewhere.example/chat/badges/a.png')).toBeNull()
     expect(kick.kickBadgeImage('https://ext.cdn.kick.com/chat/badges/../../a.png')).toBeNull()

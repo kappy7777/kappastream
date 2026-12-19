@@ -13,7 +13,6 @@ interface Frame {
 const host = vi.hoisted(() => ({
   opened: [] as {
     session: number
-    clientId: string
     channelId: number
     chatroomId: number
     send: (f: Frame) => void
@@ -40,7 +39,7 @@ vi.mock('@tauri-apps/api/core', () => ({
       host.opened.push({ ...(args as never as (typeof host.opened)[0]), send: (f) => channel.onmessage(f) })
       return undefined
     }
-    if (cmd === 'kick_realtime_close') {
+    if (cmd === 'socket_close') {
       host.closed.push(args.session as number)
       return undefined
     }
@@ -108,13 +107,12 @@ describe('ChatSession on Kick', () => {
     expect(session.messages).toHaveLength(1)
   })
 
-  it('reconnects under a new client id after the connection ends', async () => {
+  it('reconnects after the connection ends', async () => {
     host.opened[0].send({ type: 'open', refused: [] })
     host.opened[0].send({ type: 'closed', error: 'gone' })
     expect(session.status).not.toBe('connected')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(host.opened).toHaveLength(2)
-    expect(host.opened[1].clientId).not.toBe(host.opened[0].clientId)
   })
 
   it('closes the connection on dispose and ignores what still arrives', () => {

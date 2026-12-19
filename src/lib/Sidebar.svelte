@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { picture } from './outside'
   import { onMount, tick, untrack } from 'svelte'
   import {
     collabBadge,
@@ -590,7 +591,7 @@
               style="background: {info && info.avatarUrl ? 'transparent' : avatarBg(channelLabel(fav.name))}"
             >
               {#if avatarSrc(fav.status)}
-                <img src={avatarSrc(fav.status)} alt="" loading="lazy" />
+                <img src={picture(avatarSrc(fav.status))} alt="" loading="lazy" />
               {:else}
                 <span class="avatar-initial">{avatarInitial(channelLabel(fav.name))}</span>
               {/if}
@@ -598,7 +599,7 @@
             {#if collab}
               <span class="avatar-collab" use:tooltip={t('streamingTogether')} aria-hidden="true">
                 {#if collab.avatar}
-                  <img src={collab.avatar} alt="" loading="lazy" />
+                  <img src={picture(collab.avatar)} alt="" loading="lazy" />
                 {:else}
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path

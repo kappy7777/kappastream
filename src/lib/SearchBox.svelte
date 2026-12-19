@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { picture } from './outside'
   import type { SearchChannelResult } from './gql'
   import { searchAllChannels } from './channel-data'
   import { channelLabel, type Platform } from './channel-name'
@@ -268,7 +269,7 @@
               <img
                 class="search-opt-avatar"
                 data-platform={platformRing(r.login)}
-                src={r.avatarUrl}
+                src={picture(r.avatarUrl)}
                 alt=""
                 loading="lazy"
                 onerror={onAvatarError}

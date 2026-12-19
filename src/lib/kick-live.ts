@@ -7,7 +7,7 @@
  * nothing about a channel can have been missed.
  */
 
-import { connectKick, type KickConnection } from './kick-realtime'
+import { connect, type Connection } from './connection'
 
 export type KickLiveEvent =
   | { type: 'live'; title: string; startedAt: string; livestreamId: number | null }
@@ -66,10 +66,10 @@ interface Group {
   wanted: Set<number>
   /** What the open connection does cover. */
   covered: Set<number>
-  open: KickConnection | null
+  open: Connection | null
   openedAt: number
   /** A connection on its way, to replace `open` if there is one. */
-  opening: KickConnection | null
+  opening: Connection | null
   attempts: number
   retry: ReturnType<typeof setTimeout> | null
 }
@@ -145,7 +145,7 @@ export class KickLive {
   private connect(group: Group): void {
     group.opening?.close()
     const channelIds = [...group.wanted]
-    const connection = connectKick('kick_live_open', () => ({ channelIds }), {
+    const connection = connect('kick_live_open', () => ({ channelIds }), {
       onopen: (refused) => {
         const now = Date.now()
         const before = group.covered

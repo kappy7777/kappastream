@@ -53,7 +53,7 @@ vi.mock('@tauri-apps/api/core', () => ({
       setTimeout(() => onFrame?.onmessage({ type: 'open', refused: [] }), 10)
       return ''
     }
-    if (cmd === 'kick_realtime_close') {
+    if (cmd === 'socket_close') {
       host.closed.push(args.session ?? 0)
       return ''
     }

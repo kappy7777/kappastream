@@ -13,11 +13,7 @@
  *       "images": ["<vod>-high-0.jpg", … "-3.jpg"], "interval": 118,
  *       "quality": "high" } ]
  *
- * Image filenames are RELATIVE to the storyboard URL's directory. The CDN
- * sends no CORS headers, so the JSON itself is fetched through the ksvod
- * proxy (its host is already allowlisted — *.cloudfront.net); the strip
- * IMAGES are rendered as CSS background-images (CORS-exempt) straight from
- * the CDN (img-src allows the same hosts media-src already did).
+ * Image filenames are RELATIVE to the storyboard URL's directory.
  *
  * Shapes verified against the live endpoint. Pure logic only — unit-tested
  * in vod-extras.test.ts.

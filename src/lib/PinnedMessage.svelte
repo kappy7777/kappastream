@@ -19,6 +19,7 @@
   // moderator-chosen content: text nodes and <img src> only, never injected
   // as raw HTML (pinned-chat.test.ts guards that repo-wide).
 
+  import { picture } from './outside'
   import { renderMessage, type Emote } from './emotes'
   import { t } from './i18n/index.svelte'
   import LinkifiedText from './LinkifiedText.svelte'
@@ -115,7 +116,7 @@
           class="emote"
           class:emote--twitch={part.provider === 'twitch'}
           class:emote--kick={part.provider === 'kick'}
-          src={part.url}
+          src={picture(part.url)}
           alt={part.name}
           title={part.name}
           loading="lazy"

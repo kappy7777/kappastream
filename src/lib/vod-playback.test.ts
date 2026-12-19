@@ -67,7 +67,6 @@ async function makeController(): Promise<Harness> {
   })
   const backend = new HtmlVideoBackend(el)
   const controller = new V.VodPlaybackController({
-    proxyUrl: (u) => 'proxied:' + u,
     getBackend: () => backend,
   })
   return {
@@ -120,7 +119,7 @@ describe('VodPlaybackController — save', () => {
     h.el.currentTime = 120
     h.controller.save(null)
     const V = await import('./vod-playback.svelte.ts')
-    const bare = new V.VodPlaybackController({ proxyUrl: (u) => u, getBackend: () => null })
+    const bare = new V.VodPlaybackController({ getBackend: () => null })
     bare.save('v9')
     expect(h.vodPositions.get('v9')).toBeNull()
     expect(localStorage.getItem(STORAGE_KEYS.vodPositions)).toBeNull()
@@ -226,7 +225,7 @@ describe('VodPlaybackController — extras token', () => {
     expect(h.controller.mutedSpans).toEqual([{ startSec: 10, endSec: 20 }])
   })
 
-  it('routes the storyboard through the proxy; a token bump mid-fetch drops it', async () => {
+  it('requests the storyboard from the host; a token bump mid-fetch drops it', async () => {
     const h = (await makeController()) as Harness & { seekEnd: number }
     extras.handler = async () => ({
       chapters: [],
@@ -243,7 +242,7 @@ describe('VodPlaybackController — extras token', () => {
       const pending = h.controller.loadExtras('c')
       await new Promise((r) => setTimeout(r, 0))
       await new Promise((r) => setTimeout(r, 0))
-      expect(fetched).toEqual(['proxied:https://d.example/vod/storyboards/sb.json'])
+      expect(fetched).toEqual(['ksvod://localhost/d.example/vod/storyboards/sb.json'])
       h.controller.clearExtras() // mode change while the storyboard downloads
       releaseSb([{ width: 320, height: 180, cols: 10, rows: 10, count: 100, interval: 5, images: ['s-0.jpg'] }])
       await pending

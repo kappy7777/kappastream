@@ -8,10 +8,10 @@
 
 use std::time::Duration;
 
-use futures_util::StreamExt;
 use serde::Deserialize;
 
-use crate::resolve::parse_media_url;
+use super::client;
+use super::hosts::{self, checked_url};
 
 const MIN_TIMEOUT_MS: u64 = 1_000;
 const MAX_TIMEOUT_MS: u64 = 15_000;
@@ -22,37 +22,6 @@ const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 /// Marks a channel, video or clip id as Kick's. Twitch logins, video ids and
 /// clip slugs cannot contain a colon, so the two id spaces never meet.
 const KEY_PREFIX: &str = "kick:";
-
-#[derive(Clone)]
-pub struct KickClient {
-    /// Everything but the realtime socket. Kick answers 403 to a browser
-    /// User-Agent on HTTP/1.1, so this one negotiates HTTP/2.
-    pub(crate) api: reqwest::Client,
-    /// The websocket upgrade only exists in HTTP/1.1.
-    pub(crate) socket: reqwest::Client,
-}
-
-impl KickClient {
-    pub fn new() -> Result<Self, reqwest::Error> {
-        // The same browser identity as the Twitch transport, for the same
-        // reason (see gql::USER_AGENT). Neither client keeps cookies.
-        let builder = || {
-            reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .user_agent(crate::gql::USER_AGENT)
-                .connect_timeout(Duration::from_secs(10))
-        };
-        Ok(Self {
-            // All requests share one connection, so a dead one (suspend, a
-            // dropped NAT entry) has to be noticed before they pile up on it.
-            api: builder()
-                .http2_keep_alive_interval(Duration::from_secs(20))
-                .http2_keep_alive_timeout(Duration::from_secs(5))
-                .build()?,
-            socket: builder().http1_only().build()?,
-        })
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Ids
@@ -119,27 +88,6 @@ pub(crate) struct ClipRef<'a> {
 pub(crate) fn clip_ref(key: &str) -> Option<ClipRef<'_>> {
     let (slug, id) = key.strip_prefix(KEY_PREFIX)?.split_once('/')?;
     (is_slug_valid(slug) && is_clip_id_valid(id)).then_some(ClipRef { slug, id })
-}
-
-// ---------------------------------------------------------------------------
-// Hosts
-// ---------------------------------------------------------------------------
-
-/// Kick broadcasts through Amazon IVS. As with CloudFront for Twitch, the
-/// domain names the service and not its customer; the point of the check is
-/// to keep everything outside it out.
-pub(crate) fn is_live_media_host(host: &str) -> bool {
-    host.ends_with(".live-video.net")
-}
-
-pub(crate) fn is_stored_media_host(host: &str) -> bool {
-    host == "stream.kick.com" || host == "clips.kick.com"
-}
-
-/// Where profile pictures live.
-#[cfg(mpv_engine)]
-pub(crate) fn is_avatar_host(host: &str) -> bool {
-    host == "files.kick.com"
 }
 
 // ---------------------------------------------------------------------------
@@ -381,100 +329,48 @@ fn iso_utc(secs: i64) -> Option<String> {
 // Transport
 // ---------------------------------------------------------------------------
 
-/// Read a body without trusting its announced length.
-pub(crate) async fn read_capped(
-    response: reqwest::Response,
-    limit: usize,
-) -> Result<Vec<u8>, String> {
-    if response
-        .content_length()
-        .is_some_and(|length| length > limit as u64)
-    {
-        return Err("response too large".to_string());
-    }
-    let mut buf = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| format!("body: {error}"))?;
-        if buf.len().saturating_add(chunk.len()) > limit {
-            return Err("response too large".to_string());
-        }
-        buf.extend_from_slice(&chunk);
-    }
-    Ok(buf)
-}
-
-async fn read_text(response: reqwest::Response) -> Result<String, String> {
-    let body = read_capped(response, MAX_RESPONSE_BYTES).await?;
-    String::from_utf8(body).map_err(|_| "response was not UTF-8".to_string())
-}
-
-async fn get(
-    client: &reqwest::Client,
-    request: &KickRequest,
-    timeout: Duration,
-) -> Result<String, String> {
+async fn get(request: &KickRequest, timeout: Duration) -> Result<String, String> {
     let url = request.url().ok_or_else(|| "invalid request".to_string())?;
-    let response = client
+    let request = client::kick()
         .get(url)
         .timeout(timeout)
-        .header("accept", "application/json")
-        .send()
-        .await
-        .map_err(|error| format!("request: {}", error.without_url()))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("HTTP {}", status.as_u16()));
-    }
-    read_text(response).await
+        .header("accept", "application/json");
+    client::fetch_text(request, MAX_RESPONSE_BYTES).await
 }
 
 /// One read-only request to Kick, answered with the raw JSON text.
 #[tauri::command]
-pub async fn kick_fetch(
-    client: tauri::State<'_, KickClient>,
-    request: KickRequest,
-    timeout_ms: u64,
-) -> Result<String, String> {
+pub async fn kick_fetch(request: KickRequest, timeout_ms: u64) -> Result<String, String> {
     let timeout = Duration::from_millis(timeout_ms.clamp(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS));
-    get(&client.api, &request, timeout).await
+    get(&request, timeout).await
 }
 
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(12);
 
-async fn lookup(
-    client: &reqwest::Client,
-    request: KickRequest,
-) -> Result<serde_json::Value, String> {
-    let text = get(client, &request, LOOKUP_TIMEOUT).await?;
+async fn lookup(request: KickRequest) -> Result<serde_json::Value, String> {
+    let text = get(&request, LOOKUP_TIMEOUT).await?;
     serde_json::from_str(&text).map_err(|_| "unexpected response".to_string())
 }
 
 /// A past broadcast's master playlist.
-pub(crate) async fn video_master(
-    client: &reqwest::Client,
-    video: &VideoRef<'_>,
-) -> Result<url::Url, String> {
-    let body = lookup(
-        client,
-        KickRequest::Video {
-            channel_id: video.channel_id,
-            uuid: video.uuid.to_string(),
-        },
-    )
+pub(crate) async fn video_master(video: &VideoRef<'_>) -> Result<url::Url, String> {
+    let body = lookup(KickRequest::Video {
+        channel_id: video.channel_id,
+        uuid: video.uuid.to_string(),
+    })
     .await?;
     body["data"]["recording_url"]
         .as_str()
-        .and_then(|raw| parse_media_url(raw, is_stored_media_host))
+        .and_then(|raw| checked_url(raw, hosts::is_kick_stored))
         .ok_or_else(|| "This video is no longer available.".to_string())
 }
 
 /// A clip's media address (a playlist, or an MP4 for the oldest ones).
-pub(crate) async fn clip_media(client: &reqwest::Client, id: &str) -> Result<url::Url, String> {
-    let body = lookup(client, KickRequest::Clip { id: id.to_string() }).await?;
+pub(crate) async fn clip_media(id: &str) -> Result<url::Url, String> {
+    let body = lookup(KickRequest::Clip { id: id.to_string() }).await?;
     body["clip"]["clip_url"]
         .as_str()
-        .and_then(|raw| parse_media_url(raw, is_stored_media_host))
+        .and_then(|raw| checked_url(raw, hosts::is_kick_stored))
         .ok_or_else(|| "This clip is no longer available.".to_string())
 }
 
@@ -483,7 +379,7 @@ pub(crate) async fn clip_media(client: &reqwest::Client, id: &str) -> Result<url
 // ---------------------------------------------------------------------------
 
 /// What a realtime connection needs: where to connect and a guest token.
-pub(crate) struct RealtimeGrant {
+pub(super) struct RealtimeGrant {
     pub endpoint: url::Url,
     pub token: String,
 }
@@ -492,37 +388,22 @@ pub(crate) struct RealtimeGrant {
 /// into https for the upgrade request.
 fn realtime_endpoint(raw: &str) -> Option<url::Url> {
     let https = format!("https://{}", raw.strip_prefix("wss://")?);
-    parse_media_url(&https, |host| host.ends_with(".kick.com"))
+    checked_url(&https, |host| host.ends_with(".kick.com"))
 }
 
-async fn post(
-    client: &reqwest::Client,
-    url: String,
-    body: serde_json::Value,
-) -> Result<serde_json::Value, String> {
-    let response = client
+async fn post(url: String, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    let request = client::kick()
         .post(url)
         .timeout(LOOKUP_TIMEOUT)
         .header("accept", "application/json")
         .header("content-type", "application/json")
-        .body(body.to_string())
-        .send()
-        .await
-        .map_err(|error| format!("request: {}", error.without_url()))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("HTTP {}", status.as_u16()));
-    }
-    let text = read_text(response).await?;
+        .body(body.to_string());
+    let text = client::fetch_text(request, MAX_RESPONSE_BYTES).await?;
     serde_json::from_str(&text).map_err(|_| "unexpected response".to_string())
 }
 
-pub(crate) async fn guest_token(
-    client: &reqwest::Client,
-    client_id: &str,
-) -> Result<String, String> {
+pub(super) async fn guest_token(client_id: &str) -> Result<String, String> {
     let body = post(
-        client,
         format!("{WEB}/api/v1/realtime/auth/connection"),
         serde_json::json!({ "client_id": client_id }),
     )
@@ -534,12 +415,8 @@ pub(crate) async fn guest_token(
         .ok_or_else(|| "Kick returned no realtime token".to_string())
 }
 
-pub(crate) async fn realtime_grant(
-    client: &reqwest::Client,
-    client_id: &str,
-) -> Result<RealtimeGrant, String> {
+pub(super) async fn realtime_grant(client_id: &str) -> Result<RealtimeGrant, String> {
     let body = post(
-        client,
         format!("{WEB}/api/v1/realtime/connection"),
         serde_json::json!({
             "client": { "id": client_id, "type": "web" },
@@ -554,7 +431,7 @@ pub(crate) async fn realtime_grant(
         .filter(|c| c["provider"] == "centrifugo")
         .find_map(|c| realtime_endpoint(c["credentials"]["url"].as_str()?))
         .ok_or_else(|| "Kick returned no realtime server".to_string())?;
-    let token = guest_token(client, client_id).await?;
+    let token = guest_token(client_id).await?;
     Ok(RealtimeGrant { endpoint, token })
 }
 
@@ -623,17 +500,6 @@ mod tests {
         ] {
             assert_eq!(clip_ref(bad), None, "{bad}");
         }
-    }
-
-    #[test]
-    fn media_hosts_are_kicks_only() {
-        assert!(is_live_media_host("abc.euc11.playlist.live-video.net"));
-        assert!(!is_live_media_host("live-video.net"));
-        assert!(!is_live_media_host("evillive-video.net"));
-        assert!(is_stored_media_host("stream.kick.com"));
-        assert!(is_stored_media_host("clips.kick.com"));
-        assert!(!is_stored_media_host("kick.com"));
-        assert!(!is_stored_media_host("x.stream.kick.com"));
     }
 
     fn url_of(request: &str) -> Option<String> {

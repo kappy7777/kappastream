@@ -1,4 +1,5 @@
 import type { HlsConfig } from 'hls.js'
+import { stream } from './outside'
 
 // hls.js's documented default for liveSyncDurationCount (start ~3 segments
 // behind the live edge in normal live mode). Mirrored here as a named constant
@@ -7,18 +8,13 @@ export const LIVE_SYNC_DURATION_COUNT_DEFAULT = 3
 export const BACK_BUFFER_LENGTH = 30
 
 /**
- * Time-to-first-byte budget for fragment loads that ride the ksvod proxy.
- * The proxy buffers each whole segment before answering (Tauri's custom
- * protocol has no streaming response), so hls.js measures TTFB as the FULL
- * download — on a slow link that legitimately exceeds hls.js's 10 s
- * default, every segment "times out", retries from byte zero (while the
- * abandoned download keeps running proxy-side), and playback fails after
- * the retry budget. The budget sits just above the proxy's 30 s overall
- * timeout (PROXY_TIMEOUT in vod_proxy.rs) so a fetch that can complete in
- * time always gets the chance. Manifest loads are unaffected — their
- * default TTFB is already Infinity.
+ * Time-to-first-byte budget for segments. The host answers only once it has
+ * the whole segment, so hls.js measures the full download here. On a slow line
+ * that exceeds its default of 10 s, and every segment would time out and start
+ * over. The budget sits just above the host's own limit of 30 s (net/media.rs).
+ * Playlists need nothing: their default is already Infinity.
  */
-export const PROXIED_FRAG_TTFB_MS = 32_000
+export const FRAG_TTFB_MS = 32_000
 
 /**
  * Build the hls.js constructor config for a live Twitch stream.
@@ -39,11 +35,8 @@ export const PROXIED_FRAG_TTFB_MS = 32_000
  *     (`{...defaults, ...userConfig}`) which does NOT skip `undefined` — an
  *     explicit `undefined` overwrites the default instead of inheriting it.
  */
-export function buildHlsConfig(
-  lowLatency: boolean,
-  opts?: { proxied?: boolean; rewrite?: ((url: string) => string) | null },
-): Partial<HlsConfig> {
-  const config: Partial<HlsConfig> = {
+export function buildHlsConfig(lowLatency: boolean): Partial<HlsConfig> {
+  return {
     enableWorker: true,
     backBufferLength: BACK_BUFFER_LENGTH,
     lowLatencyMode: lowLatency,
@@ -51,24 +44,19 @@ export function buildHlsConfig(
     // in normal mode so the player has a comfortable buffer to smooth over
     // segment-load hiccups.
     liveSyncDurationCount: lowLatency ? 1 : LIVE_SYNC_DURATION_COUNT_DEFAULT,
-  }
-  if (opts?.proxied) {
     // The policy is written COMPLETE (hls.js merges user config over its
     // defaults with a shallow spread): every field below mirrors the
     // library default except the TTFB budget.
-    config.fragLoadPolicy = {
+    fragLoadPolicy: {
       default: {
-        maxTimeToFirstByteMs: PROXIED_FRAG_TTFB_MS,
+        maxTimeToFirstByteMs: FRAG_TTFB_MS,
         maxLoadTimeMs: 120_000,
         timeoutRetry: { maxNumRetry: 4, retryDelayMs: 0, maxRetryDelayMs: 0 },
         errorRetry: { maxNumRetry: 6, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
       },
-    }
+    },
+    // Every playlist, segment and key goes through the host. hls.js opens the
+    // request itself only when this has not.
+    xhrSetup: (xhr, url) => xhr.open('GET', stream(url), true),
   }
-  const rewrite = opts?.rewrite
-  if (rewrite) {
-    // hls.js opens the request itself only when this has not.
-    config.xhrSetup = (xhr, url) => xhr.open('GET', rewrite(url), true)
-  }
-  return config
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { picture } from './outside'
   import { onMount } from 'svelte'
   import { fetchCategoryStreams, fetchTopCategories, fetchTopStreams } from './channel-data'
   import type { Platform } from './channel-name'
@@ -244,7 +245,7 @@
               <button type="button" class="stream-card" onclick={() => onselect(s.login)}>
                 <div class="stream-card-thumb">
                   <img
-                    src={s.thumbnailUrl || ''}
+                    src={picture(s.thumbnailUrl)}
                     alt=""
                     width="320"
                     height="180"
@@ -260,7 +261,7 @@
                   <img
                     class="stream-card-avatar"
                     data-platform={platformRing(s.login)}
-                    src={s.avatarUrl || ''}
+                    src={picture(s.avatarUrl)}
                     alt=""
                     loading="lazy"
                     onerror={onThumbError}
@@ -295,7 +296,7 @@
               <button type="button" class="cat-card" onclick={() => openCategory(c)}>
                 <img
                   class="cat-card-box"
-                  src={c.boxArtUrl || ''}
+                  src={picture(c.boxArtUrl)}
                   alt={c.displayName}
                   width="144"
                   height="192"
@@ -329,7 +330,7 @@
               <button type="button" class="stream-card" onclick={() => onselect(s.login)}>
                 <div class="stream-card-thumb">
                   <img
-                    src={s.thumbnailUrl || ''}
+                    src={picture(s.thumbnailUrl)}
                     alt=""
                     width="320"
                     height="180"
@@ -345,7 +346,7 @@
                   <img
                     class="stream-card-avatar"
                     data-platform={platformRing(s.login)}
-                    src={s.avatarUrl || ''}
+                    src={picture(s.avatarUrl)}
                     alt=""
                     loading="lazy"
                     onerror={onThumbError}

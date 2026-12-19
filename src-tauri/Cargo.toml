@@ -20,21 +20,18 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 # In-app self-update. The `updater` feature is default-on so CI release builds
 # (AppImage/.deb/.rpm/NSIS) register the updater + process plugins. AUR builds
-# pass `--no-default-features`, which skips the `.plugin(...)` registration in
-# lib.rs — so the JS `check()` call rejects immediately and is swallowed
-# silently by the frontend, and no AUR user ever sees an update prompt (pacman
-# owns updates there; a second self-update path would fight it).
+# pass `--no-default-features`: there `update_check` answers "nothing" without
+# a request, and no AUR user ever sees an update prompt (pacman owns updates; a
+# second self-update path would fight it).
 #
-# Why the crates are NON-optional even though registration is feature-gated:
-# Tauri's capability validator (tauri-build) hard-errors if a capability
-# references a permission whose providing plugin is absent from the Cargo
-# dependency graph ("Permission updater:default not found"). So the crate must
-# remain in the graph for the schema to resolve. In release builds the
-# unregistered crates' code is unreferenced and dropped by the linker/LTO, so
-# the shipped AUR binary carries no updater runtime — only the build compiles it.
+# The process plugin is NON-optional even though its registration is
+# feature-gated: tauri-build hard-errors if a capability references a permission
+# whose providing plugin is absent from the dependency graph
+# ("Permission process:allow-restart not found"). In release builds without the
+# feature its code is unreferenced and dropped by the linker.
 [features]
 default = ["updater", "mpv-embed"]
-updater = []
+updater = ["dep:tauri-plugin-updater"]
 # Embedded-libmpv video engine (see src/mpv/mod.rs), for Linux and Windows.
 # In the default set: every release build there ships the engine and its
 # packaging carries libmpv — deb/rpm declare it in tauri.conf.json
@@ -67,13 +64,25 @@ serde = { version = "1.0", features = ["derive"] }
 # root to deserialize `plugins.updater` (and other plugin config) at build time.
 serde_json = "1"
 log = "0.4"
-tokio = { version = "1", features = ["process", "sync", "time"] }
-# http2 is for Kick, which refuses HTTP/1.1 from anything that presents itself
-# as a browser. The other clients opt out of it with http1_only().
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2"] }
+tokio = { version = "1", features = ["io-util", "net", "process", "sync", "time"] }
+# Everything below up to tokio-tungstenite is for src/net, which owns all
+# network code. http2 is for Kick, which refuses HTTP/1.1 from anything that
+# presents itself as a browser, and for hosts that serve many small files; socks
+# is for a proxy of that kind, taken from the environment or (Windows, macOS) the
+# system settings.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2", "gzip", "socks", "system-proxy"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-# Kick's chat socket. The TLS connection and the HTTP upgrade are reqwest's, so
-# only the framing comes from here.
+# The local gateway for mpv and streamlink: reqwest's own building blocks, used
+# from the server side.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "client-proxy", "client-proxy-system", "http1", "tokio"] }
+http-body-util = "0.1"
+tower-service = "0.3"
+bytes = "1"
+base64 = "0.22"
+getrandom = "0.4"
+# Chat sockets. The TLS connection and the HTTP upgrade are reqwest's, so only
+# the framing comes from here.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 rfd = "0.18"
 url = "2"
@@ -95,10 +104,9 @@ tauri-plugin-notification = "2.3.3"
 # while the window is hidden to the tray) surfaces the existing window and
 # exits the new process instead of starting a duplicate. Desktop-only.
 tauri-plugin-single-instance = "2"
-# In-app self-update (tauri-plugin-updater) + relaunch (tauri-plugin-process).
-# Non-optional so the capability schema resolves; registration is gated by the
-# `updater` feature in lib.rs (see the note above).
-tauri-plugin-updater = "2"
+# In-app self-update (src/net/updates.rs) + relaunch (tauri-plugin-process);
+# see the note at [features].
+tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-process = "2"
 tauri-plugin-window-state = "2.4.1"
 # Embedded libmpv engine (feature `mpv-embed`). Optional so default builds

@@ -9,29 +9,21 @@
 //! This side only transports: the page gets every event as it arrived and owns
 //! parsing and the reconnect policy, the way it does for Twitch.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use serde::Serialize;
 use tauri::ipc::Channel;
-use tauri::webview::{PageLoadEvent, PageLoadPayload};
 use tokio::time::{timeout, Instant};
-use tokio_tungstenite::tungstenite::handshake::{client::generate_key, derive_accept_key};
-use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::WebSocketStream;
 
-use crate::kick::{guest_token, is_uuid, realtime_grant, KickClient};
+use super::kick::{guest_token, realtime_grant};
+use super::sockets::{self, Frame, Socket, CONNECT_TIMEOUT};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The server pings every 25 s. Two missed pings mean the connection died
 /// without a close frame (suspend, a dropped NAT entry).
 const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 /// The guest token lasts 45 minutes; a new one goes in before that.
 const REFRESH_MARGIN: Duration = Duration::from_secs(120);
-const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 /// What to listen to on one connection.
 struct Plan {
@@ -88,22 +80,6 @@ impl Plan {
             events: LIVE_EVENTS,
         })
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Frame {
-    /// Connected, and every subscription answered. `refused` names the topics
-    /// the server turned down.
-    Open { refused: Vec<String> },
-    /// One event; `data` is its JSON text.
-    Event {
-        topic: String,
-        name: String,
-        data: String,
-    },
-    /// The connection ended and will not come back by itself.
-    Closed { error: String },
 }
 
 // ---------------------------------------------------------------------------
@@ -212,42 +188,6 @@ impl Subscriptions {
     }
 }
 
-type Socket = WebSocketStream<reqwest::Upgraded>;
-
-async fn open_socket(client: &reqwest::Client, endpoint: url::Url) -> Result<Socket, String> {
-    let key = generate_key();
-    let response = client
-        .get(endpoint)
-        .header("connection", "Upgrade")
-        .header("upgrade", "websocket")
-        .header("sec-websocket-version", "13")
-        .header("sec-websocket-key", &key)
-        .send()
-        .await
-        .map_err(|error| format!("kick realtime: {}", error.without_url()))?;
-    if response.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {
-        return Err(format!(
-            "kick realtime: HTTP {}",
-            response.status().as_u16()
-        ));
-    }
-    let accepted = response
-        .headers()
-        .get("sec-websocket-accept")
-        .is_some_and(|value| value.as_bytes() == derive_accept_key(key.as_bytes()).as_bytes());
-    if !accepted {
-        return Err("kick realtime: not a websocket".to_string());
-    }
-    let upgraded = response
-        .upgrade()
-        .await
-        .map_err(|error| format!("kick realtime: {}", error.without_url()))?;
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE_BYTES))
-        .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    Ok(WebSocketStream::from_raw_socket(upgraded, Role::Client, Some(config)).await)
-}
-
 async fn send(socket: &mut Socket, value: serde_json::Value) -> Result<(), String> {
     socket
         .send(Message::text(value.to_string()))
@@ -272,27 +212,23 @@ async fn receive(socket: &mut Socket) -> Result<Vec<Incoming>, String> {
 }
 
 /// Run one connection until it ends. Only ever returns the reason it ended.
-async fn run(
-    client: &KickClient,
-    plan: Plan,
-    client_id: &str,
-    emit: impl Fn(Frame) -> bool,
-) -> String {
-    match run_inner(client, plan, client_id, emit).await {
+async fn run(plan: Plan, client_id: &str, emit: impl Fn(Frame) -> bool) -> String {
+    match run_inner(plan, client_id, emit).await {
         Ok(()) => "kick realtime: the page is gone".to_string(),
         Err(error) => error,
     }
 }
 
 async fn run_inner(
-    client: &KickClient,
     plan: Plan,
     client_id: &str,
     emit: impl Fn(Frame) -> bool,
 ) -> Result<(), String> {
     let mut socket = timeout(CONNECT_TIMEOUT, async {
-        let grant = realtime_grant(&client.api, client_id).await?;
-        let mut socket = open_socket(&client.socket, grant.endpoint).await?;
+        let grant = realtime_grant(client_id).await?;
+        let mut socket = sockets::open(grant.endpoint)
+            .await
+            .map_err(|error| format!("kick realtime: {error}"))?;
         send(
             &mut socket,
             serde_json::json!({ "id": CONNECT_ID, "connect": { "token": grant.token, "name": "js" } }),
@@ -322,7 +258,7 @@ async fn run_inner(
         // every 25 s, well inside the margin.
         if refresh_at.is_some_and(|at| Instant::now() >= at) {
             refresh_at = None;
-            let token = guest_token(&client.api, client_id).await?;
+            let token = guest_token(client_id).await?;
             refresh_id += 1;
             send(
                 &mut socket,
@@ -368,114 +304,70 @@ async fn run_inner(
 // Commands
 // ---------------------------------------------------------------------------
 
-/// Keyed by webview label and the page's own number for the connection.
-type Sessions = HashMap<(String, u32), tauri::async_runtime::JoinHandle<()>>;
-
-fn sessions() -> MutexGuard<'static, Sessions> {
-    static SESSIONS: OnceLock<Mutex<Sessions>> = OnceLock::new();
-    SESSIONS
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+/// Kick wants every client to name itself. A lasting name would tie the visits
+/// together, so each connection makes one up (a random UUID).
+fn client_id() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).expect("random bytes from the system");
+    bytes[6] = bytes[6] & 0x0f | 0x40;
+    bytes[8] = bytes[8] & 0x3f | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
 }
 
-/// More than the favorites, the grid, the merged chats and a reconnect overlap
-/// can need.
-const MAX_SESSIONS: usize = 24;
-
-/// Start a connection. Everything that happens to it arrives on `on_frame`; one
-/// that could not be opened ends with `closed` too.
 fn open(
     webview: &tauri::Webview,
-    client: &KickClient,
     session: u32,
-    client_id: String,
     plan: Plan,
     on_frame: Channel<Frame>,
 ) -> Result<(), String> {
-    if !is_uuid(&client_id) {
-        return Err("invalid client id".to_string());
-    }
-    let key = (webview.label().to_string(), session);
-    let client = client.clone();
-    let mut sessions = sessions();
-    sessions.retain(|_, task| !task.inner().is_finished());
-    if let Some(previous) = sessions.remove(&key) {
-        previous.abort();
-    }
-    if sessions.len() >= MAX_SESSIONS {
-        return Err("too many Kick connections".to_string());
-    }
-    let task = tauri::async_runtime::spawn(async move {
-        let emit = |frame| on_frame.send(frame).is_ok();
-        let error = run(&client, plan, &client_id, emit).await;
-        let _ = on_frame.send(Frame::Closed { error });
-    });
-    sessions.insert(key, task);
-    Ok(())
+    sockets::keep(webview, session, on_frame, |frames| async move {
+        run(plan, &client_id(), |frame| frames.send(frame).is_ok()).await
+    })
 }
 
 /// Listen to one channel's chat.
 #[tauri::command]
 pub async fn kick_chat_open(
     webview: tauri::Webview,
-    client: tauri::State<'_, KickClient>,
     session: u32,
-    client_id: String,
     channel_id: u64,
     chatroom_id: u64,
     on_frame: Channel<Frame>,
 ) -> Result<(), String> {
     let plan = Plan::chat(channel_id, chatroom_id);
-    open(&webview, &client, session, client_id, plan, on_frame)
+    open(&webview, session, plan, on_frame)
 }
 
 /// Listen for up to 128 channels going live or offline.
 #[tauri::command]
 pub async fn kick_live_open(
     webview: tauri::Webview,
-    client: tauri::State<'_, KickClient>,
     session: u32,
-    client_id: String,
     channel_ids: Vec<u64>,
     on_frame: Channel<Frame>,
 ) -> Result<(), String> {
     let plan = Plan::live(&channel_ids).ok_or("invalid number of channels")?;
-    open(&webview, &client, session, client_id, plan, on_frame)
-}
-
-#[tauri::command]
-pub fn kick_realtime_close(webview: tauri::Webview, session: u32) {
-    if let Some(task) = sessions().remove(&(webview.label().to_string(), session)) {
-        task.abort();
-    }
-}
-
-/// A reloaded page cannot close the connections of the one before it.
-pub fn on_page_load(webview: &tauri::Webview, payload: &PageLoadPayload) {
-    if payload.event() == PageLoadEvent::Started {
-        close_all(webview.label());
-    }
-}
-
-pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
-    if matches!(event, tauri::WindowEvent::Destroyed) {
-        close_all(window.label());
-    }
-}
-
-fn close_all(label: &str) {
-    sessions().retain(|(owner, _), task| {
-        if owner == label {
-            task.abort();
-        }
-        owner != label
-    });
+    open(&webview, session, plan, on_frame)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_connection_has_a_name_of_its_own() {
+        let (a, b) = (client_id(), client_id());
+        assert!(crate::net::kick::is_uuid(&a) && a.as_bytes()[14] == b'4');
+        assert_ne!(a, b);
+    }
 
     #[test]
     fn an_empty_object_is_a_ping() {

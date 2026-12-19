@@ -5,7 +5,8 @@
   import { isTauri } from '@tauri-apps/api/core'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { PhysicalSize } from '@tauri-apps/api/dpi'
-  import { shouldRecoverStallAfterPause, toKsvodProxyUrl } from './lib/playback'
+  import { picture, stream, videoFile } from './lib/outside'
+  import { shouldRecoverStallAfterPause } from './lib/playback'
   import { bindMediaSessionPlayPause, type MediaSessionControls } from './lib/media-session'
   import { trackPlayback } from './lib/keep-awake'
   import { HtmlVideoBackend } from './lib/video-backend'
@@ -161,9 +162,9 @@
   // ks://pip-qualities when the main window's variant probe answers late.
   // An EMPTY list (clips — quality is fixed) hides the button entirely,
   // mirroring how the main player's gear treats clips. Switching is a REQUEST
-  // (ks://pip-quality): the main window owns the re-resolve (platform proxy
-  // routing, the unavailable→best fallback ladder, the per-channel quality
-  // preference) and the result comes back as a normal ks://pip-stream reload.
+  // (ks://pip-quality): the main window owns the re-resolve (the
+  // unavailable→best fallback ladder, the per-channel quality preference)
+  // and the result comes back as a normal ks://pip-stream reload.
   let pipQuality = $state('')
   let pipQualities = $state<string[]>([])
   let qualityMenuOpen = $state(false)
@@ -236,23 +237,14 @@
     // A new source implies the user wants playback; clear stale pause-intent.
     playback.userPaused = false
     if (typeof vodId === 'string' && vodId && live !== true) {
-      void loadVodExtras(vodId, gen, url)
+      void loadVodExtras(vodId, gen)
     }
 
     // The mp4 branch stays hand-written: it is pure policy (gesture
     // handling, no error overlay), and a paused clip must never be touched
     // by the live stall recovery.
     if (mediaKind === 'mp4') {
-      videoEl.src = url
-      videoEl
-        .play()
-        .then(() => {
-          loading = false
-        })
-        .catch(() => {
-          needsGesture = true
-          loading = false
-        })
+      void playFile(url, gen)
       return
     }
 
@@ -296,6 +288,26 @@
     }
     errorMsg = t('pip_hlsNotSupported')
     loading = false
+  }
+
+  async function playFile(url: string, gen: number): Promise<void> {
+    let src: string
+    try {
+      src = await videoFile(url)
+    } catch {
+      if (gen !== playback.generation) return
+      errorMsg = t('pip_streamError')
+      loading = false
+      return
+    }
+    if (!videoEl || gen !== playback.generation) return
+    videoEl.src = src
+    try {
+      await videoEl.play()
+    } catch {
+      if (gen === playback.generation) needsGesture = true
+    }
+    if (gen === playback.generation) loading = false
   }
 
   // Seek to the handed-off resume position once the seekable range covers
@@ -435,12 +447,7 @@
    *  nothing has to be streamed across after the fact. The generation guard
    *  mirrors the load token: a slow response for a superseded source is
    *  dropped, not applied to whatever replaced it. */
-  async function loadVodExtras(vodId: string, gen: number, mediaUrl: string): Promise<void> {
-    // The storyboard JSON rides the ksvod proxy (the VOD CDN sends no CORS);
-    // the strip IMAGES are plain background-images straight from the CDN,
-    // CORS-exempt. The proxy form is derived from the media URL this window
-    // received, which the main window already rewrote for this platform.
-    const windowsForm = mediaUrl.startsWith('http://ksvod.localhost/')
+  async function loadVodExtras(vodId: string, gen: number): Promise<void> {
     let extras
     try {
       extras = await fetchVideoExtras(vodId)
@@ -454,7 +461,7 @@
     const url = extras.seekPreviewsUrl
     if (!url) return
     try {
-      const res = await fetch(toKsvodProxyUrl(url, windowsForm))
+      const res = await fetch(stream(url))
       if (!res.ok) return
       const sb = parseStoryboard(await res.json(), url)
       if (gen !== playback.generation) return
@@ -908,8 +915,9 @@
             {#if hoverThumb}
               <div
                 class="pip-seek-thumb"
-                style="width: {storyboard?.width}px; height: {storyboard?.height}px; background-image: url('{hoverThumb.url}'); background-size: {(storyboard?.cols ??
-                  1) * (storyboard?.width ?? 0)}px {(storyboard?.rows ?? 1) *
+                style="width: {storyboard?.width}px; height: {storyboard?.height}px; background-image: url('{picture(
+                  hoverThumb.url,
+                )}'); background-size: {(storyboard?.cols ?? 1) * (storyboard?.width ?? 0)}px {(storyboard?.rows ?? 1) *
                   (storyboard?.height ?? 0)}px; background-position: {hoverThumb.x}px {hoverThumb.y}px;"
                 aria-hidden="true"
               ></div>

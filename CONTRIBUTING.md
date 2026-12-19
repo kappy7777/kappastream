@@ -45,7 +45,7 @@ no-account, no-tracking native Twitch viewer). Before opening one:
 
 2. **Keep the no-auth posture.** Don't add Twitch login, OAuth, calls to
    the Helix/Kraken APIs, or a registered app `client_id`. The anonymous
-   GQL transport (`gql_fetch` in `src-tauri/src/gql.rs`) already pins
+   GQL transport (`gql_fetch` in `src-tauri/src/net/twitch.rs`) already pins
    Twitch's public web Client-ID in the native binary — keep it that
    way. The whole point is that the app is anonymous read-only and holds
    no Twitch credentials. If your change seems to need auth, open an

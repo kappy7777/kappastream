@@ -443,8 +443,8 @@ export class MpvBackend implements VideoBackend {
   }
 
   /**
-   * Load a media URL on the native engine (shows the surface). The URL must
-   * be the STREAMLINK-RESOLVED one — no ksvod proxy (mpv is not a browser).
+   * Load a media URL, as resolved by the host, on the native engine (shows
+   * the surface).
    */
   async load(url: string, opts: MpvLoadOptions): Promise<{ ok: true } | { ok: false; error: string }> {
     // A new file invalidates the previous one's mirrors. Until the engine

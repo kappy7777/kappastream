@@ -26,7 +26,8 @@
   import { updateStore } from './lib/update.svelte.ts'
   import { settings } from './lib/settings.svelte.ts'
   import { STORAGE_KEYS } from './lib/storage-keys'
-  import { liveSourceUrl, toKsvodProxyUrl, shouldRecoverStallAfterPause } from './lib/playback'
+  import { picture, videoFile } from './lib/outside'
+  import { shouldRecoverStallAfterPause } from './lib/playback'
   import { channelLabel, channelPageUrl, platformOf } from './lib/channel-name'
   import { PLATFORM_NAMES, platformRing, platformTag } from './lib/platform-mark'
   import { PlaybackSession, resolveLiveStream } from './lib/playback-session.svelte'
@@ -102,30 +103,8 @@
   import { CHAT_SIZE_MAX, CHAT_SIZE_MIN, nextChatSize } from './lib/chat-size'
   import { mentionMatcher } from './lib/mention'
 
-  // Tauri v2 webview origin differs by engine, and that changes whether a
-  // DIRECT cross-origin XHR (hls.js fetching a live manifest) is allowed:
-  //   Linux/macOS (WebKit) -> origin `tauri://localhost` (opaque scheme;
-  //     WebKit is lenient about cross-origin XHR from a non-http origin, so
-  //     the live CDN can be hit directly without CORS).
-  //   Windows   (WebView2) -> origin `http://tauri.localhost` (a real origin;
-  //     Chromium enforces CORS strictly). Twitch's live weaver playlist does
-  //     not reliably send Access-Control-Allow-Origin, so a direct manifest
-  //     GET fails with `networkError (manifestLoadError)`.
-  // Fix: on Windows the live manifest (and its segments) are routed through
-  // the ksvod Rust proxy (fetch via reqwest + CORS header), exactly like VODs.
-  // VODs always go through the proxy on every platform; clips use native
-  // <video> (CORS-exempt). See toKsvodProxyUrl / attachStream.
-  //
-  // `isWindows` is the switch that picks the routing above. It is resolved
-  // AUTHORITATIVELY from the Rust binary's compile-time target via the
-  // `target_os` command (std::env::consts::OS) — NOT from navigator.userAgent:
-  // WebView2's UA is Chromium's and is not contractually stable, and this
-  // codebase already overrides the UA for GQL, so a substring match was the
-  // wrong tool for a load-bearing switch whose failure is silent and total
-  // (manifestLoadError). isTauri() can't substitute either — it's true on both
-  // Linux and Windows, so it can't tell the engines apart. Resolved once on
-  // mount; every use site (attachStream, PiP, the proxy prefix in
-  // toKsvodProxyUrl) is user-triggered and runs after that resolves.
+  // From the Rust binary's compile-time target (the `target_os` command), not
+  // from the user agent, which WebView2 does not keep stable.
   let isWindows = $state(false)
 
   // Whether the external-player handoff exists on this build: false inside
@@ -383,14 +362,10 @@
 
   // VOD playback support (scrub-bar extras, resume machinery, position
   // save/restore, the resume bar) lives in VodPlaybackController — extracted
-  // from App.svelte; only the player lifecycle itself stays here. The
-  // proxyUrl/getBackend indirection keeps the controller platform- and
-  // engine-agnostic (it rewrites storyboard JSON reads through the ksvod
-  // proxy and reads the playback backend's position at call time).
+  // from App.svelte; only the player lifecycle itself stays here. getBackend
+  // keeps the controller engine-agnostic: it reads the playback backend's
+  // position at call time.
   const vodCtl = new VodPlaybackController({
-    // Reads isWindows at call time (the shared helper is pure and takes the
-    // flag as an argument) — same reactivity as the old local function.
-    proxyUrl: (httpsUrl: string) => toKsvodProxyUrl(httpsUrl, isWindows),
     getBackend: () => videoBackend,
   })
   function currentVodId(): string | null {
@@ -680,7 +655,7 @@
   }
   $effect(() => {
     const meta = mediaMetadata()
-    setMediaSessionMetadata(meta.title, meta.artUrl)
+    void setMediaSessionMetadata(meta.title, meta.artUrl)
   })
 
   // Native-engine media keys are served by the Rust MPRIS service, and it
@@ -1056,8 +1031,8 @@
   // The playback engine — hls.js attach / manifest timeout / stall recovery /
   // teardown / the resolve_stream transport — lives in the shared
   // PlaybackSession (lib/playback-session.svelte.ts), the same class every
-  // multi-view tile runs on. App keeps only POLICY: which URL to load (the
-  // Windows ksvod routing), the playerStatus transitions, VOD callbacks and
+  // multi-view tile runs on. App keeps only POLICY: which URL to load,
+  // the quality fallbacks, the playerStatus transitions, VOD callbacks and
   // the PiP handoff.
   const playbackSession = new PlaybackSession()
 
@@ -1844,9 +1819,8 @@
       return { ok: false, error: 'stale stream request' }
     }
 
-    // Native engine: the RAW resolved URL — mpv fetches it itself (no
-    // browser, no CORS, no ksvod proxy). A failed load falls through to the
-    // HTML path for THIS item (toast + toggle stays on).
+    // Native engine first. A failed load falls through to the HTML path for
+    // THIS item (toast + toggle stays on).
     const mpv = mpvSelected ? mpvBackend : null
     if (mpv) {
       const seq = ++mpvLoadSeq
@@ -1873,25 +1847,11 @@
     if (token !== loadToken) return { ok: false, error: 'stale stream request' }
     if (!videoEl) return { ok: false, error: 'no video element' }
 
-    // On Windows the live manifest must go through the ksvod proxy (Chromium
-    // WebView2 enforces CORS on the real `http://tauri.localhost` origin and
-    // Twitch's live CDN doesn't send CORS headers — a direct GET fails with a
-    // manifestLoadError). Linux keeps the direct fetch (lower latency; WebKit
-    // allows it). macOS (WKWebView, `tauri://localhost`) shares WebKit's CORS
-    // model with WebKitGTK, so it falls into this same non-Windows / direct-
-    // fetch branch by default. If live playback ever fails on macOS with a
-    // manifestLoadError, the fix is to also route macOS through the proxy:
-    // `(isWindows || os === 'macos')` here and at the PiP mirror below. The
-    // ksvod scheme FORM is unaffected (macOS already uses `ksvod://localhost/`,
-    // same as Linux — see toKsvodProxyUrl). See isWindows. Kick always takes
-    // the proxy (liveSourceUrl).
-    const sourceUrl = liveSourceUrl(url, channel, isWindows)
-
     const current = () => isCurrentStream(generation, channel, q)
     if (Hls.isSupported()) {
       return await playbackSession.attachHls({
         video: videoEl,
-        url: sourceUrl,
+        url,
         lowLatency: settings.lowLatency,
         isCurrent: current,
         onManifestParsed: () => {
@@ -1913,7 +1873,7 @@
     }
 
     if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-      return await playbackSession.attachNative(videoEl, sourceUrl, {
+      return await playbackSession.attachNative(videoEl, url, {
         isCurrent: current,
         errorPrefix: 'native HLS play failed: ',
         onPlayed: () => {
@@ -2027,14 +1987,11 @@
     if (attach.ok) {
       // Hand the resolved playlist URL to the PiP controller. If the floating
       // window is open it reloads; otherwise it is ready for the next open.
-      // Mirror attachStream: route through the ksvod proxy on Windows so the
-      // PiP WebView2 can load the manifest (it would hit the same CORS block).
-      const pipUrl = liveSourceUrl(resolved.url, channel, isWindows)
       // isLive gates PiP's stall recovery (never force-seek a VOD/clip);
       // lowLatency rides along so the floating window's hls.js config always
       // matches the playlist this resolve just produced.
       pipController.setStream({
-        url: pipUrl,
+        url: resolved.url,
         channel,
         quality: q,
         isLive: playback.kind === 'live',
@@ -2073,8 +2030,8 @@
 
   // Quality switching for the floating PiP window (ks://pip-quality). The
   // re-resolve happens HERE, never in the floating window: only this side
-  // knows the platform proxy routing, the per-channel quality preference,
-  // and the unavailable→best fallback ladder. The result goes back as a
+  // knows the per-channel quality preference and the unavailable→best
+  // fallback ladder. The result goes back as a
   // normal ks://pip-stream reload; the main player is NOT touched (it is
   // stopped while PiP owns the stream) — but main's `quality` selection
   // updates anyway, so the resume-on-close and the live per-channel
@@ -2113,10 +2070,8 @@
       }
       return
     }
-    // Mirror loadStream's PiP routing: through the ksvod proxy on Windows so
-    // the floating WebView2 can fetch the manifest.
     pipController.setStream({
-      url: liveSourceUrl(resolved.url, channel, isWindows),
+      url: resolved.url,
       channel,
       quality: q,
       isLive: true,
@@ -2145,7 +2100,7 @@
       return
     }
     pipController.setStream({
-      url: toKsvodProxyUrl(raw.url, isWindows),
+      url: raw.url,
       channel: channelJoined ?? '',
       quality: q,
       isLive: false,
@@ -2438,7 +2393,9 @@
     if (!videoEl) return { ok: false, error: 'no video element' }
     teardownPlayer()
     try {
-      videoEl.src = url
+      const src = await videoFile(url)
+      if (!isCurrent()) return { ok: false, error: 'stale stream request' }
+      videoEl.src = src
       await videoEl.play()
       return { ok: true }
     } catch (err) {
@@ -2446,8 +2403,7 @@
     }
   }
 
-  // (The ksvod URL rewrite is the shared toKsvodProxyUrl in lib/playback.ts;
-  // VOD resume / save / restore / extras all live in vodCtl — the
+  // (VOD resume / save / restore / extras all live in vodCtl — the
   // VodPlaybackController near the top of this file.)
 
   // Returns whether THIS load is still the current one when it finishes
@@ -2496,8 +2452,7 @@
       return true
     }
     playerStatus = 'loading'
-    // Native engine: the RAW cloudfront/ttvnw URL (no proxy — mpv fetches it
-    // itself) with the resume position as mpv's `start` load option. A fresh
+    // Native engine, with the resume position as mpv's `start` load option. A fresh
     // load without an explicit startAt resumes from the saved checkpoint,
     // mirroring the HTML path's vodCtl.restore.
     const mpv = mpvSelected ? mpvBackend : null
@@ -2529,7 +2484,7 @@
         // keeps it too.
         if (channelJoined && (!pipController.isOpen || !mainStoppedForPip))
           pipController.setStream({
-            url: toKsvodProxyUrl(raw.url, isWindows),
+            url: raw.url,
             channel: channelJoined,
             quality: q,
             isLive: false,
@@ -2540,14 +2495,7 @@
       }
       toast(t('toast_mpvEngineFailed', { error: attach.error }))
     }
-    // Rewrite the cloudfront/ttvnw URL through the ksvod proxy: the VOD CDN
-    // doesn't send CORS headers so hls.js's XHR is blocked. The ksvod scheme
-    // is handled by a Rust URI-scheme protocol (vod_proxy.rs) that fetches via
-    // reqwest and adds Access-Control-Allow-Origin. Relative segment URLs in
-    // the manifest resolve against the ksvod base URL automatically. The exact
-    // scheme form differs per platform (see toKsvodProxyUrl).
-    const proxyUrl = toKsvodProxyUrl(raw.url, isWindows)
-    const attach = await attachMediaHls(proxyUrl, () => token === loadToken)
+    const attach = await attachMediaHls(raw.url, () => token === loadToken)
     if (token !== loadToken) return false
     if (attach.ok) {
       playerStatus = 'playing'
@@ -2556,7 +2504,7 @@
       if (channelJoined && (!pipController.isOpen || !mainStoppedForPip)) {
         const pipStart = startAt ?? vodPositions.get(videoId)?.position ?? 0
         pipController.setStream({
-          url: proxyUrl,
+          url: raw.url,
           channel: channelJoined,
           quality: q,
           isLive: false,
@@ -2660,11 +2608,10 @@
     // except for the oldest.
     const clipIsHls = new URL(raw.url).pathname.endsWith('.m3u8')
     const pipClip = {
-      url: clipIsHls ? toKsvodProxyUrl(raw.url, isWindows) : raw.url,
+      url: raw.url,
       quality: 'best',
       mediaKind: clipIsHls ? ('hls' as const) : ('mp4' as const),
     }
-    // Native engine: the resolved URL directly.
     const mpv = mpvSelected ? mpvBackend : null
     if (mpv) {
       const seq = ++mpvLoadSeq
@@ -2696,9 +2643,7 @@
       toast(t('toast_mpvEngineFailed', { error: attach.error }))
     }
     const current = () => token === loadToken
-    const attach = clipIsHls
-      ? await attachMediaHls(toKsvodProxyUrl(raw.url, isWindows), current)
-      : await attachClipMp4(raw.url, current)
+    const attach = clipIsHls ? await attachMediaHls(raw.url, current) : await attachClipMp4(raw.url, current)
     if (token !== loadToken) return
     if (attach.ok) {
       playerStatus = 'playing'
@@ -3555,7 +3500,6 @@
     {/if}
     {#if multiView}
       <MultiView
-        {isWindows}
         {chatSize}
         {mpvAvailable}
         {zoomK}
@@ -3725,11 +3669,16 @@
                       {#if (activeStatus.state === 'live' || activeStatus.state === 'offline') && activeStatus.avatarUrl}
                         {@const collab = activeCollab}
                         <span class="stream-info-avatar-wrap">
-                          <img class="stream-info-avatar" data-platform={ring} src={activeStatus.avatarUrl} alt="" />
+                          <img
+                            class="stream-info-avatar"
+                            data-platform={ring}
+                            src={picture(activeStatus.avatarUrl)}
+                            alt=""
+                          />
                           {#if collab}
                             <span class="stream-info-avatar-collab" aria-hidden="true">
                               {#if collab.avatar}
-                                <img src={collab.avatar} alt="" loading="lazy" />
+                                <img src={picture(collab.avatar)} alt="" loading="lazy" />
                               {:else}
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
                                   <path
@@ -3764,11 +3713,16 @@
                       {#if activeStatus.avatarUrl}
                         {@const collab = activeCollab}
                         <span class="stream-info-avatar-wrap">
-                          <img class="stream-info-avatar" data-platform={ring} src={activeStatus.avatarUrl} alt="" />
+                          <img
+                            class="stream-info-avatar"
+                            data-platform={ring}
+                            src={picture(activeStatus.avatarUrl)}
+                            alt=""
+                          />
                           {#if collab}
                             <span class="stream-info-avatar-collab" aria-hidden="true">
                               {#if collab.avatar}
-                                <img src={collab.avatar} alt="" loading="lazy" />
+                                <img src={picture(collab.avatar)} alt="" loading="lazy" />
                               {:else}
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
                                   <path
@@ -3812,7 +3766,7 @@
                         <img
                           class="stream-info-avatar stream-info-avatar--offline"
                           data-platform={ring}
-                          src={activeStatus.avatarUrl}
+                          src={picture(activeStatus.avatarUrl)}
                           alt=""
                         />
                       {/if}

@@ -1,5 +1,5 @@
-// One chat connection: Twitch IRC, or Kick's chat for a `kick:` channel (the
-// host holds that socket, see kick-chat.ts). Used by BOTH chat surfaces:
+// One chat connection: Twitch IRC, or Kick's chat for a `kick:` channel. The
+// host holds the socket (connection.ts). Used by BOTH chat surfaces:
 //  - Multi-view keeps a SEPARATE ChatSession per source (each open tile, plus
 //    a headless one per chat-only merged member) so switching chat tabs never
 //    loses scrollback and each channel's ROOMSTATE / moderation / badges are
@@ -42,6 +42,7 @@ import {
   type Emote,
   type RenderedMessagePart,
 } from './emotes'
+import { connect, type Connection, type ConnectionHandlers } from './connection'
 import { fetchChannelBadges } from './channel-data'
 import { platformOf } from './channel-name'
 import { fetchKickChatroom } from './kick'
@@ -86,7 +87,6 @@ const MAX_BUFFER = 500
 // buffer holds the trim at this higher ceiling instead and trims back to
 // MAX_BUFFER once the pane follows the bottom again.
 const MAX_BUFFER_HELD = 2000
-const IRC_URL = 'wss://irc-ws.chat.twitch.tv:443'
 // Reconnect backoff: 1 s doubling to a 30 s cap — and retries FOREVER. Chat
 // is core, so an outage longer than the backoff keeps retrying at the cap
 // (the window 'online' event below short-circuits it the moment the network
@@ -98,27 +98,6 @@ const RECONNECT_MAX_MS = 30_000
 // 'connecting' to 'disconnected' so the UI can say the connection is LOST —
 // while the retries themselves continue exactly as before.
 const RECONNECT_DISCONNECTED_ATTEMPTS = 10
-// Twitch PINGs the client roughly every 5 minutes. A socket that goes quiet
-// may simply have died without a close frame (system suspend, NAT drop):
-// past ~60 s of silence a liveness probe PINGs the server, and a socket
-// that cannot draw one line within the probe window is detached and
-// reconnected at once. The 6-minute silence deadline below remains as the
-// last-resort backstop — without the probe, a silently-dead socket left the
-// pane showing a live-looking chat that was frozen forever.
-const PROBE_SILENCE_MS = 60_000
-const PROBE_TIMEOUT_MS = 10_000
-const IRC_SILENCE_MS = 6 * 60_000
-const WATCHDOG_TICK_MS = 30_000
-
-function randomUsername(): string {
-  return (
-    'justinfan' +
-    Math.floor(Math.random() * 1_000_000)
-      .toString()
-      .padStart(6, '0')
-  )
-}
-
 export class ChatSession {
   readonly channel: string
   private readonly opts: ChatSessionOptions
@@ -130,18 +109,13 @@ export class ChatSession {
   /** Per-channel custom subscriber/founder badge art (setID -> {version -> uuid}). */
   badgeOverride: Record<string, Record<string, string>> | null = $state(null)
 
-  private socket: WebSocket | null = null
-  /** The Kick counterpart of `socket`; at most one of the two is set. */
-  private kick: { close: () => void } | null = null
+  private connection: Connection | null = null
   // Kick publishes some notices on two of the subscribed channels.
   private seenNotices: string[] = []
   private generation = 0
   private reconnectAttempts = 0
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  private probeTimer: ReturnType<typeof setTimeout> | null = null
   private emoteAbort: AbortController | null = null
-  private lastLineAt = 0
-  private watchdogTimer: ReturnType<typeof setInterval> | null = null
   private onlineListener: (() => void) | null = null
   // Third-party emote map for the renderer. Public + $state so the pinned-
   // message banner — which renders through renderMessage at render time —
@@ -178,15 +152,12 @@ export class ChatSession {
     void this.loadEmotes(gen, this.emoteAbort.signal)
     void this.loadBadges(gen)
     this.openSocket(gen)
-    // Reconnect at once when the network comes back (the backoff may be
-    // sitting at its 30 s cap) and keep an eye on a silently-dead socket.
-    // Registered once for the session's lifetime; removed in dispose().
+    // Reconnect at once when the network comes back: the backoff may be
+    // sitting at its 30 s cap. Registered once for the session's lifetime;
+    // removed in dispose().
     if (!this.onlineListener) {
       this.onlineListener = () => this.reconnectNow()
       window.addEventListener('online', this.onlineListener)
-    }
-    if (this.watchdogTimer == null) {
-      this.watchdogTimer = setInterval(() => this.checkSilence(), WATCHDOG_TICK_MS)
     }
   }
 
@@ -200,26 +171,12 @@ export class ChatSession {
    */
   closeSocket(): void {
     this.reconnectAttempts = 0
-    this.clearProbe()
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
     }
-    if (this.socket) {
-      const ws = this.socket
-      this.socket = null
-      ws.onclose = null
-      ws.onerror = null
-      ws.onmessage = null
-      ws.onopen = null
-      try {
-        ws.close()
-      } catch {
-        /* ignore */
-      }
-    }
-    this.kick?.close()
-    this.kick = null
+    this.connection?.close()
+    this.connection = null
     this.status = 'idle'
   }
 
@@ -232,30 +189,18 @@ export class ChatSession {
       window.removeEventListener('online', this.onlineListener)
       this.onlineListener = null
     }
-    if (this.watchdogTimer) {
-      clearInterval(this.watchdogTimer)
-      this.watchdogTimer = null
-    }
     this.closeSocket()
   }
 
-  /** Reconnect immediately (network came back mid-backoff). A socket that
-   *  is still set is kept only if it proves it is alive — suspend/resume
-   *  can kill a socket without a close frame, and without the probe this
-   *  early return made the 'online' event a no-op until the watchdog's
-   *  6-minute deadline. */
+  /** The network came back. A connection that looks open has most likely died
+   *  with the old one, which the host notices only after a minute of silence,
+   *  and a fresh one is cheap. */
   private reconnectNow(): void {
     if (this.disposed || this.status === 'idle') return
-    if (this.socket) {
-      if (this.status === 'connected') this.startProbe()
-      return
-    }
-    if (this.kick) {
-      // The host notices a dead connection only after missed pings, and has no
-      // probe; a fresh one is cheap.
+    if (this.connection) {
       if (this.status !== 'connected') return
-      this.kick.close()
-      this.kick = null
+      this.connection.close()
+      this.connection = null
     }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
@@ -264,72 +209,6 @@ export class ChatSession {
     this.reconnectAttempts = 0
     this.status = 'connecting'
     this.openSocket(this.generation)
-  }
-
-  /** Ask a connected socket to prove it is alive: PING the server and
-   *  expect any line (the PONG counts) within the probe window. One probe
-   *  in flight at a time; everything is generation- and socket-guarded and
-   *  cleaned up in dispose() via closeSocket(). */
-  private startProbe(): void {
-    if (this.disposed || this.probeTimer || !this.socket) return
-    const ws = this.socket
-    const gen = this.generation
-    try {
-      ws.send('PING :tmi.twitch.tv')
-    } catch {
-      this.detachAndReconnect(ws)
-      return
-    }
-    this.probeTimer = setTimeout(() => {
-      this.probeTimer = null
-      if (this.disposed || gen !== this.generation || this.socket !== ws) return
-      this.detachAndReconnect(ws)
-    }, PROBE_TIMEOUT_MS)
-  }
-
-  private clearProbe(): void {
-    if (this.probeTimer) {
-      clearTimeout(this.probeTimer)
-      this.probeTimer = null
-    }
-  }
-
-  /** Null a socket that died without a close frame and reconnect at once.
-   *  close() is deliberately not called — on a dead peer it can sit
-   *  unanswered, and the reconnect must not wait for an onclose that never
-   *  comes. Nulling the handlers first means the dead socket cannot drive
-   *  anything on its way out. */
-  private detachAndReconnect(ws: WebSocket): void {
-    if (this.socket === ws) this.socket = null
-    ws.onopen = null
-    ws.onmessage = null
-    ws.onerror = null
-    ws.onclose = null
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer)
-      this.reconnectTimer = null
-    }
-    this.reconnectAttempts = 0
-    this.status = 'connecting'
-    this.openSocket(this.generation)
-  }
-
-  /** Probe — and past the hard deadline, close — a socket that went silent
-   *  without a close frame. */
-  private checkSilence(): void {
-    if (this.status !== 'connected' || !this.socket) return
-    const silentFor = Date.now() - this.lastLineAt
-    if (silentFor >= IRC_SILENCE_MS) {
-      const ws = this.socket
-      try {
-        ws.close()
-      } catch {
-        this.socket = null
-        this.scheduleReconnect(this.generation)
-      }
-      return
-    }
-    if (silentFor >= PROBE_SILENCE_MS) this.startProbe()
   }
 
   private scheduleReconnect(gen: number): void {
@@ -350,73 +229,31 @@ export class ChatSession {
 
   private openSocket(gen: number): void {
     if (gen !== this.generation || this.disposed) return
-    if (platformOf(this.channel) === 'kick') {
-      this.openKick(gen)
-      return
-    }
-    this.clearProbe() // a probe armed on the socket being replaced is moot
-    let ws: WebSocket
-    try {
-      ws = new WebSocket(IRC_URL)
-    } catch {
-      this.scheduleReconnect(gen)
-      return
-    }
-    this.socket = ws
-    const nick = randomUsername()
-
-    ws.onopen = () => {
-      if (gen !== this.generation || this.socket !== ws || this.disposed) {
-        try {
-          ws.close()
-        } catch {
-          /* ignore */
-        }
-        return
-      }
-      ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands')
-      ws.send('NICK ' + nick)
-      ws.send('JOIN #' + this.channel)
-      this.reconnectAttempts = 0
-      this.lastLineAt = Date.now()
-      this.status = 'connected'
-    }
-    ws.onmessage = (ev) => {
-      if (gen === this.generation && this.socket === ws && !this.disposed) {
-        this.lastLineAt = Date.now()
-        this.clearProbe() // any line — the PONG included — proves liveness
-        this.handleRaw(ev.data as string, ws)
-      }
-    }
-    ws.onerror = () => {
-      /* let onclose drive reconnect */
-    }
-    ws.onclose = () => {
-      if (gen !== this.generation || this.socket !== ws || this.disposed) return
-      this.socket = null
-      this.scheduleReconnect(gen)
-    }
-  }
-
-  private openKick(gen: number): void {
-    const isCurrent = () => gen === this.generation && this.kick === connection && !this.disposed
-    const connection = openKickChat(this.channel, {
+    const onKick = platformOf(this.channel) === 'kick'
+    const isCurrent = () => gen === this.generation && this.connection === connection && !this.disposed
+    const handlers: ConnectionHandlers = {
       onopen: () => {
         if (!isCurrent()) return
         this.reconnectAttempts = 0
         this.status = 'connected'
-        void this.loadKickRoom(gen)
+        if (onKick) void this.loadKickRoom(gen)
+      },
+      onlines: (text) => {
+        if (isCurrent()) this.handleLines(text)
       },
       onevent: (name, data) => {
         if (isCurrent()) this.handleKickEvent(name, data)
       },
       onclose: () => {
         if (!isCurrent()) return
-        this.kick = null
+        this.connection = null
         this.scheduleReconnect(gen)
       },
-    })
-    this.kick = connection
+    }
+    const connection = onKick
+      ? openKickChat(this.channel, handlers)
+      : connect('twitch_chat_open', () => ({ channel: this.channel }), handlers)
+    this.connection = connection
   }
 
   /** Twitch announces the chat modes on join; Kick has to be asked. */
@@ -489,23 +326,10 @@ export class ChatSession {
     }
   }
 
-  private handleRaw(raw: string, ws: WebSocket): void {
-    for (const rawLine of raw.split(/\r?\n/)) {
+  private handleLines(text: string): void {
+    for (const rawLine of text.split(/\r?\n/)) {
       const line = rawLine.trim()
       if (!line) continue
-      if (line.startsWith('PING ')) {
-        try {
-          ws.send('PONG ' + line.slice(5))
-        } catch {
-          /* ignore */
-        }
-        continue
-      }
-      // The reply to our liveness probe (`:tmi.twitch.tv PONG …`): a no-op
-      // line — onmessage already refreshed the silence clocks and disarmed
-      // the probe; there is nothing to store. The optional-prefix match
-      // cannot hit a PRIVMSG body: those lines arrive tags-first.
-      if (/^(:\S+ )?PONG\b/.test(line)) continue
       const ev: IrcEvent | null = parseIrcEvent(line)
       if (!ev) continue
       if (ev.channel !== this.channel) continue

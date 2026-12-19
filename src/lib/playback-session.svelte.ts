@@ -6,9 +6,9 @@
 // formatting, status callbacks) and disposes it when the surface unmounts.
 //
 // MECHANISM lives here; POLICY stays at the call sites. The live path (which
-// URL — the Windows ksvod routing —, quality fallbacks, playerStatus
-// transitions), the VOD path (non-low-latency config, no generation coupling,
-// resume callbacks) and the clip path (plain MP4, no hls.js at all) are
+// URL, quality fallbacks, playerStatus transitions), the VOD path
+// (non-low-latency config, no generation coupling, resume callbacks) and the
+// clip path (plain MP4, no hls.js at all) are
 // genuinely different policies over this one shared mechanism. Do NOT fold
 // them into one mega-attach with mode flags.
 //
@@ -18,13 +18,8 @@
 import Hls from 'hls.js'
 import { invoke } from '@tauri-apps/api/core'
 import { buildHlsConfig } from './hls-config'
-import {
-  isFatalNetworkishError,
-  isProxiedMediaUrl,
-  liveEdgeSeekTarget,
-  segmentProxy,
-  STALL_RECOVER_GRACE_MS,
-} from './playback'
+import { isFatalNetworkishError, liveEdgeSeekTarget, STALL_RECOVER_GRACE_MS } from './playback'
+import { stream } from './outside'
 import { installedStreamlinkVersion, streamlinkFloorHint } from './streamlink-floor'
 import type { MpvBackend, MpvMediaKind } from './video-backend'
 
@@ -100,7 +95,7 @@ export interface HlsErrorData {
 
 export interface AttachHlsOptions {
   video: HTMLVideoElement
-  /** Already policy-routed URL (ksvod rewrite is the call site's decision). */
+  /** As resolved by the host. */
   url: string
   /** Drives buildHlsConfig: live callers pass settings.lowLatency, VOD passes false. */
   lowLatency: boolean
@@ -156,7 +151,7 @@ export interface AttachNativeOptions {
 
 /** Options for the native-engine (mpv) attach. */
 export interface AttachMpvOptions {
-  /** The streamlink-resolved URL, RAW — mpv fetches it directly, no ksvod proxy. */
+  /** As resolved by the host, which turns it into what mpv opens. */
   url: string
   kind: MpvMediaKind
   /** mpv hwdec mode from the settings. */
@@ -220,13 +215,7 @@ export class PlaybackSession {
       }
       this.hls = null
     }
-    // A proxied source (ksvod rewrite for VODs always, live on Windows)
-    // gets the slow-link TTFB budget: the proxy answers only after the
-    // whole segment is buffered, so hls.js's default first-byte timer
-    // would kill every segment on a slow connection.
-    const instance = new Hls(
-      buildHlsConfig(opts.lowLatency, { proxied: isProxiedMediaUrl(opts.url), rewrite: segmentProxy(opts.url) }),
-    )
+    const instance = new Hls(buildHlsConfig(opts.lowLatency))
     this.hls = instance
     return new Promise((resolve) => {
       let done = false
@@ -327,7 +316,7 @@ export class PlaybackSession {
   async attachNative(video: HTMLVideoElement, url: string, opts: AttachNativeOptions): Promise<PlaybackAttachResult> {
     if (this.disposed) return { ok: false, error: 'session disposed' }
     this.mpvBackend = null
-    video.src = url
+    video.src = stream(url)
     try {
       await video.play()
       if (opts.isCurrent && !opts.isCurrent()) return { ok: false, error: STALE_STREAM_REQUEST }
@@ -339,8 +328,8 @@ export class PlaybackSession {
   }
 
   /**
-   * Attach through the native engine: loadfile on the streamlink-resolved
-   * URL (never the ksvod proxy) and show the native surface. The hls-only
+   * Attach through the native engine: loadfile on the resolved URL and show
+   * the native surface. The hls-only
    * stall recovery is deliberately NOT armed on this path — mpv recovers
    * its own underruns. A failed load clears the association so teardown
    * won't hide a surface that never showed.

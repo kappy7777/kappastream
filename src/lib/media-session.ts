@@ -24,6 +24,8 @@
 // multi-view audio authority; the PiP window (a separate webview) binds
 // its own.
 
+import { pictureData } from './outside'
+
 export interface MediaSessionControls {
   /** Whether the bound surface is currently playing. */
   playing: () => boolean
@@ -70,31 +72,35 @@ export function bindMediaSessionPlayPause(getControls: () => MediaSessionControl
   }
 }
 
+let latest = 0
+
 /**
  * Give desktop media controls what they display: a title (without one,
  * some engines never surface controls or route media keys at all) and,
  * when known, cover art (the channel avatar). A null title with no
  * artwork clears the metadata. Best-effort: does nothing where
  * MediaMetadata is unavailable.
+ *
+ * The picture goes along as data: the webview or the desktop would fetch an
+ * address by itself, past the app.
  */
-export function setMediaSessionMetadata(title: string | null, artworkUrl?: string | null): void {
+export async function setMediaSessionMetadata(title: string | null, artworkUrl?: string | null): Promise<void> {
   const ms = typeof navigator === 'undefined' ? undefined : navigator.mediaSession
   if (!ms) return
-  try {
-    if (title === null && !artworkUrl) {
-      ms.metadata = null
-      return
+  const turn = ++latest
+  const show = (artwork: MediaImage[]): void => {
+    try {
+      ms.metadata = title === null && !artworkUrl ? null : new MediaMetadata({ title: title ?? '', artwork })
+    } catch {
+      /* ignore */
     }
-    const artwork = artworkUrl ? [{ src: artworkUrl, sizes: '70x70', type: imageTypeOf(artworkUrl) }] : []
-    ms.metadata = new MediaMetadata({ title: title ?? '', artwork })
-  } catch {
-    /* ignore */
   }
-}
-
-/** Twitch avatars are png; stay honest about the odd webp/jpeg. */
-function imageTypeOf(url: string): string {
-  if (url.endsWith('.png')) return 'image/png'
-  if (url.endsWith('.webp')) return 'image/webp'
-  return 'image/jpeg'
+  show([])
+  if (!artworkUrl) return
+  try {
+    const src = await pictureData(artworkUrl)
+    if (turn === latest) show([{ src, sizes: '70x70', type: src.slice('data:'.length, src.indexOf(';')) }])
+  } catch {
+    /* the title alone will do */
+  }
 }

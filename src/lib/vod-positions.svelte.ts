@@ -8,8 +8,8 @@
  *   - above VOD_RESUME_COMPLETE_FRACTION (95%): the VOD is effectively finished,
  *     and resuming near the credits is actively annoying — the entry is dropped.
  *
- * `position` is playlist-relative (the VOD runs through the ksvod proxy and
- * currentTime is relative to that playlist). The same player writes and reads
+ * `position` is playlist-relative (currentTime is relative to the VOD's
+ * playlist). The same player writes and reads
  * it, so it is self-consistent — but it does NOT match Twitch's own broadcast
  * offset. Clips are deliberately out of scope (too short to be worth resuming).
  */

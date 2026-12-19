@@ -48,11 +48,12 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use futures_util::StreamExt;
 use serde::Serialize;
 use tauri::Emitter;
 use zbus::interface;
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
+
+use crate::net::images::{avatar, avatar_url};
 
 use super::{lock_or_recover, mpv_set_paused, mpv_stop, DerivedState};
 
@@ -198,16 +199,6 @@ fn art_of(id: u32) -> Option<String> {
         .and_then(|a| a.local.clone())
 }
 
-/// Avatars come from exactly one host per platform — anything else the
-/// webview hands us is not fetched.
-fn is_avatar_host(host: &str) -> bool {
-    host == "static-cdn.jtvnw.net" || crate::kick::is_avatar_host(host)
-}
-
-fn parse_art_url(raw: &str) -> Option<url::Url> {
-    crate::resolve::parse_media_url(raw, is_avatar_host)
-}
-
 /// Record + fetch cover art for `id` (None clears). An unchanged wanted
 /// URL with a local file already present is a no-op, so the frontend can
 /// re-send on every status refresh for free. Clearing also removes the
@@ -223,7 +214,7 @@ pub(super) fn note_art(app: &tauri::AppHandle, id: u32, url: Option<String>) -> 
         }
         return Ok(());
     };
-    let parsed = parse_art_url(&url).ok_or_else(|| format!("refusing art url: {url}"))?;
+    let parsed = avatar_url(&url).ok_or_else(|| format!("refusing art url: {url}"))?;
     {
         let mut map = lock_or_recover(arts());
         let entry = map.entry(id).or_default();
@@ -240,27 +231,6 @@ pub(super) fn note_art(app: &tauri::AppHandle, id: u32, url: Option<String>) -> 
         }
     });
     Ok(())
-}
-
-/// Defensive ceiling on what we write into the cache (avatars are a few
-/// KB; anything past this is not an avatar).
-const MAX_ART_BYTES: usize = 2 * 1024 * 1024;
-
-fn http() -> &'static reqwest::Client {
-    // Same browser-shaped UA posture as the GQL transport; avatars are a
-    // public CDN asset, so no app-identifying string either.
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent(crate::gql::USER_AGENT)
-            .http1_only()
-            // An avatar fetch must never hang the art task indefinitely.
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(20))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    })
 }
 
 /// 64-bit FNV-1a of the URL — enough spread to key cache file names per
@@ -311,36 +281,7 @@ async fn fetch_art(app: &tauri::AppHandle, id: u32, url: &url::Url) -> Result<()
         .map_err(|e| format!("cache dir: {e}"))?
         .join("mpris");
     std::fs::create_dir_all(&dir).map_err(|e| format!("cache dir: {e}"))?;
-    let resp = http()
-        .get(url.as_str())
-        .send()
-        .await
-        .map_err(|e| format!("fetch: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("fetch: status {}", resp.status()));
-    }
-    if resp
-        .content_length()
-        .is_some_and(|len| len > MAX_ART_BYTES as u64)
-    {
-        return Err("fetch: response exceeds the cap".to_string());
-    }
-    // Streamed cap (the gql_fetch pattern): neither a lying
-    // Content-Length nor a chunked body can grow memory past the cap.
-    let mut bytes = Vec::new();
-    let mut stream = resp.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| format!("fetch: {e}"))?;
-        if bytes.len().saturating_add(chunk.len()) > MAX_ART_BYTES {
-            return Err("fetch: response exceeds the cap".to_string());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    let ext = match url.path().rsplit('.').next() {
-        Some("png") => "png",
-        Some("webp") => "webp",
-        _ => "jpg",
-    };
+    let (ext, bytes) = avatar(url).await.ok_or("not available")?;
     let file = dir.join(art_file_name(id, url.as_str(), ext));
     std::fs::write(&file, &bytes).map_err(|e| format!("write: {e}"))?;
     let uri =
@@ -439,7 +380,7 @@ fn clean_page_art(raw: Option<String>) -> Option<String> {
     if raw.len() > MAX_PAGE_ART_URL_BYTES {
         return None;
     }
-    parse_art_url(&raw).map(|url| url.to_string())
+    avatar_url(&raw).map(|url| url.to_string())
 }
 
 /// Record (or remove) one window's note. Outside the flatpak nothing is
@@ -1199,11 +1140,11 @@ mod tests {
 
     #[test]
     fn art_urls_are_the_avatar_cdn_over_https_only() {
-        assert!(parse_art_url("https://static-cdn.jtvnw.net/jtv_user_pictures/x.png").is_some());
+        assert!(avatar_url("https://static-cdn.jtvnw.net/jtv_user_pictures/x.png").is_some());
         // Not the avatar host, not https, or smuggling a port — refused.
-        assert!(parse_art_url("https://example.invalid/x.png").is_none());
-        assert!(parse_art_url("http://static-cdn.jtvnw.net/x.png").is_none());
-        assert!(parse_art_url("https://static-cdn.jtvnw.net:8443/x.png").is_none());
+        assert!(avatar_url("https://example.invalid/x.png").is_none());
+        assert!(avatar_url("http://static-cdn.jtvnw.net/x.png").is_none());
+        assert!(avatar_url("https://static-cdn.jtvnw.net:8443/x.png").is_none());
     }
 
     #[test]

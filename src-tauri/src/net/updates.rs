@@ -1,90 +1,56 @@
-//! Notify-only new-release check for builds whose updates are installed,
-//! not self-applied.
+//! The update check and, where the app replaces itself, the download.
 //!
-//! The flatpak build compiles without the `updater` feature, so
-//! tauri-plugin-updater is never registered and the frontend's plugin
-//! `check()` rejects. It still deserves to learn that a newer release
-//! exists: one GET of the updater's own `latest.json` manifest, and the
-//! banner points at the release page instead of downloading anything.
-//! Every other build answers `None` without touching the network (the
-//! updater builds have the real plugin; AUR updates belong to pacman).
+//! Three kinds of builds:
+//! - with the `updater` feature: the updater plugin checks, downloads and
+//!   installs, with the client rules of this module. An update carries a
+//!   signature, so a download that was tampered with is not installed.
+//! - the flatpak, whose updates replace the whole bundle: one look at the same
+//!   manifest, and the page points at the release page.
+//! - everything else (the AUR packages): no request at all.
 
-use futures_util::StreamExt;
+use std::time::Duration;
+
 use serde::Serialize;
 use serde_json::Value;
-use std::sync::OnceLock;
-use std::time::Duration;
-use url::Url;
+use tauri::ipc::Channel;
 
-/// The updater's manifest endpoint. Must stay identical to
-/// `plugins.updater.endpoints[0]` in `tauri.conf.json` — pinned by test.
+use super::client;
+
+/// Must stay identical to `plugins.updater.endpoints[0]` in `tauri.conf.json`,
+/// see the test.
 const LATEST_JSON_URL: &str =
     "https://github.com/kappy7777/kappastream/releases/latest/download/latest.json";
 
-/// Upper bound on the manifest body. The real file is ~3 KB; the updater
-/// notes it carries are one line.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The real file is about 3 KB.
 const MAX_BODY_BYTES: usize = 64 * 1024;
 
 /// Cap on the `notes` field. The banner collapses it to one line anyway;
-/// the updater itself caps at 300 characters client-side.
+/// the page itself caps at 300 characters.
 const MAX_NOTES_CHARS: usize = 1000;
 
 /// Cap on the `pub_date` field (an RFC 3339 timestamp is ~25 chars).
 const MAX_PUBDATE_CHARS: usize = 64;
 
-/// Redirect hops to follow. The real chain is
-/// github.com → github.com → *.githubusercontent.com (two to three hops).
-const MAX_REDIRECTS: usize = 5;
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ReleaseNotice {
-    pub version: String,
-    pub current_version: String,
-    pub notes: Option<String>,
-    pub pub_date: Option<String>,
+pub struct Release {
+    version: String,
+    current_version: String,
+    notes: Option<String>,
+    pub_date: Option<String>,
+    /// Whether `update_install` can install it.
+    installable: bool,
 }
 
-fn client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(20))
-            .user_agent(crate::gql::USER_AGENT)
-            .http1_only()
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                // A custom policy enforces no hop limit of its own.
-                // `previous()` includes the initial URL, so > MAX_REDIRECTS
-                // means the chain already consumed every allowed hop.
-                if attempt.previous().len() > MAX_REDIRECTS {
-                    return attempt.error("too many redirects");
-                }
-                if is_allowed_redirect(attempt.url()) {
-                    attempt.follow()
-                } else {
-                    attempt.stop()
-                }
-            }))
-            .build()
-            .expect("failed to build release-notice HTTP client")
-    })
-}
-
-/// Redirects are followed only to the hosts the release manifest actually
-/// lives on — the GitHub release page and GitHub's asset CDN domains —
-/// over plain https, without credentials or a custom port. Anything else
-/// stops the chain, which surfaces as the 3xx response and fails the
-/// success check.
-fn is_allowed_redirect(url: &Url) -> bool {
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    url.scheme() == "https"
-        && url.port_or_known_default() == Some(443)
-        && (host == "github.com" || host.ends_with(".githubusercontent.com"))
-        && url.username().is_empty()
-        && url.password().is_none()
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    downloaded: u64,
+    /// 0 when the server does not say. Equal to `downloaded` once the download
+    /// is complete and the installation begins.
+    total: u64,
 }
 
 /// Strict field extraction from `latest.json`. `version` must be
@@ -159,60 +125,112 @@ fn parse_version(raw: &str) -> Option<String> {
     Some(raw.to_string())
 }
 
-/// One GET of the manifest. `Ok(None)` — without touching the network —
-/// on every build that is not the flatpak; a fetch or parse failure is an
-/// `Err` the frontend swallows silently like a failed plugin check.
-#[tauri::command]
-pub async fn release_notice() -> Result<Option<ReleaseNotice>, String> {
-    if !crate::env_spawn::in_flatpak() {
-        return Ok(None);
-    }
-    let response = client()
+async fn read_manifest() -> Result<Release, String> {
+    let request = client::releases()
         .get(LATEST_JSON_URL)
-        .send()
-        .await
-        .map_err(|e| format!("request: {e}"))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("HTTP {}", status.as_u16()));
-    }
-    if response
-        .content_length()
-        .is_some_and(|len| len > MAX_BODY_BYTES as u64)
-    {
-        return Err("response too large".to_string());
-    }
-    // Streamed cap (the gql_fetch pattern): neither a lying
-    // Content-Length nor a chunked body can grow memory past the cap.
-    let mut buf = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| format!("body: {e}"))?;
-        if buf.len().saturating_add(chunk.len()) > MAX_BODY_BYTES {
-            return Err("response too large".to_string());
-        }
-        buf.extend_from_slice(&chunk);
-    }
-    let body = String::from_utf8(buf).map_err(|_| "response was not UTF-8".to_string())?;
+        .timeout(CHECK_TIMEOUT);
+    let body = client::fetch_text(request, MAX_BODY_BYTES).await?;
     let (version, notes, pub_date) =
         parse_latest_json(&body).ok_or_else(|| "malformed latest.json".to_string())?;
-    Ok(Some(ReleaseNotice {
+    Ok(Release {
         version,
         current_version: env!("CARGO_PKG_VERSION").to_string(),
         notes,
         pub_date,
-    }))
+        installable: false,
+    })
+}
+
+/// The newest release, if there is something to say about it. No judgement
+/// whether it is newer: the page compares the versions.
+#[tauri::command]
+pub async fn update_check(app: tauri::AppHandle) -> Result<Option<Release>, String> {
+    if crate::env_spawn::in_flatpak() {
+        return read_manifest().await.map(Some);
+    }
+    #[cfg(feature = "updater")]
+    return plugin::check(&app).await;
+    #[cfg(not(feature = "updater"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+/// Download, verify and install what `update_check` found.
+#[tauri::command]
+pub async fn update_install(on_progress: Channel<Progress>) -> Result<(), String> {
+    #[cfg(feature = "updater")]
+    return plugin::install(on_progress).await;
+    #[cfg(not(feature = "updater"))]
+    {
+        let _ = on_progress;
+        Err("updates are not part of this build".to_string())
+    }
+}
+
+#[cfg(feature = "updater")]
+mod plugin {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    use tauri::ipc::Channel;
+    use tauri_plugin_updater::{Update, UpdaterExt};
+
+    use super::{client, Progress, Release, CHECK_TIMEOUT};
+
+    fn found() -> MutexGuard<'static, Option<Update>> {
+        static FOUND: Mutex<Option<Update>> = Mutex::new(None);
+        FOUND.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) async fn check(app: &tauri::AppHandle) -> Result<Option<Release>, String> {
+        let updater = app
+            .updater_builder()
+            .timeout(CHECK_TIMEOUT)
+            .configure_client(client::for_releases)
+            .build()
+            .map_err(|error| error.to_string())?;
+        let update = updater.check().await.map_err(|error| error.to_string())?;
+        let release = update.as_ref().map(|update| Release {
+            version: update.version.clone(),
+            current_version: update.current_version.clone(),
+            notes: update.body.clone(),
+            pub_date: update.raw_json["pub_date"].as_str().map(str::to_string),
+            installable: true,
+        });
+        *found() = update;
+        Ok(release)
+    }
+
+    pub(super) async fn install(on_progress: Channel<Progress>) -> Result<(), String> {
+        let update = found().clone().ok_or("no update was found")?;
+        let downloaded = AtomicU64::new(0);
+        let report = |total| {
+            let downloaded = downloaded.load(Ordering::Relaxed);
+            let _ = on_progress.send(Progress { downloaded, total });
+        };
+        update
+            .download_and_install(
+                |chunk, total| {
+                    downloaded.fetch_add(chunk as u64, Ordering::Relaxed);
+                    report(total.unwrap_or(0));
+                },
+                || report(downloaded.load(Ordering::Relaxed)),
+            )
+            .await
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_allowed_redirect, parse_latest_json, parse_version, LATEST_JSON_URL};
-    use url::Url;
+    use super::{parse_latest_json, parse_version, LATEST_JSON_URL};
 
     #[test]
     fn latest_json_url_matches_the_updater_endpoint() {
         let conf: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         let endpoint = conf["plugins"]["updater"]["endpoints"][0].as_str().unwrap();
         assert_eq!(LATEST_JSON_URL, endpoint);
     }
@@ -302,34 +320,5 @@ mod tests {
         assert!(parse_latest_json(&body).is_none());
         assert!(parse_latest_json(r#"{"version":"1.0.9","pub_date":123}"#).is_none());
         assert!(parse_latest_json(r#"{"version":"1.0.9","notes":42}"#).is_none());
-    }
-
-    #[test]
-    fn redirects_follow_only_github_hosts() {
-        for ok in [
-            "https://github.com/kappy7777/kappastream/releases/download/v1.0.9/latest.json",
-            "https://release-assets.githubusercontent.com/a/b/c",
-            "https://objects.githubusercontent.com/gh_ABC/X",
-        ] {
-            assert!(
-                is_allowed_redirect(&Url::parse(ok).unwrap()),
-                "rejected {ok}"
-            );
-        }
-        for bad in [
-            "http://github.com/x",
-            "https://github.com.evil.example/x",
-            "https://githubusercontent.com.evil.example/x",
-            "https://githubusercontent.com/x",
-            "https://user@github.com/x",
-            "https://user:pw@github.com/x",
-            "https://github.com:8443/x",
-            "ftp://github.com/x",
-        ] {
-            assert!(
-                !is_allowed_redirect(&Url::parse(bad).unwrap()),
-                "accepted {bad}"
-            );
-        }
     }
 }

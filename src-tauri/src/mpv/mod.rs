@@ -108,15 +108,6 @@ mod win32;
 #[cfg(target_os = "windows")]
 use win32 as platform;
 
-/// The UA mpv presents when fetching the resolved media URLs: THE SAME
-/// shared browser const the GQL proxy sends (gql::USER_AGENT) — an alias,
-/// not a second copy. The previous "streamlink/7.2.0" was never streamlink's
-/// session default (its http session sends a Firefox UA), nobody else sent
-/// that exact string, and it fingerprinted every kappastream install at
-/// Twitch's CDN. The alias exists so the drift test has two names to
-/// compare.
-const MPV_USER_AGENT: &str = crate::gql::USER_AGENT;
-
 /// Min interval between `mpv://time` emits (~4 Hz).
 const TIME_EMIT_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -414,7 +405,6 @@ fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
             // ends; the frontend learns 'ended' from the state event.
             init.set_property("keep-open", "no")?;
             init.set_property("audio-client-name", "kappastream")?;
-            init.set_property("user-agent", MPV_USER_AGENT)?;
             // Under flatpak the audio output is pinned: pipewire whenever
             // the sandbox exposes its socket, pulse otherwise — and the
             // socket is OPT-IN (a `flatpak override --filesystem=xdg-run/
@@ -949,15 +939,9 @@ pub async fn mpv_load(
     if !matches!(kind.as_str(), "live" | "vod" | "clip") {
         return Err(format!("unknown media kind: {kind}"));
     }
-    // The webview is the caller — a TRUST BOUNDARY. mpv opens file://,
-    // edl://, memory://, lavf://, smb:// and local playlists if handed
-    // them, so nothing reaches loadfile without passing the same https +
-    // host-family predicate the resolvers apply to streamlink's output —
-    // and what reaches it is the validator's own serialization, never
-    // the raw input: FFmpeg does not read URLs the way the WHATWG parser
-    // validated them, so only the normalized form keeps both parsers on
-    // the same host.
-    let media_url = crate::resolve::validate_media_url(&url, &kind)?;
+    // The page is the caller, so the address is checked; and mpv gets it as
+    // one of our own gateway, which does the fetching.
+    let media_url = crate::net::video_url(&crate::net::hosts::checked_media(&url, &kind)?);
     // The engine (and the surface) must be up; a lazy first call is fine —
     // the frontend probes mpv_available at startup, which normally already
     // built engine 0, but a first-ever load (or a tile's first stream) must
@@ -1180,17 +1164,6 @@ pub fn mpv_set_rect(id: Option<u32>, x: i32, y: i32, w: i32, h: i32) -> Result<(
 #[cfg(all(test, feature = "mpv-embed"))]
 mod tests {
     use super::*;
-
-    #[test]
-    fn mpv_user_agent_is_the_shared_browser_const() {
-        // The engine must present the SAME UA as the GQL proxy — a second,
-        // app-specific string (the old "streamlink/7.2.0") would be sent by
-        // nobody else and fingerprint every install at Twitch's CDN.
-        assert_eq!(MPV_USER_AGENT, crate::gql::USER_AGENT);
-        assert!(crate::gql::USER_AGENT.starts_with("Mozilla/5.0"));
-        assert!(!crate::gql::USER_AGENT.to_lowercase().contains("streamlink"));
-        assert!(!crate::gql::USER_AGENT.contains("Kappastream"));
-    }
 
     #[test]
     fn hwdec_values_map_to_the_mpv_priority_lists() {

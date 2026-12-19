@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({
     cmd: string,
     args: { session: number; channelIds: number[]; onFrame: { onmessage: (f: object) => void } },
   ) => {
-    if (cmd === 'kick_realtime_close') host.closed.push(args.session)
+    if (cmd === 'socket_close') host.closed.push(args.session)
     else host.connections.push({ ...args, send: (frame) => args.onFrame.onmessage(frame) })
   },
 }))

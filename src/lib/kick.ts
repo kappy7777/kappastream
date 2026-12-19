@@ -10,7 +10,7 @@
  * Nothing in this module talks to Kick while the Kick setting is off.
  */
 
-import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { invoke } from '@tauri-apps/api/core'
 import { channelLabel, kickKey, kickSlug } from './channel-name'
 import type {
   BrowseCategory,
@@ -23,6 +23,7 @@ import type {
   PinnedChatMessageData,
   SearchChannelResult,
 } from './gql'
+import { schemeBase } from './outside'
 import { settings } from './settings.svelte.ts'
 
 // ---------------------------------------------------------------------------
@@ -86,17 +87,9 @@ export function resetKickState(): void {
 // Images
 // ---------------------------------------------------------------------------
 
-/** An image the host fetches without cookies (see kick_image.rs). */
-function proxiedImage(path: string): string {
-  // WebView2 spells custom schemes differently; Tauri knows which form this
-  // webview needs.
-  let base = 'kickimg://localhost/'
-  try {
-    base = convertFileSrc('', 'kickimg')
-  } catch {
-    /* outside Tauri */
-  }
-  return base + path
+/** A picture the host knows by route (net/images.rs). */
+function kickPicture(route: string): string {
+  return `${schemeBase('ksimg')}kick/${route}`
 }
 
 /** A file-host image as is, '' for anything else. Kick's stock avatars are on
@@ -107,20 +100,20 @@ function fileImage(url: string | null | undefined): string {
 
 /** The picture of what a channel is showing right now. */
 export function liveThumbnail(channelId: number): string {
-  return proxiedImage(`thumbnail/${channelId}`)
+  return kickPicture(`thumbnail/${channelId}`)
 }
 
 function videoThumbnail(src: string | null | undefined): string {
   const m = /^https:\/\/web\.kick\.com\/api\/v1\/videos\/([0-9a-f-]{36})\/thumbnails\/(\d+)\.jpeg\?cwt=([\w-]+)$/.exec(
     src ?? '',
   )
-  return m ? proxiedImage(`video/${m[1]}/${m[2]}/${m[3]}`) : ''
+  return m ? kickPicture(`video/${m[1]}/${m[2]}/${m[3]}`) : ''
 }
 
 /** Level badges come as ready-made pictures. */
 export function kickBadgeImage(url: string | null | undefined): string | null {
   const m = /^https:\/\/ext\.cdn\.kick\.com\/chat\/badges\/([\w-]+\.(?:png|webp|gif))$/.exec(url ?? '')
-  if (m) return proxiedImage(`badge/${m[1]}`)
+  if (m) return kickPicture(`badge/${m[1]}`)
   return fileImage(url) || null
 }
 

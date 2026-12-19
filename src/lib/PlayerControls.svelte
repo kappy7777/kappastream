@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { picture } from './outside'
   import { untrack } from 'svelte'
   import type { Platform } from './channel-name'
   import { settings } from './settings.svelte.ts'
@@ -545,7 +546,7 @@
 {#if settings.theaterMode && activeStatus.state === 'live' && effectiveVisible}
   <div class="theater-info">
     {#if activeStatus.avatarUrl}
-      <img class="theater-info-avatar" data-platform={platform} src={activeStatus.avatarUrl} alt="" />
+      <img class="theater-info-avatar" data-platform={platform} src={picture(activeStatus.avatarUrl)} alt="" />
     {/if}
     <div class="theater-info-text">
       <div class="theater-info-title">{activeStatus.title}</div>
@@ -631,8 +632,9 @@
             {#if hoverThumb}
               <div
                 class="progress-hover-thumb"
-                style="width: {storyboard?.width}px; height: {storyboard?.height}px; background-image: url('{hoverThumb.url}'); background-size: {(storyboard?.cols ??
-                  1) * (storyboard?.width ?? 0)}px {(storyboard?.rows ?? 1) *
+                style="width: {storyboard?.width}px; height: {storyboard?.height}px; background-image: url('{picture(
+                  hoverThumb.url,
+                )}'); background-size: {(storyboard?.cols ?? 1) * (storyboard?.width ?? 0)}px {(storyboard?.rows ?? 1) *
                   (storyboard?.height ?? 0)}px; background-position: {hoverThumb.x}px {hoverThumb.y}px;"
                 aria-hidden="true"
               ></div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   // What the player area shows before a channel is joined: the favorites that
   // are live right now, as preview cards that open the channel.
+  import { picture } from './outside'
   import { onMount } from 'svelte'
   import { channelLabel } from './channel-name'
   import { favoritesStore, type FavoriteStatus, type LiveStatus } from './favorites.svelte'
@@ -54,7 +55,7 @@
         {@const src = previewImage(card.info.thumbnailUrl, 640, 360, tick)}
         <button type="button" class="start-card" onclick={() => onselect(card.name)}>
           {#if src && !broken.includes(src)}
-            <img {src} alt="" loading="lazy" onerror={() => (broken = [...broken, src])} />
+            <img src={picture(src)} alt="" loading="lazy" onerror={() => (broken = [...broken, src])} />
           {/if}
           <span class="start-card-text">
             <span class="start-card-name">{channelLabel(card.name)}</span>

@@ -1,13 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 /*
  * Unit tests for src/lib/emotes.ts.
  *
  * The 7TV / FFZ parsing functions are not exported individually, so the
  * alias, PERSONAL/LISTED, and FFZ-global cases are exercised end-to-end via
- * loadChannelEmotes / loadGlobalEmotes. fetch is stubbed per-test to return
- * canned provider responses, and `invoke('gql_fetch')` (used by
- * getTwitchUserId via resolveUserIds) is mocked via vi.mock. The module-level
+ * loadChannelEmotes / loadGlobalEmotes. The host command emotes_fetch is
+ * stubbed per test to return canned provider responses, and `gql_fetch` (used
+ * by getTwitchUserId via resolveUserIds) likewise. The module-level
  * emote cache is reset between tests with vi.resetModules + a fresh dynamic
  * import (same pattern as favorites.test.ts).
  *
@@ -22,19 +22,21 @@ const tauriInvoke = vi.hoisted(() => ({
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: (cmd: string, args: Record<string, unknown>): Promise<unknown> => tauriInvoke.handler(cmd, args),
+  Channel: class {},
+  invoke: (cmd: string, args: Record<string, unknown>): Promise<unknown> =>
+    cmd === 'emotes_fetch' ? provider(args) : tauriInvoke.handler(cmd, args),
   isTauri: () => false,
 }))
 
 type EmotesMod = typeof import('./emotes')
 let E: EmotesMod
 
-type MockResponse = { ok: boolean; json: () => Promise<unknown> }
-type FetchImpl = (url: string, opts?: { signal?: AbortSignal }) => Promise<MockResponse>
-let fetchImpl: FetchImpl
+/** Answers for `<provider>/global` and `<provider>/twitch`. */
+let lists: (list: string) => Promise<unknown>
 
-function jsonRes(body: unknown): MockResponse {
-  return { ok: true, json: async () => body }
+async function provider(args: Record<string, unknown>): Promise<string> {
+  const owner = args.owner === 'global' ? 'global' : Object.keys(args.owner as object)[0]
+  return JSON.stringify(await lists(`${args.provider}/${owner}`))
 }
 
 beforeEach(async () => {
@@ -42,15 +44,10 @@ beforeEach(async () => {
   tauriInvoke.handler = async () => {
     throw new Error('invoke handler not configured')
   }
-  fetchImpl = async () => {
-    throw new Error('fetch not configured for this test')
+  lists = async () => {
+    throw new Error('no lists configured for this test')
   }
-  vi.stubGlobal('fetch', (url: string, opts?: { signal?: AbortSignal }) => fetchImpl(url, opts))
   E = await import('./emotes')
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 
 describe('7TV set-entry alias', () => {
@@ -66,19 +63,19 @@ describe('7TV set-entry alias', () => {
       }
       throw new Error('unexpected invoke: ' + cmd)
     }
-    fetchImpl = async (url) => {
-      if (url.startsWith('https://7tv.io/v3/users/twitch/')) {
-        return jsonRes({
+    lists = async (list) => {
+      if (list === '7tv/twitch') {
+        return {
           emote_set: {
             id: 'set1',
             emotes: [{ id: 'abc', name: 'erm', data: { id: 'abc', name: 'catErm', state: [], listed: true } }],
           },
-        })
+        }
       }
       // BTTV / FFZ channel endpoints — empty payloads collapse to [].
-      if (url.startsWith('https://api.betterttv.net/')) return jsonRes({})
-      if (url.startsWith('https://api.frankerfacez.com/')) return jsonRes({})
-      throw new Error('unexpected fetch URL: ' + url)
+      if (list === 'bttv/twitch') return {}
+      if (list === 'ffz/twitch') return {}
+      throw new Error('unexpected list: ' + list)
     }
 
     const res = await E.loadChannelEmotes('somenick')
@@ -118,9 +115,9 @@ describe('7TV PERSONAL/LISTED state', () => {
       }
       throw new Error('unexpected invoke: ' + cmd)
     }
-    fetchImpl = async (url) => {
-      if (url.startsWith('https://7tv.io/v3/users/twitch/')) {
-        return jsonRes({
+    lists = async (list) => {
+      if (list === '7tv/twitch') {
+        return {
           emote_set: {
             id: 'set1',
             emotes: [
@@ -131,11 +128,11 @@ describe('7TV PERSONAL/LISTED state', () => {
               },
             ],
           },
-        })
+        }
       }
-      if (url.startsWith('https://api.betterttv.net/')) return jsonRes({})
-      if (url.startsWith('https://api.frankerfacez.com/')) return jsonRes({})
-      throw new Error('unexpected fetch URL: ' + url)
+      if (list === 'bttv/twitch') return {}
+      if (list === 'ffz/twitch') return {}
+      throw new Error('unexpected list: ' + list)
     }
 
     const res = await E.loadChannelEmotes('somenick')
@@ -150,18 +147,18 @@ describe('FFZ global default_sets', () => {
     // The /v1/set/global response is { default_sets, sets }; only the sets
     // listed in default_sets are the global ones. Sets may also contain
     // other (e.g. featured) collections that must not be flattened in.
-    fetchImpl = async (url) => {
-      if (url === 'https://api.frankerfacez.com/v1/set/global') {
-        return jsonRes({
+    lists = async (list) => {
+      if (list === 'ffz/global') {
+        return {
           default_sets: [1],
           sets: {
             '1': { emoticons: [{ id: 10, name: 'GlobalOne' }] },
             '2': { emoticons: [{ id: 20, name: 'NonDefault' }] },
           },
-        })
+        }
       }
       // 7TV / BTTV global endpoints — let their fetchers' try/catch swallow.
-      throw new Error('unexpected fetch URL: ' + url)
+      throw new Error('unexpected list: ' + list)
     }
 
     const res = await E.loadGlobalEmotes()
@@ -228,14 +225,14 @@ describe('transient provider failures are not cached', () => {
       throw new Error('unexpected invoke: ' + cmd)
     }
     let seventvFails = true
-    fetchImpl = async (url) => {
-      if (url.startsWith('https://7tv.io/v3/users/twitch/')) {
+    lists = async (list) => {
+      if (list === '7tv/twitch') {
         if (seventvFails) throw new Error('network down')
-        return jsonRes({ emote_set: { id: 'set1', emotes: [{ id: 'abc', name: 'erm' }] } })
+        return { emote_set: { id: 'set1', emotes: [{ id: 'abc', name: 'erm' }] } }
       }
-      if (url.startsWith('https://api.betterttv.net/')) return jsonRes({})
-      if (url.startsWith('https://api.frankerfacez.com/')) return jsonRes({})
-      throw new Error('unexpected fetch URL: ' + url)
+      if (list === 'bttv/twitch') return {}
+      if (list === 'ffz/twitch') return {}
+      throw new Error('unexpected list: ' + list)
     }
 
     const first = await E.loadChannelEmotes('somenick')
@@ -257,14 +254,14 @@ describe('transient provider failures are not cached', () => {
       throw new Error('unexpected invoke: ' + cmd)
     }
     let hits = 0
-    fetchImpl = async (url) => {
-      if (url.startsWith('https://7tv.io/v3/users/twitch/')) {
+    lists = async (list) => {
+      if (list === '7tv/twitch') {
         hits++
-        return { ok: false, status: 404, json: async () => ({}) }
+        throw 'HTTP 404'
       }
-      if (url.startsWith('https://api.betterttv.net/')) return jsonRes({})
-      if (url.startsWith('https://api.frankerfacez.com/')) return jsonRes({})
-      throw new Error('unexpected fetch URL: ' + url)
+      if (list === 'bttv/twitch') return {}
+      if (list === 'ffz/twitch') return {}
+      throw new Error('unexpected list: ' + list)
     }
 
     const first = await E.loadChannelEmotes('somenick')
@@ -275,7 +272,7 @@ describe('transient provider failures are not cached', () => {
   })
 
   it('all providers failing marks the result allFailed', async () => {
-    fetchImpl = async () => {
+    lists = async () => {
       throw new Error('network down')
     }
     const res = await E.loadGlobalEmotes()
@@ -291,11 +288,11 @@ describe('transient provider failures are not cached', () => {
       throw new Error('unexpected invoke: ' + cmd)
     }
     // Every channel provider request throws. BTTV/FFZ used to turn a thrown
-    // fetch into a [] SUCCESS, so the outage never reported allFailed and
+    // request into a [] SUCCESS, so the outage never reported allFailed and
     // the [] was cached — the channel silently kept no third-party emotes
     // until restart.
     let providerCalls = 0
-    fetchImpl = async () => {
+    lists = async () => {
       providerCalls++
       throw new Error('network down')
     }
@@ -307,49 +304,19 @@ describe('transient provider failures are not cached', () => {
     expect(second.allFailed).toBe(true)
     expect(providerCalls).toBe(6) // 3 providers x 2 loads — nothing cached
   })
-
-  it('a provider that stalls after headers does not hang the emote load', async () => {
-    vi.useFakeTimers()
-    try {
-      tauriInvoke.handler = async (cmd: string) => {
-        if (cmd === 'gql_fetch') {
-          return JSON.stringify({ data: { users: [{ id: '12345', login: 'chan5' }] } })
-        }
-        throw new Error('unexpected invoke: ' + cmd)
-      }
-      fetchImpl = async (_url, opts) => ({
-        ok: true,
-        // Headers arrive; the body never does. The request's own signal is
-        // the only thing that can end this read — the timeout must still be
-        // armed when the parse starts (it used to be cleared the moment the
-        // headers resolved, leaving json() unbounded).
-        json: () =>
-          new Promise((_resolve, reject) => {
-            opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
-          }),
-      })
-      const pending = E.loadChannelEmotes('chan5')
-      await vi.advanceTimersByTimeAsync(9_000) // past the 8 s fetch timeout
-      const res = await pending
-      expect(res.emotes).toEqual([])
-      expect(res.allFailed).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
 })
 
 describe('global emote caching', () => {
   it('a fully successful global load is cached for the process', async () => {
     let hits = 0
-    fetchImpl = async (url) => {
+    lists = async (list) => {
       hits++
-      if (url === 'https://7tv.io/v3/emote-sets/global') return jsonRes({ emotes: [] })
-      if (url === 'https://api.betterttv.net/3/cached/emotes/global') return jsonRes([])
-      if (url === 'https://api.frankerfacez.com/v1/set/global') {
-        return jsonRes({ default_sets: [1], sets: { '1': { emoticons: [{ id: 10, name: 'GlobalOne' }] } } })
+      if (list === '7tv/global') return { emotes: [] }
+      if (list === 'bttv/global') return []
+      if (list === 'ffz/global') {
+        return { default_sets: [1], sets: { '1': { emoticons: [{ id: 10, name: 'GlobalOne' }] } } }
       }
-      throw new Error('unexpected fetch URL: ' + url)
+      throw new Error('unexpected list: ' + list)
     }
 
     const first = await E.loadGlobalEmotes()
@@ -362,14 +329,14 @@ describe('global emote caching', () => {
 
   it('an all-providers outage is not cached — the next load refetches', async () => {
     let down = true
-    fetchImpl = async (url) => {
+    lists = async (list) => {
       if (down) throw new Error('network down')
-      if (url === 'https://7tv.io/v3/emote-sets/global') return jsonRes({ emotes: [] })
-      if (url === 'https://api.betterttv.net/3/cached/emotes/global') return jsonRes([])
-      if (url === 'https://api.frankerfacez.com/v1/set/global') {
-        return jsonRes({ default_sets: [1], sets: { '1': { emoticons: [{ id: 10, name: 'GlobalOne' }] } } })
+      if (list === '7tv/global') return { emotes: [] }
+      if (list === 'bttv/global') return []
+      if (list === 'ffz/global') {
+        return { default_sets: [1], sets: { '1': { emoticons: [{ id: 10, name: 'GlobalOne' }] } } }
       }
-      throw new Error('unexpected fetch URL: ' + url)
+      throw new Error('unexpected list: ' + list)
     }
 
     const first = await E.loadGlobalEmotes()
@@ -385,17 +352,17 @@ describe('global emote caching', () => {
   it('a partial outage is not cached — the next load refetches every provider', async () => {
     let bttvDown = true
     let ffzHits = 0
-    fetchImpl = async (url) => {
-      if (url === 'https://api.betterttv.net/3/cached/emotes/global') {
+    lists = async (list) => {
+      if (list === 'bttv/global') {
         if (bttvDown) throw new Error('network down')
-        return jsonRes([])
+        return []
       }
-      if (url === 'https://7tv.io/v3/emote-sets/global') return jsonRes({ emotes: [] })
-      if (url === 'https://api.frankerfacez.com/v1/set/global') {
+      if (list === '7tv/global') return { emotes: [] }
+      if (list === 'ffz/global') {
         ffzHits++
-        return jsonRes({ default_sets: [1], sets: { '1': { emoticons: [{ id: 10, name: 'GlobalOne' }] } } })
+        return { default_sets: [1], sets: { '1': { emoticons: [{ id: 10, name: 'GlobalOne' }] } } }
       }
-      throw new Error('unexpected fetch URL: ' + url)
+      throw new Error('unexpected list: ' + list)
     }
 
     const first = await E.loadGlobalEmotes()
@@ -418,7 +385,7 @@ describe('ChatSession emoteStatus', () => {
     }
     // Every third-party endpoint (and the GQL id lookup) fails: 7TV/BTTV/FFZ,
     // channel and global — the unreachable-internet case.
-    fetchImpl = async () => {
+    lists = async () => {
       throw new Error('network down')
     }
     const s = new ChatSession('chan4')
@@ -441,7 +408,7 @@ describe('ChatSession emoteStatus', () => {
       }
       throw new Error('unexpected invoke: ' + cmd)
     }
-    fetchImpl = async () => {
+    lists = async () => {
       throw new Error('network down')
     }
     const s = new ChatSession('chan4')
@@ -459,9 +426,9 @@ describe('ChatSession emoteStatus', () => {
       }
       throw new Error('unexpected invoke: ' + cmd)
     }
-    fetchImpl = async (url) => {
-      if (url.startsWith('https://7tv.io/v3/users/twitch/')) {
-        return jsonRes({ emote_set: { id: 'set1', emotes: [{ id: 'abc', name: 'erm' }] } })
+    lists = async (list) => {
+      if (list === '7tv/twitch') {
+        return { emote_set: { id: 'set1', emotes: [{ id: 'abc', name: 'erm' }] } }
       }
       throw new Error('network down') // BTTV/FFZ + all globals fail
     }

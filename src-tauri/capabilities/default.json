@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Notification operations + the main window's window/webview/event permissions (custom title bar, fullscreen, PiP creation) + the in-app updater (gated out at compile time on AUR builds). The PiP window has its own reduced capability file (pip.json).",
+  "description": "Notification operations + the main window's window/webview/event permissions (custom title bar, fullscreen, PiP creation) + the restart after an in-app update. The PiP window has its own reduced capability file (pip.json).",
   "windows": [
     "main"
   ],
@@ -29,7 +29,6 @@
     "core:event:allow-emit",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "updater:default",
     "process:allow-restart"
   ]
 }

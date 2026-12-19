@@ -5,6 +5,7 @@
   // component owns the CONTENT FETCH — which fires here, on mount, so a
   // channel-info request is made ONLY when the user pressed the button
   // (App mounts the modal on press; nothing polls or pre-fetches).
+  import { picture } from './outside'
   import { t, getLocale } from './i18n/index.svelte'
   import { fetchChannelInfo } from './channel-data'
   import { channelLabel } from './channel-name'
@@ -125,7 +126,13 @@
   {:else}
     <div class="ci-head">
       {#if info.avatarUrl}
-        <img class="ci-avatar" data-platform={platformRing(login)} src={info.avatarUrl} alt="" loading="lazy" />
+        <img
+          class="ci-avatar"
+          data-platform={platformRing(login)}
+          src={picture(info.avatarUrl)}
+          alt=""
+          loading="lazy"
+        />
       {/if}
       <div class="ci-names">
         <div id="ci-title" class="ci-name">{info.displayName}</div>

@@ -100,9 +100,8 @@ class PipController {
   closedMedia: { position: number; duration: number } | null = null
   /**
    * The floating window's quality-menu request (ks://pip-quality). App wires
-   * this: only the main window knows the platform proxy routing, the
-   * per-channel quality preference, and the unavailable→best fallback
-   * ladder, so the floating window asks instead of resolving itself.
+   * this: only the main window knows the per-channel quality preference
+   * and the unavailable→best fallback ladder, so the floating window asks instead of resolving itself.
    * `position` is the floating window's VOD playhead (absent for live) so
    * the re-resolved stream continues where it is.
    */

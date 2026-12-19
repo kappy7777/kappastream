@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core'
 import { platformOf, type Platform } from './channel-name'
 import { resolveUserIds } from './gql'
 import { kickIdentity } from './kick'
@@ -35,7 +36,6 @@ const cache = new Map<string, ProviderCache>()
 // successful load is cached for the whole process — the same policy as the
 // channel cache. A transient failure (any null provider) never lands here.
 let globalCache: ProviderCache | null = null
-const FETCH_TIMEOUT_MS = 8_000
 
 /**
  * null = transient failure (network error, timeout, 5xx) — the caller must
@@ -44,32 +44,17 @@ const FETCH_TIMEOUT_MS = 8_000
  */
 type ProviderResult = Promise<Emote[] | null>
 
-/** Non-2xx response — callers map 404 to a definitive empty list. */
-class HttpError extends Error {
-  constructor(readonly status: number) {
-    super(`HTTP ${status}`)
-  }
-}
+type Provider = '7tv' | 'bttv' | 'ffz'
+type Owner = 'global' | { twitch: number } | { kick: number }
 
-/**
- * fetch + JSON body parse under ONE timeout/abort umbrella: the timer and
- * the caller's abort stay armed until the BODY is parsed, not just until
- * the headers arrive. Clearing them at header time let a provider that
- * stalled mid-body hang the whole emote load on an unbounded json() read.
- */
-async function fetchJsonWithTimeout<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const controller = new AbortController()
-  const abort = () => controller.abort()
-  if (signal?.aborted) abort()
-  else signal?.addEventListener('abort', abort, { once: true })
-  const timer = setTimeout(abort, FETCH_TIMEOUT_MS)
+/** One provider's list; the host knows the addresses (net/emotes.rs). Yields
+ *  null when the provider does not know the channel. */
+async function fetchList<T>(provider: Provider, owner: Owner): Promise<T | null> {
   try {
-    const res = await fetch(url, { signal: controller.signal })
-    if (!res.ok) throw new HttpError(res.status)
-    return (await res.json()) as T
-  } finally {
-    clearTimeout(timer)
-    signal?.removeEventListener('abort', abort)
+    return JSON.parse(await invoke<string>('emotes_fetch', { provider, owner })) as T
+  } catch (err) {
+    if (err === 'HTTP 404') return null
+    throw err
   }
 }
 
@@ -150,12 +135,10 @@ function uniquePush(list: Emote[], emote: Emote | null) {
   list.push(emote)
 }
 
-async function fetch7TVChannel(platform: Platform, userId: string, signal?: AbortSignal): ProviderResult {
+async function fetch7TVChannel(owner: Owner): ProviderResult {
   try {
-    const data = await fetchJsonWithTimeout<SevenTvUserResponse>(
-      `https://7tv.io/v3/users/${platform}/${userId}`,
-      signal,
-    )
+    const data = await fetchList<SevenTvUserResponse>('7tv', owner)
+    if (!data) return []
     const out: Emote[] = []
 
     if (data.emote_set?.emotes) {
@@ -171,20 +154,18 @@ async function fetch7TVChannel(platform: Platform, userId: string, signal?: Abor
     }
 
     return out
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return []
+  } catch {
     return null
   }
 }
 
-async function fetch7TVGlobal(signal?: AbortSignal): ProviderResult {
+async function fetch7TVGlobal(): ProviderResult {
   try {
-    const data = await fetchJsonWithTimeout<SevenTvSet>('https://7tv.io/v3/emote-sets/global', signal)
+    const data = await fetchList<SevenTvSet>('7tv', 'global')
     const out: Emote[] = []
-    for (const e of data.emotes ?? []) uniquePush(out, sevenTvEmote(e))
+    for (const e of data?.emotes ?? []) uniquePush(out, sevenTvEmote(e))
     return out
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return []
+  } catch {
     return null
   }
 }
@@ -202,33 +183,28 @@ function bttvEmote(e: BttvEmote): Emote {
   return { id: e.id, name: e.code, url: bttvUrl(e.id), provider: 'bttv' }
 }
 
-async function fetchBTTVChannel(twitchUserId: string, signal?: AbortSignal): ProviderResult {
+async function fetchBTTVChannel(owner: Owner): ProviderResult {
   try {
-    const data = await fetchJsonWithTimeout<BttvUser>(
-      `https://api.betterttv.net/3/cached/users/twitch/${twitchUserId}`,
-      signal,
-    )
+    const data = await fetchList<BttvUser>('bttv', owner)
     const out: Emote[] = []
-    for (const e of data.channelEmotes ?? []) uniquePush(out, bttvEmote(e))
-    for (const e of data.sharedEmotes ?? []) uniquePush(out, bttvEmote(e))
+    for (const e of data?.channelEmotes ?? []) uniquePush(out, bttvEmote(e))
+    for (const e of data?.sharedEmotes ?? []) uniquePush(out, bttvEmote(e))
     return out
-  } catch (err) {
+  } catch {
     // A failed request (network error, timeout, bad JSON) is transient, not
     // "no emotes": returning [] here used to cache the channel as emoteless
     // for the whole process AND mask the all-providers-down outage.
-    if (err instanceof HttpError && err.status === 404) return []
     return null
   }
 }
 
-async function fetchBTTVGlobal(signal?: AbortSignal): ProviderResult {
+async function fetchBTTVGlobal(): ProviderResult {
   try {
-    const data = await fetchJsonWithTimeout<BttvEmote[]>('https://api.betterttv.net/3/cached/emotes/global', signal)
+    const data = await fetchList<BttvEmote[]>('bttv', 'global')
     const out: Emote[] = []
-    for (const e of data) uniquePush(out, bttvEmote(e))
+    for (const e of data ?? []) uniquePush(out, bttvEmote(e))
     return out
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return []
+  } catch {
     return null
   }
 }
@@ -249,35 +225,32 @@ function ffzEmote(e: FfzEmote): Emote {
   return { id: String(e.id), name: e.name, url: ffzUrl(String(e.id)), provider: 'ffz' }
 }
 
-async function fetchFFZChannel(twitchUserId: string, signal?: AbortSignal): ProviderResult {
+async function fetchFFZChannel(owner: Owner): ProviderResult {
   try {
-    const data = await fetchJsonWithTimeout<FfzUser>(`https://api.frankerfacez.com/v1/user/id/${twitchUserId}`, signal)
+    const data = await fetchList<FfzUser>('ffz', owner)
     const out: Emote[] = []
-    for (const set of Object.values(data.sets ?? {})) {
+    for (const set of Object.values(data?.sets ?? {})) {
       for (const e of set.emoticons ?? []) uniquePush(out, ffzEmote(e))
     }
     return out
-  } catch (err) {
-    // Same contract as BTTV above: 404 is definitive, the rest transient.
-    if (err instanceof HttpError && err.status === 404) return []
+  } catch {
     return null
   }
 }
 
-async function fetchFFZGlobal(signal?: AbortSignal): ProviderResult {
+async function fetchFFZGlobal(): ProviderResult {
   try {
-    const data = await fetchJsonWithTimeout<FfzGlobal>('https://api.frankerfacez.com/v1/set/global', signal)
+    const data = await fetchList<FfzGlobal>('ffz', 'global')
     // Only the sets listed in `default_sets` are the global ones — `sets` may
     // also contain other (e.g. featured) collections, so iterate by id rather
     // than flattening every key.
     const out: Emote[] = []
-    for (const id of data.default_sets ?? []) {
-      const set = data.sets?.[String(id)]
+    for (const id of data?.default_sets ?? []) {
+      const set = data?.sets?.[String(id)]
       for (const e of set?.emoticons ?? []) uniquePush(out, ffzEmote(e))
     }
     return out
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return []
+  } catch {
     return null
   }
 }
@@ -287,7 +260,7 @@ async function loadKickChannelEmotes(channel: string, signal?: AbortSignal): Pro
   let seventv: Emote[] | null = null
   try {
     const { userId } = await kickIdentity(channel, signal)
-    seventv = await fetch7TVChannel('kick', String(userId), signal)
+    seventv = await fetch7TVChannel({ kick: userId })
   } catch {
     /* counts as failed, like an unresolved Twitch id below */
   }
@@ -314,10 +287,11 @@ export async function loadChannelEmotes(channel: string, signal?: AbortSignal): 
     return { emotes: [], allFailed: true }
   }
 
+  const owner = { twitch: Number(userId) }
   const [seventv, bttv, ffz] = await Promise.all([
-    fetch7TVChannel('twitch', userId, signal),
-    fetchBTTVChannel(userId, signal),
-    fetchFFZChannel(userId, signal),
+    fetch7TVChannel(owner),
+    fetchBTTVChannel(owner),
+    fetchFFZChannel(owner),
   ])
 
   if (signal?.aborted) return { emotes: [], allFailed: false }
@@ -335,17 +309,13 @@ export async function loadChannelEmotes(channel: string, signal?: AbortSignal): 
 
 export async function loadGlobalEmotes(signal?: AbortSignal, platform: Platform = 'twitch'): Promise<EmoteLoadResult> {
   if (platform === 'kick') {
-    const seventv = globalCache?.seventv ?? (await fetch7TVGlobal(signal))
+    const seventv = globalCache?.seventv ?? (await fetch7TVGlobal())
     return { emotes: seventv ?? [], allFailed: seventv === null }
   }
   if (globalCache) {
     return { emotes: [...globalCache.seventv, ...globalCache.bttv, ...globalCache.ffz], allFailed: false }
   }
-  const [seventv, bttv, ffz] = await Promise.all([
-    fetch7TVGlobal(signal),
-    fetchBTTVGlobal(signal),
-    fetchFFZGlobal(signal),
-  ])
+  const [seventv, bttv, ffz] = await Promise.all([fetch7TVGlobal(), fetchBTTVGlobal(), fetchFFZGlobal()])
   if (signal?.aborted) return { emotes: [], allFailed: false }
   const emotes = [seventv, bttv, ffz].filter((l): l is Emote[] => l !== null).flat()
   // FFZ appended last so channel emotes (which already won earlier in

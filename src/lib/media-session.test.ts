@@ -128,38 +128,50 @@ describe('setMediaSessionMetadata', () => {
   it('writes MediaMetadata with the title, and null clears it', () => {
     const Stub = stubMetadata()
     const ms = navigator.mediaSession as { metadata: unknown }
-    setMediaSessionMetadata('chan1')
+    void setMediaSessionMetadata('chan1')
     expect(ms.metadata).toBeInstanceOf(Stub)
     expect((ms.metadata as MetadataStub).title).toBe('chan1')
-    setMediaSessionMetadata(null)
+    void setMediaSessionMetadata(null)
     expect(ms.metadata).toBeNull()
   })
 
-  it('carries the artwork with an honest mime type when given', () => {
+  it('carries the artwork as data, never as an address', async () => {
     stubMetadata()
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url)
+      return new Response(new Blob(['x'], { type: 'image/png' }))
+    })
     const ms = navigator.mediaSession as { metadata: unknown }
-    setMediaSessionMetadata('chan1', 'https://static-cdn.jtvnw.net/jtv_user_pictures/x-profile_image-70x70.png')
+    await setMediaSessionMetadata('chan1', 'https://static-cdn.jtvnw.net/x-profile_image-70x70.png')
+    expect(asked).toEqual(['ksimg://localhost/static-cdn.jtvnw.net/x-profile_image-70x70.png'])
     expect((ms.metadata as MetadataStub).artwork).toEqual([
-      {
-        src: 'https://static-cdn.jtvnw.net/jtv_user_pictures/x-profile_image-70x70.png',
-        sizes: '70x70',
-        type: 'image/png',
-      },
+      { src: 'data:image/png;base64,eA==', sizes: '70x70', type: 'image/png' },
     ])
-    setMediaSessionMetadata('chan1', 'https://static-cdn.jtvnw.net/other.jpg')
-    expect((ms.metadata as MetadataStub).artwork?.[0]?.type).toBe('image/jpeg')
+  })
+
+  it('drops a picture that arrives after the next channel was set', async () => {
+    stubMetadata()
+    let deliver!: (r: Response) => void
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (deliver = resolve)))
+    const ms = navigator.mediaSession as { metadata: unknown }
+    const late = setMediaSessionMetadata('chan1', 'https://static-cdn.jtvnw.net/x.png')
+    void setMediaSessionMetadata('chan2')
+    deliver(new Response(new Blob(['x'], { type: 'image/png' })))
+    await late
+    expect(ms.metadata).toMatchObject({ title: 'chan2', artwork: [] })
   })
 
   it('artwork without a title keeps a metadata object (empty title), not null', () => {
     stubMetadata()
     const ms = navigator.mediaSession as { metadata: unknown }
-    setMediaSessionMetadata(null, 'https://static-cdn.jtvnw.net/x.png')
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 502 }))
+    void setMediaSessionMetadata(null, 'https://static-cdn.jtvnw.net/x.png')
     expect((ms.metadata as MetadataStub).title).toBe('')
-    expect((ms.metadata as MetadataStub).artwork).toHaveLength(1)
   })
 
   it('does nothing (and does not throw) without MediaMetadata', () => {
-    expect(() => setMediaSessionMetadata('chan1')).not.toThrow()
+    expect(() => void setMediaSessionMetadata('chan1')).not.toThrow()
   })
 })
 

@@ -127,7 +127,6 @@ fn player_handoff_error(in_flatpak: bool) -> Option<String> {
 /// this app until mpv exits.
 #[tauri::command]
 pub async fn launch_player(
-    kick: tauri::State<'_, crate::kick::KickClient>,
     channel: Option<String>,
     quality: Option<String>,
     low_latency: Option<bool>,
@@ -167,7 +166,7 @@ pub async fn launch_player(
         }
         (target, false)
     } else if let Some(id) = vod_id.as_deref() {
-        match vod_target(&kick, id.trim()).await {
+        match vod_target(id.trim()).await {
             Ok(target) => (target, false),
             Err(error) => {
                 return Ok(LaunchPlayerResponse {
