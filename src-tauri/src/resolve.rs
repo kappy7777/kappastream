@@ -722,7 +722,7 @@ pub(crate) fn is_allowed_live_host(host: &str) -> bool {
 /// hands mpv the parser's own serialization, never the raw string it was
 /// given — FFmpeg does not read URLs the way the WHATWG parser validated
 /// them, so only the normalized form keeps both parsers on the same host.
-#[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+#[cfg(mpv_engine)]
 pub(crate) fn validate_media_url(url: &str, kind: &str) -> Result<url::Url, String> {
     let host_ok: fn(&str) -> bool = match kind {
         "live" => is_allowed_live_host,
@@ -1459,7 +1459,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+    #[cfg(mpv_engine)]
     fn validate_media_url_rejects_local_and_offsite_sources() {
         // mpv would open every one of these if it were handed them raw.
         let rejected = [
@@ -1494,7 +1494,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+    #[cfg(mpv_engine)]
     fn validate_media_url_accepts_real_resolved_urls() {
         // The shapes streamlink really returns: a signed usher playlist for
         // live, a signed CloudFront playlist for VOD, a signed CloudFront
@@ -1517,7 +1517,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+    #[cfg(mpv_engine)]
     fn validate_media_url_hands_back_the_parser_serialization() {
         // mpv_load passes this serialization to loadfile — the round trip
         // must be exact for real resolved URLs.
