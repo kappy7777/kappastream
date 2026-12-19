@@ -124,6 +124,7 @@ fn proxy_client() -> &'static reqwest::Client {
             // instead of no UA at all — the CDN sees a plain browser-shaped
             // client either way.
             .user_agent(crate::gql::USER_AGENT)
+            .http1_only()
             .connect_timeout(PROXY_CONNECT_TIMEOUT)
             .timeout(PROXY_TIMEOUT)
             .build()
@@ -132,14 +133,17 @@ fn proxy_client() -> &'static reqwest::Client {
 }
 
 /// The headers EVERY proxy reply carries: the CORS header hls.js needs,
-/// plus the two that make the relayed bytes inert as a document. The
-/// proxy hands third-party CDN bodies to the webview — served with a
-/// sandbox CSP and `nosniff`, those bytes can only ever be read as data
-/// (which is all hls.js and the storyboard `fetch()` ever do), never
-/// executed or navigated to as an active page.
+/// plus the two that make the relayed bytes inert as a document.
 fn hardened(builder: tauri::http::response::Builder) -> tauri::http::response::Builder {
+    inert(builder.header("access-control-allow-origin", "*"))
+}
+
+/// The proxies hand third-party CDN bodies to the webview — served with a
+/// sandbox CSP and `nosniff`, those bytes can only ever be read as data
+/// (which is all hls.js, the storyboard `fetch()` and an `<img>` ever do),
+/// never executed or navigated to as an active page.
+pub(crate) fn inert(builder: tauri::http::response::Builder) -> tauri::http::response::Builder {
     builder
-        .header("access-control-allow-origin", "*")
         .header("content-security-policy", "sandbox; default-src 'none'")
         .header("x-content-type-options", "nosniff")
 }
@@ -171,7 +175,7 @@ fn safe_content_type(upstream: &str) -> String {
 /// Parse the custom-scheme URI and reconstruct the original HTTPS URL
 /// (`https://host/path?q=1`). Returns `None` unless the reconstructed
 /// target passes the ONE shared media-URL validator
-/// (`resolve::parse_media_url` over `resolve::is_allowed_vod_host`):
+/// (`resolve::parse_media_url` over `resolve::is_proxied_host`):
 /// https, no userinfo, default port, allowlisted host, single line — a
 /// crafted proxy URI cannot smuggle credentials or an off-port host into
 /// the fetch, and the fetched URL is always the parsed serialization,
@@ -199,7 +203,7 @@ fn reconstruct_https_url(raw_uri: &str) -> Option<String> {
         return None;
     }
     let target = format!("https://{rest}");
-    crate::resolve::parse_media_url(&target, crate::resolve::is_allowed_vod_host)
+    crate::resolve::parse_media_url(&target, crate::resolve::is_proxied_host)
         .map(|parsed| parsed.as_str().to_string())
 }
 

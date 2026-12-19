@@ -2,6 +2,9 @@ mod env_spawn;
 mod export;
 mod gql;
 mod keep_awake;
+mod kick;
+mod kick_chat;
+mod kick_image;
 mod migrate;
 mod opener;
 mod platform;
@@ -74,7 +77,8 @@ pub fn run() {
     migrate::migrate();
 
     let mut builder = tauri::Builder::default()
-        .manage(gql::GqlClient::new().expect("failed to build GQL HTTP client"));
+        .manage(gql::GqlClient::new().expect("failed to build GQL HTTP client"))
+        .manage(kick::KickClient::new().expect("failed to build Kick HTTP client"));
 
     // Single-instance guard: a second launch (e.g. the user clicks the
     // dock/AppImage while the window is hidden to the tray) must NOT start a
@@ -141,9 +145,15 @@ pub fn run() {
     }
 
     builder = vod_proxy::register(builder);
+    builder = kick_image::register(builder);
     builder = builder
         .on_window_event(keep_awake::on_window_event)
-        .on_page_load(keep_awake::on_page_load);
+        // One handler for both: a second on_page_load replaces the first.
+        .on_page_load(|webview, payload| {
+            keep_awake::on_page_load(webview, payload);
+            kick_chat::on_page_load(webview, payload);
+        })
+        .on_window_event(kick_chat::on_window_event);
 
     // Window lifecycle for the mpv module (the MPRIS page stand-in drops a
     // destroyed window's note). Same cfg as the module itself.
@@ -192,6 +202,9 @@ pub fn run() {
             opener::open_release_page,
             release_notice::release_notice,
             gql::gql_fetch,
+            kick::kick_fetch,
+            kick_chat::kick_chat_open,
+            kick_chat::kick_chat_close,
             export::save_favorites_export,
             export::save_theme_export,
             keep_awake::set_keep_awake,

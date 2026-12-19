@@ -52,6 +52,7 @@ fn client() -> &'static reqwest::Client {
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
             .user_agent(crate::gql::USER_AGENT)
+            .http1_only()
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 // A custom policy enforces no hop limit of its own.
                 // `previous()` includes the initial URL, so > MAX_REDIRECTS

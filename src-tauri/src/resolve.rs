@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::kick::KickClient;
+
 const RESOLVE_TIMEOUT: Duration = Duration::from_millis(25_000);
 
 const STREAMLINK_OFFLINE_MARKERS: &[&str] =
@@ -222,21 +224,102 @@ fn include_detail() -> bool {
     cfg!(debug_assertions)
 }
 
+/// What streamlink is pointed at.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub url: String,
+    pub kick: bool,
+}
+
+impl Target {
+    fn twitch(url: String) -> Self {
+        Self { url, kick: false }
+    }
+
+    fn kick(url: String) -> Self {
+        Self { url, kick: true }
+    }
+
+    /// Arguments every streamlink run on this target takes.
+    pub(crate) fn base_args(&self) -> Vec<String> {
+        let mut args = vec!["--loglevel".to_string(), "error".to_string()];
+        if self.kick {
+            // The plugin would otherwise start a local Chromium when Kick
+            // answers with a challenge page.
+            args.push("--webbrowser=no".to_string());
+        }
+        args
+    }
+
+    fn live_host_ok(&self) -> fn(&str) -> bool {
+        if self.kick {
+            crate::kick::is_live_media_host
+        } else {
+            is_allowed_live_host
+        }
+    }
+
+    fn vod_host_ok(&self) -> fn(&str) -> bool {
+        if self.kick {
+            crate::kick::is_stored_media_host
+        } else {
+            is_allowed_vod_host
+        }
+    }
+}
+
+/// The live page of a channel key, or `None` for a malformed one.
+pub(crate) fn live_target(channel: &str) -> Option<Target> {
+    if crate::kick::is_kick_key(channel) {
+        let slug = crate::kick::channel_slug(channel)?;
+        return Some(Target::kick(format!("https://kick.com/{slug}")));
+    }
+    is_channel_name_valid(channel).then(|| Target::twitch(format!("https://twitch.tv/{channel}")))
+}
+
+/// A past broadcast. For Kick this takes a lookup: the plugin reads video
+/// pages by scraping them and finds no stream there, so streamlink gets the
+/// recording's playlist instead.
+pub(crate) async fn vod_target(kick: &KickClient, id: &str) -> Result<Target, String> {
+    if crate::kick::is_kick_key(id) {
+        let video = crate::kick::video_ref(id).ok_or("invalid video id")?;
+        let master = crate::kick::video_master(&kick.api, &video).await?;
+        return Ok(Target::kick(format!("hls://{master}")));
+    }
+    if !is_vod_id_valid(id) {
+        return Err("invalid video id".to_string());
+    }
+    Ok(Target::twitch(format!("https://twitch.tv/videos/{id}")))
+}
+
+/// A clip page, or `None` for a malformed id.
+pub(crate) fn clip_target(id: &str) -> Option<Target> {
+    if crate::kick::is_kick_key(id) {
+        let clip = crate::kick::clip_ref(id)?;
+        return Some(Target::kick(format!(
+            "https://kick.com/{}/clips/{}",
+            clip.slug, clip.id
+        )));
+    }
+    is_clip_slug_valid(id).then(|| Target::twitch(format!("https://clips.twitch.tv/{id}")))
+}
+
 async fn run_streamlink(
     bin: &std::path::Path,
-    twitch_url: &str,
+    target: &Target,
     quality: &str,
     low_latency: bool,
 ) -> Result<String, StreamlinkError> {
-    let mut args: Vec<String> = vec!["--loglevel".into(), "error".into()];
+    let mut args = target.base_args();
     // Twitch low-latency mode: requests the short-segment LL-HLS playlist so
     // the player can chase the live edge (~5-8s vs the usual 15-30s). Paired
     // with hls.js lowLatencyMode + liveSyncDurationCount in the frontend.
-    if low_latency {
+    // Kick's plugin has no counterpart that changes the resolved address.
+    if low_latency && !target.kick {
         args.push("--twitch-low-latency".into());
     }
     args.push("--stream-url".into());
-    args.push(twitch_url.into());
+    args.push(target.url.clone());
     args.push(quality.into());
     spawn_streamlink(bin, args).await
 }
@@ -403,7 +486,7 @@ pub async fn resolve_stream(
         channel = stripped.to_string();
     }
 
-    if !is_channel_name_valid(&channel) {
+    let Some(target) = live_target(&channel) else {
         return Ok(ResolveResponse {
             ok: false,
             url: None,
@@ -412,7 +495,7 @@ pub async fn resolve_stream(
             unavailable: false,
             error: Some("invalid channel name".to_string()),
         });
-    }
+    };
 
     let q_raw = quality.unwrap_or_else(|| "best".to_string());
     let q = q_raw.trim().to_lowercase();
@@ -428,21 +511,11 @@ pub async fn resolve_stream(
     }
 
     let bin = streamlink_bin();
-    let channel_for_spawn = channel.clone();
-    let q_for_spawn = q.clone();
-    let low_for_spawn = low_latency.unwrap_or(false);
-
-    let result = run_streamlink(
-        &bin,
-        &format!("https://twitch.tv/{}", channel_for_spawn),
-        &q_for_spawn,
-        low_for_spawn,
-    )
-    .await;
+    let result = run_streamlink(&bin, &target, &q, low_latency.unwrap_or(false)).await;
 
     match result {
         Ok(url) => {
-            let parsed = parse_media_url(&url, is_allowed_live_host);
+            let parsed = parse_media_url(&url, target.live_host_ok());
             if parsed.is_none() {
                 let err = if include_detail() {
                     format!(
@@ -578,18 +651,17 @@ pub async fn stream_qualities(
     if let Some(stripped) = channel.strip_prefix('#') {
         channel = stripped.to_string();
     }
-    if !is_channel_name_valid(&channel) {
+    let Some(target) = live_target(&channel) else {
         return Ok(Vec::new());
-    }
+    };
 
     let bin = streamlink_bin();
-    let url = format!("https://twitch.tv/{}", channel);
-    let mut args: Vec<String> = vec!["--loglevel".into(), "error".into()];
-    if low_latency.unwrap_or(false) {
+    let mut args = target.base_args();
+    if low_latency.unwrap_or(false) && !target.kick {
         args.push("--twitch-low-latency".into());
     }
     args.push("--json".into());
-    args.push(url);
+    args.push(target.url);
 
     match spawn_streamlink(&bin, args).await {
         Ok(stdout) => Ok(parse_available_qualities(&stdout)),
@@ -604,14 +676,17 @@ pub async fn stream_qualities(
 /// live at 1080p60 can have a VOD capped at 720p, and the static vocabulary
 /// would offer rungs whose resolve is a guaranteed streamlink failure.
 #[tauri::command]
-pub async fn vod_qualities(video_id: String) -> Result<Vec<String>, String> {
-    let id = video_id.trim().to_string();
-    if !is_vod_id_valid(&id) {
+pub async fn vod_qualities(
+    kick: tauri::State<'_, KickClient>,
+    video_id: String,
+) -> Result<Vec<String>, String> {
+    let Ok(target) = vod_target(&kick, video_id.trim()).await else {
         return Ok(Vec::new());
-    }
+    };
     let bin = streamlink_bin();
-    let url = format!("https://twitch.tv/videos/{}", id);
-    let args: Vec<String> = vec!["--loglevel".into(), "error".into(), "--json".into(), url];
+    let mut args = target.base_args();
+    args.push("--json".into());
+    args.push(target.url);
     match spawn_streamlink(&bin, args).await {
         Ok(stdout) => Ok(parse_available_qualities(&stdout)),
         Err(_) => Ok(Vec::new()),
@@ -675,6 +750,14 @@ pub(crate) fn is_allowed_vod_host(host: &str) -> bool {
         || is_twitch_cloudfront_host(host)
 }
 
+/// What the ksvod proxy may fetch: both platforms' media hosts, live ones
+/// included (Twitch's on Windows, Kick's everywhere).
+pub(crate) fn is_proxied_host(host: &str) -> bool {
+    is_allowed_vod_host(host)
+        || crate::kick::is_live_media_host(host)
+        || crate::kick::is_stored_media_host(host)
+}
+
 /// Twitch's CloudFront media distributions all have the single-label shape
 /// `d[a-z0-9]{13}.cloudfront.net` (observed on VOD playlist URIs and clip
 /// MP4s: d2nvs31859zcd8, d3vd9lfkzbru3h, d2vi6trrdongqn, d1ndex63qxojbr)
@@ -725,8 +808,10 @@ pub(crate) fn is_allowed_live_host(host: &str) -> bool {
 #[cfg(mpv_engine)]
 pub(crate) fn validate_media_url(url: &str, kind: &str) -> Result<url::Url, String> {
     let host_ok: fn(&str) -> bool = match kind {
-        "live" => is_allowed_live_host,
-        "vod" | "clip" => is_allowed_vod_host,
+        "live" => |host| is_allowed_live_host(host) || crate::kick::is_live_media_host(host),
+        "vod" | "clip" => {
+            |host| is_allowed_vod_host(host) || crate::kick::is_stored_media_host(host)
+        }
         other => return Err(format!("unknown media kind: {other}")),
     };
     match parse_media_url(url, host_ok) {
@@ -771,21 +856,10 @@ fn looks_sub_only(detail: &str) -> bool {
 /// is reported as a clean, user-facing paywall message rather than a raw error.
 #[tauri::command]
 pub async fn resolve_vod(
+    kick: tauri::State<'_, KickClient>,
     video_id: String,
     quality: Option<String>,
 ) -> Result<ResolveResponse, String> {
-    let id = video_id.trim().to_string();
-    if !is_vod_id_valid(&id) {
-        return Ok(ResolveResponse {
-            ok: false,
-            url: None,
-            quality: None,
-            offline: false,
-            unavailable: false,
-            error: Some("invalid video id".to_string()),
-        });
-    }
-
     let q_raw = quality.unwrap_or_else(|| "best".to_string());
     let q = q_raw.trim().to_lowercase();
     if !is_quality_valid(&q) {
@@ -799,15 +873,26 @@ pub async fn resolve_vod(
         });
     }
 
-    let bin = streamlink_bin();
-    let url = format!("https://twitch.tv/videos/{}", id);
-    let q_for_spawn = q.clone();
+    let target = match vod_target(&kick, video_id.trim()).await {
+        Ok(target) => target,
+        Err(error) => {
+            return Ok(ResolveResponse {
+                ok: false,
+                url: None,
+                quality: Some(q),
+                offline: false,
+                unavailable: false,
+                error: Some(error),
+            });
+        }
+    };
 
-    let result = run_streamlink(&bin, &url, &q_for_spawn, false).await;
+    let bin = streamlink_bin();
+    let result = run_streamlink(&bin, &target, &q, false).await;
 
     match result {
         Ok(url) => {
-            let parsed = parse_media_url(&url, is_allowed_vod_host);
+            let parsed = parse_media_url(&url, target.vod_host_ok());
             if parsed.is_none() {
                 let err = if include_detail() {
                     format!(
@@ -905,11 +990,12 @@ pub async fn resolve_vod(
 /// host allowlist as `resolve_vod`.
 #[tauri::command]
 pub async fn resolve_clip(
+    kick: tauri::State<'_, KickClient>,
     slug: String,
     quality: Option<String>,
 ) -> Result<ResolveResponse, String> {
     let s = slug.trim().to_string();
-    if !is_clip_slug_valid(&s) {
+    let Some(target) = clip_target(&s) else {
         return Ok(ResolveResponse {
             ok: false,
             url: None,
@@ -918,7 +1004,7 @@ pub async fn resolve_clip(
             unavailable: false,
             error: Some("invalid clip slug".to_string()),
         });
-    }
+    };
 
     let q_raw = quality.unwrap_or_else(|| "best".to_string());
     let q = q_raw.trim().to_lowercase();
@@ -934,14 +1020,20 @@ pub async fn resolve_clip(
     }
 
     let bin = streamlink_bin();
-    let url = format!("https://clips.twitch.tv/{}", s);
-    let q_for_spawn = q.clone();
-
-    let result = run_streamlink(&bin, &url, &q_for_spawn, false).await;
+    let mut result = run_streamlink(&bin, &target, &q, false).await;
+    // Kick's oldest clips are plain MP4 files, which the plugin rejects.
+    if let (Err(StreamlinkError::Failed { .. }), Some(clip)) = (&result, crate::kick::clip_ref(&s))
+    {
+        if let Ok(media) = crate::kick::clip_media(&kick.api, clip.id).await {
+            if media.path().ends_with(".mp4") {
+                result = Ok(media.into());
+            }
+        }
+    }
 
     match result {
         Ok(url) => {
-            let parsed = parse_media_url(&url, is_allowed_vod_host);
+            let parsed = parse_media_url(&url, target.vod_host_ok());
             if parsed.is_none() {
                 let err = if include_detail() {
                     format!(
@@ -1534,5 +1626,59 @@ mod tests {
         assert!(
             validate_media_url("https://usher.ttvnw.net\\@127.0.0.1:8443/x.m3u8", "live").is_err()
         );
+    }
+
+    const KICK_VIDEO: &str = "kick:7/01a28a1d-9fd8-79a0-a72c-17f505eb1dba";
+
+    #[test]
+    fn targets_follow_the_platform_of_the_id() {
+        let live = live_target("somechannel").unwrap();
+        assert_eq!(live.url, "https://twitch.tv/somechannel");
+        assert!(!live.base_args().contains(&"--webbrowser=no".to_string()));
+
+        let live = live_target("kick:some-channel").unwrap();
+        assert_eq!(live.url, "https://kick.com/some-channel");
+        assert!(live.base_args().contains(&"--webbrowser=no".to_string()));
+
+        assert_eq!(
+            clip_target("QuietBraveLlama-pT4vXR2bWHn7fKqz").unwrap().url,
+            "https://clips.twitch.tv/QuietBraveLlama-pT4vXR2bWHn7fKqz"
+        );
+        assert_eq!(
+            clip_target("kick:some-channel/clip_01M9V7V85D")
+                .unwrap()
+                .url,
+            "https://kick.com/some-channel/clips/clip_01M9V7V85D"
+        );
+    }
+
+    #[test]
+    fn a_malformed_kick_id_is_refused() {
+        for id in ["kick:", "kick:a/b", "kick:../a", "kick:a b", "kick:-\n"] {
+            assert_eq!(live_target(id), None, "{id}");
+            assert_eq!(clip_target(id), None, "{id}");
+        }
+        assert_eq!(live_target(KICK_VIDEO), None);
+        assert_eq!(clip_target(KICK_VIDEO), None);
+    }
+
+    #[test]
+    fn each_platform_resolves_to_its_own_hosts_only() {
+        let twitch = live_target("somechannel").unwrap();
+        let kick = live_target("kick:some-channel").unwrap();
+        let (ttv, ivs) = (
+            "video-edge-1.fra02.ttvnw.net",
+            "a.euc11.playlist.live-video.net",
+        );
+        assert!(twitch.live_host_ok()(ttv) && !twitch.live_host_ok()(ivs));
+        assert!(kick.live_host_ok()(ivs) && !kick.live_host_ok()(ttv));
+        assert!(kick.vod_host_ok()("stream.kick.com"));
+        assert!(!kick.vod_host_ok()("d2nvs31859zcd8.cloudfront.net"));
+        for host in [ttv, ivs, "stream.kick.com", "clips.kick.com"] {
+            assert!(is_proxied_host(host), "{host}");
+        }
+        for host in ["kick.com", "web.kick.com", "example.com", "live-video.net"] {
+            assert!(!is_proxied_host(host), "{host}");
+        }
     }
 }

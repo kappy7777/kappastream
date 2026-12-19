@@ -37,7 +37,11 @@
           "https://cdn.7tv.app",
           "https://cdn.betterttv.net",
           "https://cdn.frankerfacez.com",
-          "https://*.cloudfront.net"
+          "https://*.cloudfront.net",
+          "https://files.kick.com",
+          "https://clips.kick.com",
+          "kickimg:",
+          "http://kickimg.localhost"
         ],
         "connect-src": [
           "'self'",
@@ -66,7 +70,8 @@
           "https://*.twitch.tv",
           "https://ttv-clips.net",
           "https://*.ttv-clips.net",
-          "https://*.cloudfront.net"
+          "https://*.cloudfront.net",
+          "https://clips.kick.com"
         ],
         "worker-src": ["'self'", "blob:"],
         "child-src": ["'self'", "blob:"]

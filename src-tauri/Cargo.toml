@@ -67,9 +67,14 @@ serde = { version = "1.0", features = ["derive"] }
 # root to deserialize `plugins.updater` (and other plugin config) at build time.
 serde_json = "1"
 log = "0.4"
-tokio = { version = "1", features = ["process", "time"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
+tokio = { version = "1", features = ["process", "sync", "time"] }
+# http2 is for Kick, which refuses HTTP/1.1 from anything that presents itself
+# as a browser. The other clients opt out of it with http1_only().
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Kick's chat socket. The TLS connection and the HTTP upgrade are reqwest's, so
+# only the framing comes from here.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 rfd = "0.18"
 url = "2"
 # DevTools are enabled by default in debug builds (`tauri dev`). The `devtools`

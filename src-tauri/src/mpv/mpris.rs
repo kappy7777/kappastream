@@ -198,10 +198,10 @@ fn art_of(id: u32) -> Option<String> {
         .and_then(|a| a.local.clone())
 }
 
-/// Avatars come from exactly one host (Twitch's static CDN) — anything
-/// else the webview hands us is not fetched.
+/// Avatars come from exactly one host per platform — anything else the
+/// webview hands us is not fetched.
 fn is_avatar_host(host: &str) -> bool {
-    host == "static-cdn.jtvnw.net"
+    host == "static-cdn.jtvnw.net" || crate::kick::is_avatar_host(host)
 }
 
 fn parse_art_url(raw: &str) -> Option<url::Url> {
@@ -254,6 +254,7 @@ fn http() -> &'static reqwest::Client {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(crate::gql::USER_AGENT)
+            .http1_only()
             // An avatar fetch must never hang the art task indefinitely.
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))

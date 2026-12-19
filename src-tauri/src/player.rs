@@ -5,8 +5,8 @@ use std::sync::OnceLock;
 use serde::Serialize;
 
 use crate::resolve::{
-    is_channel_name_valid, is_clip_slug_valid, is_quality_valid, is_vod_id_valid,
-    select_binary_path, streamlink_bin, streamlink_missing_message,
+    clip_target, is_quality_valid, live_target, select_binary_path, streamlink_bin,
+    streamlink_missing_message, vod_target,
 };
 
 #[derive(Serialize)]
@@ -119,11 +119,15 @@ fn player_handoff_error(in_flatpak: bool) -> Option<String> {
 /// For clips:
 ///   `streamlink --player=mpv clips.twitch.tv/<slug> best`
 ///
+/// Kick channels, videos and clips go the same way through streamlink's Kick
+/// support.
+///
 /// The process is spawned detached (no `kill_on_drop`): dropping the handle
 /// reparents streamlink to init, so it + mpv keep running independently of
 /// this app until mpv exits.
 #[tauri::command]
 pub async fn launch_player(
+    kick: tauri::State<'_, crate::kick::KickClient>,
     channel: Option<String>,
     quality: Option<String>,
     low_latency: Option<bool>,
@@ -146,14 +150,14 @@ pub async fn launch_player(
     }
 
     // Determine the streamlink target URL and whether low-latency is valid.
-    let (url, low_ok) = if let Some(slug) = clip_slug.as_deref() {
+    let (target, low_ok) = if let Some(slug) = clip_slug.as_deref() {
         let s = slug.trim();
-        if !is_clip_slug_valid(s) {
+        let Some(target) = clip_target(s) else {
             return Ok(LaunchPlayerResponse {
                 ok: false,
                 error: Some("invalid clip slug".to_string()),
             });
-        }
+        };
         // Clips only support "best" quality.
         if q != "best" {
             return Ok(LaunchPlayerResponse {
@@ -161,29 +165,30 @@ pub async fn launch_player(
                 error: Some("clips only support 'best' quality".to_string()),
             });
         }
-        (format!("https://clips.twitch.tv/{}", s), false)
+        (target, false)
     } else if let Some(id) = vod_id.as_deref() {
-        let id = id.trim();
-        if !is_vod_id_valid(id) {
-            return Ok(LaunchPlayerResponse {
-                ok: false,
-                error: Some("invalid VOD id".to_string()),
-            });
+        match vod_target(&kick, id.trim()).await {
+            Ok(target) => (target, false),
+            Err(error) => {
+                return Ok(LaunchPlayerResponse {
+                    ok: false,
+                    error: Some(error),
+                });
+            }
         }
-        (format!("https://www.twitch.tv/videos/{}", id), false)
     } else {
         // Live channel.
         let mut ch = channel.as_deref().unwrap_or("").trim().to_lowercase();
         if let Some(stripped) = ch.strip_prefix('#') {
             ch = stripped.to_string();
         }
-        if !is_channel_name_valid(&ch) {
+        let Some(target) = live_target(&ch) else {
             return Ok(LaunchPlayerResponse {
                 ok: false,
                 error: Some("invalid channel name".to_string()),
             });
-        }
-        (format!("https://twitch.tv/{}", ch), true)
+        };
+        (target, true)
     };
 
     let bin = streamlink_bin();
@@ -209,12 +214,14 @@ pub async fn launch_player(
 
     let mut cmd = tokio::process::Command::new(&bin);
     cmd.arg(format!("--player={}", player.display()));
-    if low {
+    if low && target.kick {
+        // Start two segments behind the live edge instead of three.
+        cmd.args(["--hls-live-edge", "2"]);
+    } else if low {
         cmd.arg("--twitch-low-latency");
     }
-    cmd.arg("--loglevel")
-        .arg("error")
-        .arg(&url)
+    cmd.args(target.base_args())
+        .arg(&target.url)
         .arg(&q)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -54,7 +54,7 @@ fn validated_url(raw_url: &str) -> Option<String> {
     let parsed = Url::parse(raw_url).ok()?;
     let host = parsed.host_str()?;
     if parsed.scheme() != "https"
-        || !(host == "twitch.tv" || host.ends_with(".twitch.tv"))
+        || !(host == "twitch.tv" || host.ends_with(".twitch.tv") || host == "kick.com")
         || has_explicit_userinfo(raw_url)
         || !parsed[Position::BeforeUsername..Position::BeforeHost].is_empty()
         || parsed.port_or_known_default() != Some(443)
@@ -429,7 +429,7 @@ pub async fn open_url_robust(url: String) -> Result<OpenResult, String> {
             method: "validation".to_string(),
             path: None,
             exit_code: None,
-            stderr: "URL must be an HTTPS twitch.tv page without credentials or a custom port"
+            stderr: "URL must be an HTTPS twitch.tv or kick.com page without credentials or a custom port"
                 .to_string(),
             url,
             inherited_path,
@@ -532,6 +532,9 @@ mod tests {
         for url in [
             "http://twitch.tv/channel",
             "https://notwitch.tv/channel",
+            "https://web.kick.com/channel",
+            "https://notkick.com/channel",
+            "https://kick.com.example/channel",
             "https://twitch.tv.example/channel",
             "https://user@twitch.tv/channel",
             "https://@twitch.tv/channel",
@@ -551,6 +554,10 @@ mod tests {
         assert_eq!(
             validated_url("https://clips.twitch.tv/Some-Slug_1"),
             Some("https://clips.twitch.tv/Some-Slug_1".to_string())
+        );
+        assert_eq!(
+            validated_url("https://kick.com/some-channel"),
+            Some("https://kick.com/some-channel".to_string())
         );
     }
 

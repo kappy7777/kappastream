@@ -48,6 +48,7 @@ impl GqlClient {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(USER_AGENT)
+            .http1_only()
             .build()
             .map(Self)
     }
