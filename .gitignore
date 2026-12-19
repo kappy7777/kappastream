@@ -67,6 +67,10 @@ agents-notes.md
 # bundle resources via tauri.windows.conf.json)
 streamlink-bundle/
 
+# Windows libmpv staging (scripts/stage-libmpv-windows.mjs; linked by
+# src-tauri/build.rs and shipped via tauri.windows.conf.json)
+src-tauri/mpv-staging/
+
 # AppImage bundled-lib staging (scripts/stage-appimage-libs.sh output,
 # shipped via bundle.linux.appimage.files — build-host bytes, never committed)
 src-tauri/appimage-staging/

@@ -688,7 +688,7 @@
   // Native-engine media keys are served by the Rust MPRIS service, and it
   // acts on the AUDIO-AUTHORITY engine — the same target as the keyboard
   // shortcuts (0 = the single-view player; multi-view off resets to it).
-  // Reject-safe: the command only exists in Linux builds with the engine.
+  // Reject-safe: the command only exists in builds with the engine.
   $effect(() => {
     if (!isTauri()) return
     const id = multiView ? (authorityTileEngine ?? 0) : 0
@@ -1280,7 +1280,8 @@
   // playerBox is the .player rect in VISUAL px (getBoundingClientRect inside
   // the zoomed subtree — exactly what the .zoom-probe measurement relies
   // on); GDK logical px == webview visual px, so the same numbers also map
-  // 1:1 onto the native window coordinates mpv_set_rect expects. Tracking:
+  // 1:1 onto the native window coordinates mpv_set_rect expects (on Windows
+  // the Rust side scales them to the display). Tracking:
   // a ResizeObserver for size changes, the scroll container for position
   // changes (the stage scrolls inside .video-scroll), and the probe-measured
   // zoom factor for UI-scale changes (which move/resize the stage in visual
@@ -1445,7 +1446,7 @@
   })
 
   // ---- Native aperture (the transparent hole the video shows through) ------
-  // The webview sits ABOVE the native surfaces (linux.rs layering); the page
+  // The webview sits ABOVE the native surfaces (linux.rs, win32.rs); the page
   // is opaque everywhere except the hole(s) the aperture registry carves.
   // Engine 0's hole is the surface rect pushed above, clipped at the scroll
   // viewport's top edge (surfaceApertureHole): the surface itself slides
@@ -4578,7 +4579,7 @@
   }
 
   /* Native video engine (mpv-embed builds): the native surfaces sit BELOW
-     the webview (see src-tauri/src/mpv/linux.rs), which itself has an
+     the webview (see src-tauri/src/mpv/linux.rs and win32.rs), which itself has an
      alpha-0 backing layer — the page is opaque everywhere except the
      APERTURE holes the backdrop carves around the video rects
      (lib/native-aperture.svelte.ts). Every ancestor that painted a

@@ -11,27 +11,26 @@ mod resolve;
 mod tray;
 mod vod_proxy;
 
-// Embedded libmpv engine — a DEFAULT Cargo feature, LINUX-ONLY. The
-// feature's deps are target-gated to
-// Linux in Cargo.toml, so on Windows/macOS it resolves to an empty dep
-// set AND this cfg keeps the module out entirely: a plain `cargo build`
-// there compiles and links nothing mpv. See src/mpv/mod.rs for the
-// gating rules and Linux libmpv packaging.
-#[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+// Embedded libmpv engine — a DEFAULT Cargo feature, for Linux and Windows
+// (`mpv_engine`, set by build.rs for that combination). On macOS the
+// feature resolves to an empty dep set and this cfg keeps the module out
+// entirely: a plain `cargo build` there compiles and links nothing mpv.
+// See src/mpv/mod.rs for the gating rules and the libmpv packaging.
+#[cfg(mpv_engine)]
 mod mpv;
 #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
 mod page_paint;
 
-// The honest availability probe for every build WITHOUT the Linux engine
-// (Windows, macOS, and --no-default-features builds): it must still
+// The honest availability probe for every build WITHOUT the engine
+// (macOS, and --no-default-features builds): it must still
 // RESOLVE with an explicit reason, so the Settings row explains itself
 // ("not supported on this platform") on a disabled toggle instead of
 // silently hiding, and the frontend's engine selection falls back to
-// hls.js. `mpv_supported` mirrors the Linux build's side-effect-free
+// hls.js. `mpv_supported` mirrors the engine's side-effect-free
 // capability probe (Settings fires it before the user has opted in).
 // Every other mpv_* command is simply not registered in these builds —
 // invokes reject cleanly (all frontend call sites catch).
-#[cfg(not(all(feature = "mpv-embed", target_os = "linux")))]
+#[cfg(not(mpv_engine))]
 mod mpv_unavailable {
     use serde::Serialize;
 
@@ -148,7 +147,7 @@ pub fn run() {
 
     // Window lifecycle for the mpv module (the MPRIS page stand-in drops a
     // destroyed window's note). Same cfg as the module itself.
-    #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+    #[cfg(mpv_engine)]
     {
         builder = builder.on_window_event(mpv::on_window_event);
     }
@@ -199,37 +198,37 @@ pub fn run() {
             keep_awake::note_playing,
             // Feature-gated entries stay hidden from the default build's
             // command table entirely (the macro honours cfg on items).
-            // The Linux-only cfg mirrors the mod declaration above; the
-            // stub probe below covers every other build.
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            // The cfg mirrors the mod declaration above; the stub probe
+            // below covers every other build.
+            #[cfg(mpv_engine)]
             mpv::mpv_available,
-            #[cfg(not(all(feature = "mpv-embed", target_os = "linux")))]
+            #[cfg(not(mpv_engine))]
             mpv_unavailable::mpv_available,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_supported,
-            #[cfg(not(all(feature = "mpv-embed", target_os = "linux")))]
+            #[cfg(not(mpv_engine))]
             mpv_unavailable::mpv_supported,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_load,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_stop,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_set_paused,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_seek,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_set_volume,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_set_muted,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpris_set_authority,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpris_set_named,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpris_set_art,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpris_note_page,
-            #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+            #[cfg(mpv_engine)]
             mpv::mpv_set_rect,
         ])
         .run(tauri::generate_context!())

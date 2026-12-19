@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
 // Drift guard for the window/transparency posture of the embedded-libmpv
 // engine (feature `mpv-embed`, see src-tauri/src/mpv/).
 //
-// THE RULE: the engine is LINUX-ONLY and
-// needs NO transparency ANYWHERE — the Linux surface draws video ABOVE the
-// fully opaque webview. Concretely:
+// THE RULE: the engine runs on Linux and Windows and needs NO transparent
+// window on either — the video sits inside the opaque main window, below the
+// webview, whose own background turns transparent at runtime. Concretely:
 //   - no config, base or overlay, may set `macOSPrivateApi` (the flag once
 //     existed only for the removed macOS below-webview surface, and had to
 //     be carried by every overlay to satisfy tauri-build's exact
@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest'
 //   - no config may declare a `transparent: true` window,
 //   - Cargo.toml must not enable tauri's `macos-private-api` feature,
 //   - the only per-target overlay is tauri.windows.conf.json, and its ONLY
-//     job is the bundled-streamlink resource (unrelated to mpv).
+//     job is the files the Windows installer carries: streamlink and libmpv.
 
 // (node:path resolution rather than `new URL(relative, import.meta.url)`:
 // the test environment's URL implementation does not resolve relative
@@ -41,8 +41,8 @@ const configs: Array<[string, Conf]> = configFiles.map((f) => [f, readConfig(f) 
 const base = readConfig('tauri.conf.json') as Conf
 const windows = readConfig('tauri.windows.conf.json') as Conf
 
-describe('tauri.conf.json window opacity (mpv engine is Linux-only)', () => {
-  it('the config set is exactly the base + the Windows streamlink overlay', () => {
+describe('tauri.conf.json window opacity', () => {
+  it('the config set is exactly the base + the Windows resources overlay', () => {
     // tauri.linux.conf.json and tauri.macos.conf.json existed ONLY to carry
     // macOSPrivateApi for tauri-build's feature-equality check; with no
     // platform needing transparency they must stay deleted.
@@ -64,9 +64,13 @@ describe('tauri.conf.json window opacity (mpv engine is Linux-only)', () => {
     expect(base.app?.windows).toHaveLength(1)
   })
 
-  it('the Windows overlay carries ONLY the bundled-streamlink resource (no mpv payloads)', () => {
+  it('the Windows overlay carries ONLY streamlink and libmpv', () => {
     expect(windows.app).toBeUndefined()
-    expect(windows.bundle?.resources).toEqual({ '../streamlink-bundle/': 'streamlink/' })
+    // win32.rs loads the DLL from the folder of the executable.
+    expect(windows.bundle?.resources).toEqual({
+      '../streamlink-bundle/': 'streamlink/',
+      'mpv-staging/libmpv-2.dll': 'libmpv-2.dll',
+    })
   })
 
   it("Cargo.toml does not enable tauri's macos-private-api feature", () => {

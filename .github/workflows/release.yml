@@ -694,6 +694,12 @@ jobs:
           $mb = [math]::Round((Get-ChildItem streamlink-bundle -Recurse | Measure-Object Length -Sum).Sum / 1MB, 1)
           "staged streamlink: $mb MB (ffmpeg tree excluded)"
 
+      # The embedded mpv engine links libmpv, which Windows does not have: the
+      # pinned build (packaging/windows/libmpv.json) is staged for the linker
+      # and shipped next to the executable.
+      - name: Stage libmpv
+        run: node scripts/stage-libmpv-windows.mjs
+
       # NSIS is the reliable, cross-platform-capable Windows target and the
       # one the test checklist depends on, so it GATES this job. It must
       # always produce a downloadable *-setup.exe. The signing env makes
@@ -704,14 +710,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri -- build --bundles nsis
 
-      # The bundled streamlink tree rides the installer via
-      # tauri.windows.conf.json's `resources` entry — the resources table is
-      # the ONLY thing that puts it there, so inspect the actual NSIS payload
+      # The bundled streamlink tree and libmpv-2.dll ride the installer via
+      # tauri.windows.conf.json's `resources` entries — the resources table is
+      # the ONLY thing that puts them there, so inspect the actual NSIS payload
       # (7z lists the install tree inside the setup exe): the job fails
-      # unless streamlink.exe is in it. The mpv engine is LINUX-ONLY
-      # (2026-09-18 scope decision): libmpv-2.dll must NEVER appear — its
-      # presence would mean an mpv resource/link crept back in.
-      - name: Verify the NSIS install tree (streamlink in, libmpv out)
+      # unless both are in it.
+      - name: Verify the NSIS install tree (streamlink and libmpv)
         shell: bash
         run: |
           set -euo pipefail
@@ -730,7 +734,7 @@ jobs:
             echo "## Windows NSIS install tree"
             echo '```'
             echo "$exe (${size_mb} MB) — key entries:"
-            grep -E 'kappastream\.exe|streamlink.*streamlink\.exe' nsis-tree.txt || true
+            grep -E 'kappastream\.exe|libmpv-2\.dll|streamlink.*streamlink\.exe' nsis-tree.txt || true
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
           grep -Eq 'streamlink.*streamlink\.exe' nsis-tree.txt || {
@@ -738,11 +742,11 @@ jobs:
             grep -i streamlink nsis-tree.txt | head -5 >&2 || true
             exit 1
           }
-          if grep -q 'libmpv' nsis-tree.txt; then
-            echo "ERROR: libmpv payload found in the NSIS install tree — the mpv engine is Linux-only" >&2
+          grep -q 'libmpv-2\.dll' nsis-tree.txt || {
+            echo "ERROR: libmpv-2.dll is missing from the NSIS install tree" >&2
             exit 1
-          fi
-          echo "OK: bundled streamlink present; no libmpv payload"
+          }
+          echo "OK: bundled streamlink and libmpv-2.dll present"
 
       - name: Stage artifacts
         shell: bash
@@ -791,9 +795,8 @@ jobs:
   #
   # No system-dependency install step: the macos-latest runner ships the Xcode
   # Command Line Tools (Tauri links the system WebKit/Cocoa frameworks), and
-  # streamlink is a RUNTIME dep, not a build dep. (The embedded-mpv engine is
-  # Linux-only since the 2026-09-18 scope decision — nothing mpv builds or
-  # ships here.)
+  # streamlink is a RUNTIME dep, not a build dep. (The embedded mpv engine
+  # does not run on macOS, so nothing mpv builds or ships here.)
   build-macos:
     name: build macos (app/dmg) · macos-latest · arm64
     needs: [check, verify-dispatch-tag]

@@ -710,8 +710,8 @@
   // Cover art for this tile's native engine (desktop media widgets show it
   // for the audio authority's stream; the MPRIS service downloads + caches
   // the avatar itself and dedupes unchanged URLs, so re-sending on every
-  // status refresh is free). Reject-safe: the command only exists in Linux
-  // builds with the engine.
+  // status refresh is free). Reject-safe: the command only exists in builds
+  // with the engine, and does nothing outside Linux.
   $effect(() => {
     if (!mpvEnabled) return
     const s = tile.liveStatus

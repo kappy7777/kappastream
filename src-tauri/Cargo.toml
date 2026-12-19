@@ -35,15 +35,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [features]
 default = ["updater", "mpv-embed"]
 updater = []
-# Embedded-libmpv video engine (see src/mpv/mod.rs) — LINUX-ONLY. In the
-# default set: every LINUX release build ships the engine and its
+# Embedded-libmpv video engine (see src/mpv/mod.rs), for Linux and Windows.
+# In the default set: every release build there ships the engine and its
 # packaging carries libmpv — deb/rpm declare it in tauri.conf.json
 # (libmpv2 / the libmpv.so.2 SONAME capability), the AppImage bundles it
-# via linuxdeploy, and the AUR packages depend on Arch's `mpv`. On
-# Windows/macOS the feature's deps are target-gated away and the module
-# is cfg'd out (see lib.rs): a plain `cargo build` there compiles and
-# links nothing mpv and needs nothing installed. On Linux the only
-# libmpv-free builds are `--no-default-features` invocations that don't
+# via linuxdeploy, the AUR packages depend on Arch's `mpv`, and the Windows
+# installer carries the DLL (tauri.windows.conf.json). On macOS the
+# feature's deps are target-gated away and the module is cfg'd out (see
+# lib.rs): a plain `cargo build` there compiles and links nothing mpv and
+# needs nothing installed. On Linux the only libmpv-free builds are `--no-default-features` invocations that don't
 # re-add the feature (the AUR PKGBUILDs re-add it explicitly).
 mpv-embed = [
   "dep:libmpv2",
@@ -55,6 +55,7 @@ mpv-embed = [
   "dep:gdkx11-sys",
   "dep:webkit2gtk",
   "dep:libc",
+  "dep:windows-sys",
 ]
 
 [build-dependencies]
@@ -79,9 +80,9 @@ url = "2"
 # (Historical: the removed mpv macOS surface once required wry's
 # `macos-private-api` transparent-WKWebView path, carried in every
 # per-target config overlay to satisfy tauri-build's exact feature-equality
-# check. The engine is Linux-only and needs no transparency anywhere —
-# do not re-add the feature or the overlays without a deliberate decision
-# to bring those surfaces back.)
+# check. The engine does not run on macOS, and neither other platform needs
+# a transparent window — do not re-add the feature or the overlays without
+# a deliberate decision to bring that surface back.)
 tauri = { version = "2.11.3", features = ["tray-icon"] }
 tauri-plugin-log = "2"
 tauri-plugin-notification = "2.3.3"
@@ -102,10 +103,10 @@ tauri-plugin-window-state = "2.4.1"
 # proc-address bridge (see src/mpv/ for why not the stale `epoxy` crate).
 # The gtk/glib/webkit2gtk versions deliberately match what tauri/wry already
 # resolve to (check Cargo.lock) so they unify — the surface module manipulates
-# the very widgets wry created. ALL engine deps are target-gated to Linux
-# (the engine is Linux-only, 2026-09-18): on Windows/macOS the feature
-# resolves to an empty dep set and the module is cfg'd out in lib.rs — a
-# plain `cargo build` there compiles and links nothing mpv.
+# the very widgets wry created. The engine deps are target-gated to Linux and
+# Windows: on macOS the feature resolves to an empty dep set and the module is
+# cfg'd out in lib.rs — a plain `cargo build` there compiles and links nothing
+# mpv.
 [target.'cfg(target_os = "linux")'.dependencies]
 libmpv2 = { version = "7", optional = true }
 libloading = { version = "0.9", optional = true }
@@ -131,3 +132,16 @@ libc = { version = "0.2", optional = true }
 # feature unify with the zbus the notification plugin already resolves, so
 # this adds no new dependency tree.
 zbus = { version = "5", features = ["tokio"] }
+
+# The same engine on Windows: mpv draws into a child window of ours
+# (src/mpv/win32.rs), so it takes the window calls instead of GTK and GL. The
+# windows-sys version is one the tree already resolves.
+[target.'cfg(target_os = "windows")'.dependencies]
+libmpv2 = { version = "7", optional = true }
+windows-sys = { version = "0.61", optional = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_HiDpi",
+  "Win32_UI_WindowsAndMessaging",
+] }

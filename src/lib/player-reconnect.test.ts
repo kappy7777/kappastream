@@ -13,6 +13,9 @@ const invokeCalls = vi.hoisted(() => ({
   mpvSupported: 0,
 }))
 
+/** What the mocked Rust side reports about the computer. */
+const host = vi.hoisted(() => ({ os: 'linux', mpvAvailable: false }))
+
 const hlsMock = vi.hoisted(() => {
   const instances: {
     on: ReturnType<typeof vi.fn>
@@ -49,9 +52,9 @@ vi.mock('@tauri-apps/api/core', () => ({
     if (cmd === 'mpv_supported') invokeCalls.mpvSupported++
     switch (cmd) {
       case 'target_os':
-        return 'linux'
+        return host.os
       case 'mpv_available':
-        return { available: false }
+        return { available: host.mpvAvailable }
       case 'mpv_supported':
         return { available: true }
       case 'resolve_stream':
@@ -153,7 +156,10 @@ afterEach(() => {
   chatStubSessions.length = 0
   invokeCalls.mpvAvailable = 0
   invokeCalls.mpvSupported = 0
+  host.os = 'linux'
+  host.mpvAvailable = false
   settings.setMpvEngine(false)
+  settings.setMpvHwdec('no')
   localStorage.clear()
   hlsMock.instances.length = 0
 })
@@ -249,6 +255,32 @@ describe('settings engine probe', () => {
     await sleep(100)
     expect(invokeCalls.mpvAvailable).toBeGreaterThan(availableBefore)
   }, 15000)
+
+  it.each([
+    { os: 'linux', offered: ['no', 'auto-safe', 'vaapi', 'nvdec'], foreign: 'd3d11va' },
+    { os: 'windows', offered: ['no', 'auto-safe', 'd3d11va'], foreign: 'vaapi' },
+  ] as const)(
+    'offers the decoders of $os and drops one stored elsewhere',
+    async ({ os, offered, foreign }) => {
+      host.os = os
+      host.mpvAvailable = true
+      settings.setMpvEngine(true)
+      settings.setMpvHwdec(foreign)
+      localStorage.setItem('app-last-seen-version-v1', '99.0.0')
+      const target = document.createElement('div')
+      document.body.appendChild(target)
+      view = mount(App, { target })
+      await sleep(150)
+
+      await openSettingsPlayback()
+      await sleep(100)
+
+      const choices = [...document.querySelectorAll('.hwdec-row .lang-btn')].map((b) => b.textContent?.trim())
+      expect(choices).toEqual(offered)
+      expect(settings.mpvHwdec).toBe('no')
+    },
+    15000,
+  )
 })
 
 describe('single-view player survives a chat reconnect drop', () => {

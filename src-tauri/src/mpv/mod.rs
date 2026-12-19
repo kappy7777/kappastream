@@ -1,14 +1,13 @@
-// Embedded-libmpv video engine — LINUX-ONLY. Windows and macOS build no
-// mpv code at all and run the hls.js engine exclusively; off-Linux support
-// is out of scope rather than pending.
+// Embedded-libmpv video engine for Linux and Windows. macOS builds no mpv
+// code at all and runs the hls.js engine exclusively.
 //
 // When the `mpv-embed` Cargo feature is on AND the runtime toggle is on, the
 // player renders through libmpv into a native surface layered BENEATH the
-// webview (see linux.rs): the webview's backing goes alpha-transparent and
-// the page carves "aperture" holes where video should show, so the HTML
-// controls, banners and overlays paint over the video as ordinary DOM — the
-// SAME markup on both engines; the engine draws no on-screen controller of
-// its own. Multi-view tiles run the SAME engine (one mpv core per tile, ids
+// webview (see linux.rs, win32.rs): the webview's backing goes
+// alpha-transparent and the page carves "aperture" holes where video should
+// show, so the HTML controls, banners and overlays paint over the video as
+// ordinary DOM — the SAME markup on both engines; the engine draws no
+// on-screen controller of its own. Multi-view tiles run the SAME engine (one mpv core per tile, ids
 // 1..=4) under the same hole scheme. The PiP window stays on hls.js (out of
 // scope by design).
 //
@@ -21,30 +20,33 @@
 // video goes transparent.)
 //
 // GATING — three layers, all must hold:
-//   1. This module only compiles under
-//      `#[cfg(all(feature = "mpv-embed", target_os = "linux"))]`. The
-//      feature is a DEFAULT whose dependency
-//      set is target-gated to Linux in Cargo.toml — so every LINUX release
-//      build ships the engine and its packaging carries libmpv (deb/rpm
-//      depends, AppImage bundling via linuxdeploy, AUR `mpv` dep), while a
-//      plain Windows/macOS `cargo build` compiles and links NOTHING mpv
-//      and needs nothing installed. There is no force-enable hatch.
+//   1. This module only compiles under `#[cfg(mpv_engine)]`, which build.rs
+//      sets for the `mpv-embed` feature on Linux and Windows. The feature is
+//      a DEFAULT whose dependencies are target-gated in Cargo.toml — so
+//      every Linux and Windows release build ships the engine and its
+//      packaging carries libmpv (deb/rpm depends, AppImage bundling via
+//      linuxdeploy, AUR `mpv` dep, a DLL in the Windows installer), while a
+//      plain macOS `cargo build` compiles and links NOTHING mpv and needs
+//      nothing installed. There is no force-enable hatch.
 //   2. Nothing release-affecting until the engine is actually used: the
-//      first engine's bootstrap is what reparents the window's GTK tree
-//      at runtime, giving the webview its alpha-0 backing layer and the
-//      GTK window its black background; before it runs, the window and
-//      webview are exactly as tauri.conf.json builds them (opaque).
+//      first engine's bootstrap is what gives the webview its alpha-0
+//      backing layer and the window its black background (on Linux it also
+//      reparents the window's GTK tree, on Windows it loads the library);
+//      before it runs, the window and webview are exactly as
+//      tauri.conf.json builds them (opaque).
 //   3. `mpv_available()` returns true only when the surface initialized;
 //      builds without the engine register a lib.rs stub that resolves
 //      false with "not supported on this platform" (the frontend also
 //      treats a missing command as false).
 //
-// BUILD PREREQUISITES (Linux only — the only platform that compiles this):
-//   libmpv — Arch: `pacman -S mpv`; Debian/Ubuntu: `apt install
+// BUILD PREREQUISITES:
+//   Linux: libmpv — Arch: `pacman -S mpv`; Debian/Ubuntu: `apt install
 //   libmpv-dev` (also the runtime libmpv.so.2, pulled in by it). GL
 //   symbols are dlopened at runtime from libGL.so.1 / libOpenGL.so.0
 //   (GLVND; always present on a desktop, no dev package needed — see
 //   src/mpv/linux.rs).
+//   Windows: `node scripts/stage-libmpv-windows.mjs` fetches the pinned
+//   libmpv build and makes the import library for it.
 //
 // ARCHITECTURE
 //   - A small REGISTRY of engines keyed by id: 0 is the single-stream player
@@ -71,8 +73,13 @@
 //     (widgets + render-context creation) runs on the main thread inside
 //     `with_webview` by construction.
 //   - The platform surface (the native window region mpv draws into) is
-//     linux.rs behind the `VideoSurface` trait. Rects are LOGICAL (GDK)
-//     pixels, already zoom-adjusted by the frontend.
+//     linux.rs or win32.rs behind the `VideoSurface` trait. Rects are
+//     LOGICAL pixels, already zoom-adjusted by the frontend. On Linux the
+//     app renders mpv's frames itself (vo=libmpv, the render API); on
+//     Windows mpv presents into a child window of ours. What this file says
+//     about the GTK main thread as the render thread is Linux: on Windows
+//     the main thread only creates and moves windows, and must not wait for
+//     the core either, because mpv's window thread sends it messages.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -90,6 +97,16 @@ mod linux;
 use linux as platform;
 #[cfg(target_os = "linux")]
 mod mpris;
+
+#[cfg(target_os = "windows")]
+#[path = "no_mpris.rs"]
+mod mpris;
+#[cfg(any(target_os = "windows", test))]
+mod placement;
+#[cfg(target_os = "windows")]
+mod win32;
+#[cfg(target_os = "windows")]
+use win32 as platform;
 
 /// The UA mpv presents when fetching the resolved media URLs: THE SAME
 /// shared browser const the GQL proxy sends (gql::USER_AGENT) — an alias,
@@ -185,9 +202,15 @@ impl TimeThrottle {
 /// implementation marshals to the UI thread itself; calls are cheap and
 /// non-blocking.
 pub trait VideoSurface: Send + Sync {
+    /// A load is about to reach the core.
+    fn prepare(&self) {}
     fn show(&self);
     fn hide(&self);
     fn set_rect(&self, x: i32, y: i32, w: i32, h: i32);
+    /// The main window changed its size or the display scale it is drawn at.
+    /// The page reports a rect only when its logical px change, so a surface
+    /// placed in physical ones has to be placed again.
+    fn window_changed(&self) {}
 }
 
 struct Engine {
@@ -261,6 +284,7 @@ pub(super) fn lock_or_recover<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T
 /// helpers and nothing else in this app depends on LC_NUMERIC, so this is the
 /// standard embedded-libmpv fix; mpv also requires it to STAY "C" for
 /// the core's whole lifetime, hence no restore.
+#[cfg(target_os = "linux")]
 fn pin_c_numeric_locale() {
     // SAFETY: setlocale with a constant, always-available locale name. The
     // process-wide effect is exactly the point (see the comment above).
@@ -371,13 +395,21 @@ fn diag_line(id: u32, mpv: &'static Mpv) -> Result<String, String> {
 /// option below is off, and nothing is materialized into a runtime dir.
 fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
     // Before ANY libmpv call — mpv_create checks the locale immediately.
+    #[cfg(target_os = "linux")]
     pin_c_numeric_locale();
+    // On Windows the surface comes first: it loads the library, and mpv is
+    // told at create time which window to draw into.
+    #[cfg(target_os = "windows")]
+    let surface = platform::create(app)?;
     // Platform options that must apply at mpv-create time: Linux pins the
     // render API (vo=libmpv drawing into our GLArea — mpv never creates a
     // window of its own).
     let mpv: &'static Mpv = Box::leak(Box::new(
         Mpv::with_initializer(|init| {
+            #[cfg(target_os = "linux")]
             init.set_property("vo", "libmpv")?;
+            #[cfg(target_os = "windows")]
+            surface.configure(&init)?;
             // Deliberate per spec: never park on the last frame when a file
             // ends; the frontend learns 'ended' from the state event.
             init.set_property("keep-open", "no")?;
@@ -462,7 +494,9 @@ fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
             // enabled, and libmpv2's render() wrapper passes no override), so
             // with the default 50 ms headroom every frame parks the whole UI
             // until its display time — up to a full frame interval per render
-            // at video FPS, once per tile.
+            // at video FPS, once per tile. On Windows mpv presents from a
+            // thread of its own and keeps its default.
+            #[cfg(target_os = "linux")]
             init.set_property("video-timing-offset", 0.0)?;
             Ok(())
         })
@@ -488,13 +522,16 @@ fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
 
     // The surface reparents GTK widgets, so it runs its work on the UI
     // thread and reports back over a channel.
-    let surface = platform::create(app, mpv, id)?;
+    #[cfg(target_os = "linux")]
+    let surface: Arc<dyn VideoSurface> = Arc::from(platform::create(app, mpv, id)?);
+    #[cfg(target_os = "windows")]
+    let surface: Arc<dyn VideoSurface> = Arc::new(surface);
 
     spawn_event_thread(app.clone(), mpv, id);
 
     Ok(Engine {
         mpv,
-        surface: Arc::from(surface),
+        surface,
         core_gate: Arc::new(AsyncMutex::new(())),
     })
 }
@@ -679,7 +716,7 @@ fn spawn_event_thread(app: AppHandle, mpv: &'static Mpv, id: u32) {
                     // the page's loading spinner / error overlays render
                     // normally instead of being covered by a black box.
                     // The surface call runs INSIDE the lock: it only posts
-                    // to the GTK main loop.
+                    // to the main loop.
                     {
                         let engines = lock_or_recover(engines());
                         if let Some(engine) = engines.get(&id) {
@@ -804,16 +841,17 @@ pub struct AvailabilityPayload {
 
 /// Side-effect-free capability probe for the Settings row BEFORE the user
 /// has opted in: "could this build's engine ever come up" without
-/// bootstrapping anything. The only check is the GL provider load
-/// (`linux::gl_supported` — dlopen/dlsym, no GL calls, no GTK, no GL
-/// context, no mpv core, no MPRIS), so merely opening Settings never
-/// reparents or otherwise touches the window.
+/// bootstrapping anything. The only check on Linux is the GL provider load
+/// (`linux::supported` — dlopen/dlsym, no GL calls, no GTK, no GL
+/// context, no mpv core, no MPRIS), on Windows that the libmpv file is
+/// there, so merely opening Settings never reparents or otherwise touches
+/// the window.
 /// `mpv_available` remains the real probe once the engine is toggled on:
 /// it creates engine 0 and reports whether the surface actually
 /// initialized.
 #[tauri::command]
 pub fn mpv_supported() -> AvailabilityPayload {
-    match platform::gl_supported() {
+    match platform::supported() {
         Ok(()) => AvailabilityPayload {
             available: true,
             reason: None,
@@ -827,17 +865,16 @@ pub fn mpv_supported() -> AvailabilityPayload {
 
 /// Runtime availability probe for the frontend (also engine 0's eager
 /// bootstrap: a first call creates the single-player core + surface). This
-/// command only exists in Linux mpv-embed builds; every other build
+/// command only exists in builds that carry the engine; every other build
 /// registers the lib.rs `mpv_unavailable` stub, which resolves
 /// available:false with a "not supported on this platform" reason (the
 /// frontend also treats a missing command as "not available" for good
 /// measure). The engine cannot be force-enabled anywhere it isn't
 /// compiled in — there is no escape hatch by design.
 ///
-/// Mixed command: the bootstrap builds GTK widgets + creates the render
-/// context (main-thread work inside `with_webview`, which may block on the
-/// GTK loop), so it runs through `spawn_blocking` instead of parking an
-/// async worker.
+/// Mixed command: the bootstrap waits for work on the main thread (GTK
+/// widgets + the render context, or the Windows host window), so it runs
+/// through `spawn_blocking` instead of parking an async worker.
 #[tauri::command]
 pub async fn mpv_available(app: AppHandle) -> AvailabilityPayload {
     let probe = tauri::async_runtime::spawn_blocking(move || ensure_engine(&app, 0)).await;
@@ -866,16 +903,18 @@ pub async fn mpv_available(app: AppHandle) -> AvailabilityPayload {
 /// CUDA device creation wherever its interop cannot engage (inside the
 /// flatpak sandbox, for one), and vaapi 0-copy needs the native display
 /// handed into the render context AND an EGL context (see linux.rs —
-/// GTK3's X11 GLArea is GLX, so there interop cannot engage). An unknown
-/// value (a setting persisted on another platform, or a retired id)
-/// resolves to software decode rather than risking a broken playback
-/// startup — Settings resets its dropdown on the next open.
-fn mpv_hwdec_value(setting: &str) -> &'static str {
+/// GTK3's X11 GLArea is GLX, so there interop cannot engage). On Windows
+/// d3d11va gets its copy variant for the same reason. An unknown value (a
+/// setting persisted on another platform, or a retired id) resolves to
+/// software decode rather than risking a broken playback startup — Settings
+/// resets its dropdown on the next open.
+fn mpv_hwdec_value(setting: &str, windows: bool) -> &'static str {
     match setting {
         "no" => "no",
         "auto-safe" => "auto-safe",
-        "nvdec" => "nvdec,nvdec-copy",
-        "vaapi" => "vaapi,vaapi-copy",
+        "nvdec" if !windows => "nvdec,nvdec-copy",
+        "vaapi" if !windows => "vaapi,vaapi-copy",
+        "d3d11va" if windows => "d3d11va,d3d11va-copy",
         other => {
             eprintln!("[mpv] unknown hwdec mode {other:?}, falling back to software decode");
             "no"
@@ -932,7 +971,10 @@ pub async fn mpv_load(
         .map_err(|e| format!("engine bootstrap task failed: {e}"))??;
     // All libmpv, no registry state: runs on the async runtime thread (off
     // the GTK main/render thread), FIFO per engine.
-    let hwdec = mpv_hwdec_value(&hwdec).to_string();
+    let hwdec = mpv_hwdec_value(&hwdec, cfg!(target_os = "windows")).to_string();
+    if let Some(engine) = engine_handle_opt(id) {
+        engine.surface.prepare();
+    }
     with_core(id, move |mpv| {
         mpv.set_property("hwdec", hwdec.as_str())
             .map_err(|err| format!("set hwdec: {err}"))?;
@@ -1093,12 +1135,28 @@ pub fn mpris_note_page(
     )
 }
 
-/// Window lifecycle for the MPRIS service: a destroyed window's webview
+/// Window lifecycle. For the MPRIS service: a destroyed window's webview
 /// player can no longer answer, so its note is dropped (webview teardown
-/// does not reliably run page code).
+/// does not reliably run page code). For the surfaces: see `window_changed`.
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
-    if matches!(event, tauri::WindowEvent::Destroyed) {
-        mpris::forget_page(window.app_handle(), window.label());
+    match event {
+        tauri::WindowEvent::Destroyed => {
+            mpris::forget_page(window.app_handle(), window.label());
+        }
+        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+            if window.label() == crate::tray::MAIN_WINDOW =>
+        {
+            // Copied out first: a surface may do its work right here, and the
+            // registry lock is shared with the event threads.
+            let surfaces: Vec<_> = lock_or_recover(engines())
+                .values()
+                .map(|engine| Arc::clone(&engine.surface))
+                .collect();
+            for surface in surfaces {
+                surface.window_changed();
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1136,20 +1194,26 @@ mod tests {
 
     #[test]
     fn hwdec_values_map_to_the_mpv_priority_lists() {
-        assert_eq!(mpv_hwdec_value("no"), "no");
-        assert_eq!(mpv_hwdec_value("auto-safe"), "auto-safe");
+        for windows in [false, true] {
+            assert_eq!(mpv_hwdec_value("no", windows), "no");
+            assert_eq!(mpv_hwdec_value("auto-safe", windows), "auto-safe");
+        }
         // nvdec gains the copy fallback as the second choice: the 0-copy
         // CUDA device fails to come up in some setups (the flatpak
         // sandbox among them) where nvdec-copy still hardware-decodes.
-        assert_eq!(mpv_hwdec_value("nvdec"), "nvdec,nvdec-copy");
+        assert_eq!(mpv_hwdec_value("nvdec", false), "nvdec,nvdec-copy");
         // vaapi gains the interop-free copy fallback as the second choice.
-        assert_eq!(mpv_hwdec_value("vaapi"), "vaapi,vaapi-copy");
+        assert_eq!(mpv_hwdec_value("vaapi", false), "vaapi,vaapi-copy");
+        assert_eq!(mpv_hwdec_value("d3d11va", true), "d3d11va,d3d11va-copy");
         // Anything else — a value persisted on another platform (the
         // frontend's union includes videotoolbox/d3d11va), a retired id,
         // garbage — must not reach mpv: software decode, never a broken
         // startup.
         for foreign in ["videotoolbox", "d3d11va", "vaapi-copy", "", "NVDEC"] {
-            assert_eq!(mpv_hwdec_value(foreign), "no", "value {foreign:?}");
+            assert_eq!(mpv_hwdec_value(foreign, false), "no", "value {foreign:?}");
+        }
+        for foreign in ["videotoolbox", "nvdec", "vaapi", "d3d11va-copy", ""] {
+            assert_eq!(mpv_hwdec_value(foreign, true), "no", "value {foreign:?}");
         }
     }
 

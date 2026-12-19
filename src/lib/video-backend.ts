@@ -176,8 +176,8 @@ export class HtmlVideoBackend implements VideoBackend {
 
 // ---------------------------------------------------------------------------
 // The native (embedded libmpv) backend — only reachable when the app shell
-// is a LINUX mpv-embed build AND its surface initialized
-// (invoke('mpv_available') === true). The engine is Linux-only: everywhere else the probe resolves false
+// is a Linux or Windows mpv-embed build AND its surface initialized
+// (invoke('mpv_available') === true). Everywhere else the probe resolves false
 // ("not supported on this platform") or the commands are not registered
 // at all, so this backend is never selected and any invoke below would
 // simply reject and be swallowed. See src-tauri/src/mpv/ for the Rust side.
@@ -192,11 +192,10 @@ export class HtmlVideoBackend implements VideoBackend {
 export type MpvMediaKind = 'live' | 'vod' | 'clip'
 
 /** Result of the `mpv_available` probe. It always RESOLVES in builds that
- *  carry the Linux engine: on a failed init `reason` carries the
- *  Rust-side error (surfaced on a disabled Settings row). Builds without
- *  the engine resolve false with "not supported on this platform" — and a
- *  rejected invoke (a Linux build with the feature compiled out entirely)
- *  maps to the same conclusion. */
+ *  carry the engine: on a failed init `reason` carries the Rust-side error
+ *  (surfaced on a disabled Settings row). Builds without the engine resolve
+ *  false with "not supported on this platform" — and a rejected invoke
+ *  (outside Tauri) maps to the same conclusion. */
 export interface MpvAvailability {
   available: boolean
   reason?: string | null

@@ -59,14 +59,13 @@
     helpOpen?: boolean
   } = $props()
 
-  // ---- Experimental native video engine (LINUX mpv-embed builds only) ----
-  // The engine is Linux-only. Both probes ALWAYS resolve: on Linux with the
-  // engine compiled in, a failure carries the Rust-side reason; everywhere
-  // else (Windows/macOS, or a --no-default-features build) the Rust stub
-  // answers "not supported on this platform" for both. An unsupported build
+  // ---- Experimental native video engine (Linux and Windows builds) ----
+  // Both probes ALWAYS resolve: with the engine compiled in, a failure
+  // carries the Rust-side reason; everywhere else (macOS, or a
+  // --no-default-features build) the Rust stub answers "not supported on this platform" for both. An unsupported build
   // renders a DISABLED row with the reason — only a live engine shows the
-  // working toggle. A persisted mpvEngine=true copied from a Linux machine
-  // stays INERT here: the engine selection requires mpvAvailable and falls
+  // working toggle. A persisted mpvEngine=true copied from another machine
+  // stays INERT there: the engine selection requires mpvAvailable and falls
   // back to hls.js (video-backend.ts).
   let mpvAvailable = $state(false)
   let mpvUnavailableReason = $state('')
@@ -76,11 +75,12 @@
   // Per-platform hwdec choices. Technical mpv property values, deliberately
   // NOT translated (same convention as the quality ids in PlayerControls).
   const HWDEC_BY_OS: Record<string, readonly MpvHwdec[]> = {
-    // The engine is Linux-only; non-Linux target_os values get the safe
-    // fallback pair below (the row never renders there anyway).
     linux: ['no', 'auto-safe', 'vaapi', 'nvdec'],
+    // No nvdec: on Windows mpv draws through Direct3D, which the zero-copy
+    // path of nvdec does not support. d3d11va uses the same decoder.
+    windows: ['no', 'auto-safe', 'd3d11va'],
   }
-  // Until target_os resolves (or outside Tauri): the safe pair only.
+  // Until target_os resolves, and where no engine exists: the safe pair only.
   const hwdecChoices = $derived<readonly MpvHwdec[]>(HWDEC_BY_OS[platformOs] ?? ['no', 'auto-safe'])
   onMount(() => {
     if (!isTauri()) return

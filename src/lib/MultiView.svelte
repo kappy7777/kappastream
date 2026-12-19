@@ -252,7 +252,7 @@
 
   // ---- Page UI vs the native tile surfaces ----------------------------------
   // The webview sits ABOVE every native surface (see src-tauri/src/mpv/
-  // linux.rs), so page UI over the tiles is ordinary DOM painting over the
+  // linux.rs and win32.rs), so page UI over the tiles is ordinary DOM painting over the
   // per-tile aperture holes — no compositing, no snapshotting, no modal
   // ducking. The grid's stage backdrop below paints the #000 the grid
   // itself used to paint, cut around exactly those holes.

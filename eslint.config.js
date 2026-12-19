@@ -47,6 +47,7 @@ export default defineConfig([
             'scripts/generate-badges.mjs',
             'scripts/npm-audit.mjs',
             'scripts/check-flatpak-sources.mjs',
+            'scripts/stage-libmpv-windows.mjs',
           ],
         },
         extraFileExtensions: ['.svelte'],

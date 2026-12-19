@@ -220,7 +220,7 @@ fn gl_lib() -> Result<&'static GlLib, String> {
 /// with the engine toggle OFF never flips the window into the native-overlay
 /// layout. Warms the shared `GL_LIB` cache, which the first real engine
 /// then reuses.
-pub(super) fn gl_supported() -> Result<(), String> {
+pub(super) fn supported() -> Result<(), String> {
     gl_lib().map(|_| ())
 }
 

@@ -1,6 +1,6 @@
 // The native-video APERTURE: the set of window-space rects ("holes")
 // through which the embedded-mpv surfaces show beneath the webview (see
-// src-tauri/src/mpv/linux.rs for the widget layering). The page must stay
+// src-tauri/src/mpv/linux.rs and win32.rs for the layering). The page must stay
 // fully OPAQUE everywhere except these rects, or the black floor under the
 // video layer becomes visible — so this module is also the source of the
 // BACKDROP geometry: the decomposition of the window into painted rects

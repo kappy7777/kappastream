@@ -218,6 +218,7 @@
             "src-tauri/target",
             "src-tauri/gen/schemas",
             "src-tauri/appimage-staging",
+            "src-tauri/mpv-staging",
             "streamlink-bundle",
             "packaging/aur/dist",
             "packaging/flatpak/.flatpak-builder",

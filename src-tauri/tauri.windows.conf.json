@@ -1,7 +1,8 @@
 {
   "bundle": {
     "resources": {
-      "../streamlink-bundle/": "streamlink/"
+      "../streamlink-bundle/": "streamlink/",
+      "mpv-staging/libmpv-2.dll": "libmpv-2.dll"
     }
   }
 }
