@@ -197,10 +197,12 @@ pub enum KickRequest {
     Clip {
         id: String,
     },
-    /// Live channels by viewers, optionally of one category.
+    /// Live channels by viewers, optionally of one category. `after` is the
+    /// cursor the previous page ended with.
     Livestreams {
         limit: u8,
         category_id: Option<u64>,
+        after: Option<String>,
     },
     /// Categories by viewers, 32 a page.
     Categories {
@@ -292,12 +294,20 @@ impl KickRequest {
                 is_clip_id_valid(id).then_some(())?;
                 url_with(format!("{SITE}/api/v2/clips/{id}"), &[])
             }
-            Self::Livestreams { limit, category_id } => {
+            Self::Livestreams {
+                limit,
+                category_id,
+                after,
+            } => {
                 let limit = (*limit).clamp(1, 100).to_string();
                 let category = category_id.map(|id| id.to_string());
                 let mut query = vec![("limit", limit.as_str()), ("sort", "viewer_count_desc")];
                 if let Some(category) = &category {
                     query.push(("category_id", category));
+                }
+                if let Some(after) = after {
+                    (after.len() <= 300).then_some(())?;
+                    query.push(("after", after));
                 }
                 url_with(format!("{WEB}/api/v1/livestreams"), &query)
             }
@@ -647,6 +657,10 @@ mod tests {
             (
                 r#"{"route":"livestreams","limit":200,"categoryId":15}"#,
                 "https://web.kick.com/api/v1/livestreams?limit=100&sort=viewer_count_desc&category_id=15",
+            ),
+            (
+                r#"{"route":"livestreams","limit":100,"after":"eyJvIjoxMDB9="}"#,
+                "https://web.kick.com/api/v1/livestreams?limit=100&sort=viewer_count_desc&after=eyJvIjoxMDB9%3D",
             ),
             (
                 r#"{"route":"search","query":" a&b=c "}"#,

@@ -1,18 +1,24 @@
 /*
  * Keeps the status of Kick favorites current. Kick has no route for several
  * channels at once, so each is looked up once and from then on the realtime
- * server says what changed (kick-live.ts). What is left for polling:
+ * server says what changed (kick-live.ts). A list too long for that to be quick
+ * is compared with the most watched live channels first. What is left for
+ * polling:
  *  - viewer counts of live channels, ten per request
  *  - channels without a connection, on the Twitch cadence
  *  - a rare second look at everything, should an event have been lost
  */
 
 import type { ChannelStatus } from './gql'
-import { fetchKickStatuses, fetchKickViewers, liveThumbnail, type KickStatus } from './kick'
+import { fetchKickLivePage, fetchKickStatuses, fetchKickViewers, liveThumbnail, type KickStatus } from './kick'
 import { KickLive, type KickLiveEvent } from './kick-live'
 
-/** Kick answered 429 after about 100 lookups within a quarter of a minute. */
-const LOOKUPS_PER_MINUTE = 60
+/** Kick answers 429 from about 100 requests a minute on, whatever they are for;
+ *  the rest is left to chat, browsing and joining. */
+const REQUESTS_PER_MINUTE = 60
+/** Pages of 100 live channels to search a long list's favorites in. They reach
+ *  down to about 40 viewers. */
+const LIVE_PAGES = 20
 const MINUTE_MS = 60_000
 const RECHECK_MS = 30 * MINUTE_MS
 
@@ -26,8 +32,12 @@ const LOOKUP_LAG_MS = 15_000
 interface Channel {
   /** As last shown; null before the first answer. */
   status: KickStatus | null
-  /** When the last lookup that counted was sent. */
+  /** When the last request whose answer counted was sent. */
   checkedAt: number | null
+  /** Known from the live list only, which lacks what viewer counts need. */
+  listed: boolean
+  /** Already searched among the most watched live channels. */
+  searched: boolean
   /** The latest event, until a lookup has confirmed it. */
   event: { live: boolean; at: number } | null
   /** The latest "live" event. */
@@ -50,7 +60,7 @@ export class KickFavorites {
   /** Asked for while running. */
   private again: 'all' | 'urgent' | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
-  /** When the lookups of the last minute were sent. */
+  /** When the requests of the last minute were sent. */
   private sent: number[] = []
   /** Looked up on the user's behalf: ahead of all others, limit or not. */
   private asked = new Set<string>()
@@ -102,7 +112,15 @@ export class KickFavorites {
     for (const name of [...this.channels.keys()]) if (!names.has(name)) this.forget(name)
     for (const name of names) {
       if (!this.channels.has(name)) {
-        this.channels.set(name, { status: null, checkedAt: null, event: null, started: null, settling: null })
+        this.channels.set(name, {
+          status: null,
+          checkedAt: null,
+          listed: false,
+          searched: false,
+          event: null,
+          started: null,
+          settling: null,
+        })
       }
     }
   }
@@ -113,20 +131,10 @@ export class KickFavorites {
       return
     }
     this.sync()
-    const now = Date.now()
-    const asked = [...this.asked].filter((name) => this.channels.has(name))
-    this.asked.clear()
-    const due = [...this.channels]
-      .filter(([name, c]) => !this.failed.has(name) && !asked.includes(name) && this.isDue(c, now, all))
-      // Events first, then the ones never seen, then the longest-waiting.
-      .sort(([, a], [, b]) => rank(a) - rank(b))
-      .map(([name]) => name)
-    const batch = [...asked, ...due.slice(0, Math.max(0, this.allowance(now) - asked.length))]
     this.running = true
     try {
-      if (batch.length > 0) await this.lookUpAll(batch, now)
-      else if (all) this.note(true)
-      if (all) await this.refreshViewers(batch)
+      if (all) await this.searchLive()
+      await this.lookUpDue(all)
     } finally {
       this.running = false
     }
@@ -136,6 +144,52 @@ export class KickFavorites {
     this.again = null
     if (again) void this.run(again === 'all')
     else this.plan()
+  }
+
+  /** Find the live ones of many unknown channels without asking for each. */
+  private async searchLive(): Promise<void> {
+    const unknown = [...this.channels.values()].filter((c) => c.checkedAt === null && !c.searched)
+    if (unknown.length <= REQUESTS_PER_MINUTE) return
+    for (const channel of unknown) channel.searched = true
+    let after: string | undefined
+    for (let page = 0; page < LIVE_PAGES; page++) {
+      const sentAt = Date.now()
+      this.sent.push(sentAt)
+      let found: Awaited<ReturnType<typeof fetchKickLivePage>>
+      try {
+        found = await fetchKickLivePage(after)
+      } catch {
+        return // the lookups find them too
+      }
+      this.sync()
+      const news: KickStatus[] = []
+      for (const status of found.statuses) {
+        const channel = this.channels.get(status.login)
+        if (!channel || channel.checkedAt !== null) continue
+        channel.checkedAt = sentAt
+        channel.listed = true
+        channel.status = status
+        news.push(status)
+      }
+      if (news.length > 0) this.hooks.apply(news)
+      if (found.next === null || this.channels.size === 0) return
+      after = found.next
+    }
+  }
+
+  private async lookUpDue(all: boolean): Promise<void> {
+    const now = Date.now()
+    const asked = [...this.asked].filter((name) => this.channels.has(name))
+    this.asked.clear()
+    const due = [...this.channels]
+      .filter(([name, c]) => !this.failed.has(name) && !asked.includes(name) && this.isDue(c, now, all))
+      // Events first, then the ones never seen, then the longest-waiting.
+      .sort(([, a], [, b]) => rank(a) - rank(b))
+      .map(([name]) => name)
+    const batch = [...asked, ...due.slice(0, Math.max(0, this.allowance(now) - asked.length))]
+    if (batch.length > 0) await this.lookUpAll(batch, now)
+    else if (all) this.note(true)
+    if (all) await this.refreshViewers(batch)
   }
 
   private async lookUpAll(names: string[], sentAt: number): Promise<void> {
@@ -159,6 +213,7 @@ export class KickFavorites {
       const { event } = channel
       if (event && event.live !== answer.live && sentAt < event.at + LOOKUP_LAG_MS) continue
       channel.event = null
+      channel.listed = false
       channel.checkedAt = sentAt
       channel.status = answer
       news.push(answer)
@@ -257,7 +312,7 @@ export class KickFavorites {
   /** When a channel needs a lookup of its own, null when it does not. */
   private urgentAt(c: Channel): number | null {
     if (c.event) return c.event.at + LOOKUP_LAG_MS
-    return c.checkedAt === null ? 0 : null
+    return c.checkedAt === null || c.listed ? 0 : null
   }
 
   private isDue(c: Channel, now: number, all: boolean): boolean {
@@ -268,10 +323,10 @@ export class KickFavorites {
     return since === null || c.checkedAt < since + LOOKUP_LAG_MS || now - c.checkedAt > RECHECK_MS
   }
 
-  /** How many lookups the current minute still has room for. */
+  /** How many requests the current minute still has room for. */
   private allowance(now: number): number {
     this.sent = this.sent.filter((at) => now - at < MINUTE_MS)
-    return Math.max(0, LOOKUPS_PER_MINUTE - this.sent.length)
+    return Math.max(0, REQUESTS_PER_MINUTE - this.sent.length)
   }
 
   // As for Twitch, a single lost refresh stays quiet.

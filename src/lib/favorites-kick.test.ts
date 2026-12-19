@@ -19,6 +19,9 @@ const host = vi.hoisted(() => ({
   asked: [] as string[],
   gqlLogins: [] as string[],
   viewers: [] as number[][],
+  /** The live list, most watched first, in pages. */
+  livePages: [] as string[][],
+  pagesAsked: 0,
   /** Whether the realtime server can be reached. */
   realtime: false,
   connections: [] as Connection[],
@@ -36,7 +39,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (
     cmd: string,
     args: {
-      request?: { route?: string; slug?: string; livestreamIds?: number[] }
+      request?: { route?: string; slug?: string; livestreamIds?: number[]; after?: string }
       body?: string
       session?: number
       channelIds?: number[]
@@ -64,6 +67,24 @@ vi.mock('@tauri-apps/api/core', () => ({
       const ids = args.request.livestreamIds ?? []
       host.viewers.push(ids)
       return JSON.stringify(ids.map((id) => ({ livestream_id: id, viewers: 77 })))
+    }
+    if (args.request?.route === 'livestreams') {
+      host.pagesAsked++
+      if (host.fail) throw new Error('HTTP 500')
+      const page = Number(args.request.after ?? 0)
+      return JSON.stringify({
+        data: {
+          livestreams: (host.livePages[page] ?? []).map((slug) => ({
+            id: 'a-uuid',
+            title: 'from the list',
+            viewer_count: 900,
+            start_time: '2026-01-01T00:00:00Z',
+            channel: { id: idOf(slug), slug, username: slug },
+            category: { name: 'Chess' },
+          })),
+          pagination: { next_cursor: page + 1 < host.livePages.length ? String(page + 1) : null },
+        },
+      })
     }
     const slug = args.request?.slug ?? ''
     host.asked.push(slug)
@@ -111,6 +132,8 @@ beforeEach(() => {
   host.asked.length = 0
   host.gqlLogins.length = 0
   host.viewers.length = 0
+  host.livePages.length = 0
+  host.pagesAsked = 0
   host.realtime = false
   host.connections.length = 0
   host.closed.length = 0
@@ -157,15 +180,57 @@ describe('kick favorites', () => {
     expect(store.kickUnreachable).toBe(false)
   })
 
-  it('spreads a long list over minutes of 60 lookups', async () => {
+  it('spreads a long list over minutes of 60 requests', async () => {
     await open(Array.from({ length: 130 }, (_, i) => `kick:chan${i}`))
-    expect(host.asked).toHaveLength(60)
+    expect(host.pagesAsked + host.asked.length).toBe(60)
     await vi.advanceTimersByTimeAsync(58_000)
-    expect(host.asked).toHaveLength(60)
+    expect(host.pagesAsked + host.asked.length).toBe(60)
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(host.asked).toHaveLength(120)
+    expect(host.pagesAsked + host.asked.length).toBe(120)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(host.asked).toEqual(Array.from({ length: 130 }, (_, i) => `chan${i}`))
+  })
+
+  it('finds the live channels of a long list in the live list first', async () => {
+    host.livePages.push(['other1', 'chan129'], ['Chan128', 'other2'])
+    host.live.add('chan129').add('chan128')
+    const names = Array.from({ length: 130 }, (_, i) => `kick:chan${i}`)
+    await open(names, names)
+    expect(host.pagesAsked).toBe(2)
+    expect(host.asked).toHaveLength(58)
+    expect(store.getStatus('kick:chan129')?.status).toMatchObject({ state: 'live', title: 'from the list' })
+    expect(stateOf('kick:chan128')).toBe('live')
+    expect(stateOf('kick:chan100')).toBe('unknown')
+    expect(store.getStatus('other1')).toBeUndefined()
+
+    // Looked up last, for the number their viewer counts are listed under.
+    await vi.advanceTimersByTimeAsync(125_000)
+    expect(host.asked.slice(-2).sort()).toEqual(['chan128', 'chan129'])
+    expect(host.asked).toHaveLength(130)
+    expect(notified).toEqual([])
+    await nextPoll()
+    expect(host.viewers.flat()).toContain(1129)
+    expect(host.pagesAsked).toBe(2)
+  })
+
+  it('stops in the live list after 20 pages', async () => {
+    host.livePages.push(...Array.from({ length: 30 }, (_, i) => [`other${i}`]))
+    await open(Array.from({ length: 61 }, (_, i) => `kick:chan${i}`))
+    expect(host.pagesAsked).toBe(20)
+    expect(host.asked).toHaveLength(40)
+  })
+
+  it('searches the live list once, even when the lookups take longer than a refresh', async () => {
+    await open(Array.from({ length: 400 }, (_, i) => `kick:chan${i}`))
+    await nextPoll()
+    expect(stateOf('kick:chan399')).toBe('unknown')
+    expect(host.pagesAsked).toBe(1)
+  })
+
+  it('does not need the live list for a short list', async () => {
+    await open(Array.from({ length: 60 }, (_, i) => `kick:chan${i}`))
+    expect(host.pagesAsked).toBe(0)
+    expect(host.asked).toHaveLength(60)
   })
 
   it('looks a new favorite up at once, however long the list', async () => {

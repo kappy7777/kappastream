@@ -36,7 +36,7 @@ type KickRequest =
   | { route: 'video'; channelId: number; uuid: string }
   | { route: 'clips'; slug: string; sort: 'view' | 'date'; period: 'all' | 'week'; cursor?: string }
   | { route: 'clip'; id: string }
-  | { route: 'livestreams'; limit: number; categoryId?: number }
+  | { route: 'livestreams'; limit: number; categoryId?: number; after?: string }
   | { route: 'categories'; page: number }
   | { route: 'search'; query: string }
   | { route: 'messages'; channelId: number; startTime: number }
@@ -416,11 +416,43 @@ interface RawLivestreams {
           id?: string | number
           title?: string | null
           viewer_count?: number | null
+          start_time?: string | null
           channel?: { id?: number; slug?: string; username?: string | null; profile_pic?: string | null } | null
           category?: RawCategory | null
         }[]
       | null
+    pagination?: { next_cursor?: string | null } | null
   } | null
+}
+
+/**
+ * The status of 100 live channels at once, the most watched first; `after` is
+ * the `next` of the page before.
+ */
+export async function fetchKickLivePage(after?: string): Promise<{ statuses: KickStatus[]; next: string | null }> {
+  const request: KickRequest = { route: 'livestreams', limit: 100 }
+  if (after !== undefined) request.after = after
+  const { data } = await kickRequest<RawLivestreams>(request)
+  const statuses: KickStatus[] = []
+  for (const s of data?.livestreams ?? []) {
+    const { id, slug, username, profile_pic } = s.channel ?? {}
+    if (!id || !slug || kickSlug(kickKey(slug)) === null) continue
+    statuses.push(
+      // The broadcast's id has a different form here, so it is left out.
+      toStatus(kickKey(slug), {
+        id,
+        slug,
+        user: { username, profile_pic },
+        livestream: {
+          session_title: s.title,
+          start_time: s.start_time,
+          viewer_count: s.viewer_count,
+          categories: s.category ? [s.category] : [],
+        },
+      }),
+    )
+  }
+  return { statuses, next: data?.pagination?.next_cursor || null }
 }
 
 /** Live channels by viewers, of one category when given. */
