@@ -9,6 +9,7 @@
     UI_SCALE_MIN,
     UI_SCALE_MAX,
     MAX_MUTED_USERS,
+    MPV_HWDEC_DEFAULT,
     type MpvHwdec,
     type ThemeGroup,
     type ThemeId,
@@ -89,7 +90,7 @@
         platformOs = os
         // A hwdec stored on a different platform (copied config) may not be
         // valid here; fall back to the default instead of a phantom choice.
-        if (!hwdecChoices.includes(settings.mpvHwdec)) settings.setMpvHwdec('no')
+        if (!hwdecChoices.includes(settings.mpvHwdec)) settings.setMpvHwdec(MPV_HWDEC_DEFAULT)
       })
       .catch(() => {
         /* leave empty — the safe pair stays offered */

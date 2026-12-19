@@ -405,12 +405,13 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
 export const MAX_MUTED_USERS = 100
 
 // Experimental native video engine (mpv-embed builds): the hardware-decode
-// mode passed to mpv's `hwdec` property. `no` (software) is the default; the
+// mode passed to mpv's `hwdec` property. `auto-safe` is the default: mpv picks
+// a method it knows to work and decodes in software where there is none. The
 // Settings UI offers only the entries valid for the running platform, but the
 // store validates against the full set so a stored value is never garbage.
 export type MpvHwdec = 'no' | 'auto-safe' | 'nvdec' | 'vaapi' | 'videotoolbox' | 'd3d11va'
 export const MPV_HWDEC_VALUES: readonly MpvHwdec[] = ['no', 'auto-safe', 'nvdec', 'vaapi', 'videotoolbox', 'd3d11va']
-export const MPV_HWDEC_DEFAULT: MpvHwdec = 'no'
+export const MPV_HWDEC_DEFAULT: MpvHwdec = 'auto-safe'
 
 export function isMpvHwdec(v: string | null): v is MpvHwdec {
   return v !== null && (MPV_HWDEC_VALUES as readonly string[]).includes(v)

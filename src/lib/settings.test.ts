@@ -262,6 +262,24 @@ describe('update-check toggle (default on, opt-out)', () => {
   })
 })
 
+describe('mpv hardware decoding', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.resetModules()
+  })
+
+  it('leaves the choice of decoder to mpv until one is picked', async () => {
+    const { settings } = await import('./settings.svelte')
+    expect(settings.mpvHwdec).toBe('auto-safe')
+  })
+
+  it('keeps software decoding where it was picked', async () => {
+    localStorage.setItem('app-mpv-hwdec-v1', 'no')
+    const { settings } = await import('./settings.svelte')
+    expect(settings.mpvHwdec).toBe('no')
+  })
+})
+
 describe('multi-view status bar hide/show (persists across reloads)', () => {
   const KEY = 'app-mv-statusbar-hidden-v1'
 

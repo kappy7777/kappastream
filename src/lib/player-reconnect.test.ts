@@ -277,7 +277,7 @@ describe('settings engine probe', () => {
 
       const choices = [...document.querySelectorAll('.hwdec-row .lang-btn')].map((b) => b.textContent?.trim())
       expect(choices).toEqual(offered)
-      expect(settings.mpvHwdec).toBe('no')
+      expect(settings.mpvHwdec).toBe('auto-safe')
     },
     15000,
   )
