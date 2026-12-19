@@ -3333,7 +3333,13 @@
     </div>
   {/if}
   <!-- Stays mounted so a theme switch never remounts it. -->
-  <ThemeBackdrop focusStyle={themeFocusStyle} rects={themeBackdropRects} win={visualWinBox} fmt={fmtBackdropPx} />
+  <ThemeBackdrop
+    focusStyle={themeFocusStyle}
+    rects={themeBackdropRects}
+    win={visualWinBox}
+    fmt={fmtBackdropPx}
+    whole={isWindows}
+  />
   <ThemeLayers
     rects={themeBackdropRects}
     picture={layerPicture}

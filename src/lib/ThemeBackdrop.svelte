@@ -8,6 +8,12 @@
   // refresh. So the scene is shown through up to MAX_SLICES plain rectangles
   // instead, each with a copy of it in the same place: a rectangular clip is a
   // scissor. Only more complicated layouts (multi-view) are clipped.
+  //
+  // Not in WebView2 (`whole`). Chromium keeps every moving layer drawn in full,
+  // up to the square of the window's longer side, and per copy. Four copies of
+  // a scene with large layers exceed its tile memory: tiles are dropped and
+  // drawn again with every repaint elsewhere on the page, seen as flicker. One
+  // clipped scene needs a quarter of that.
   import { untrack } from 'svelte'
   import { backdropClipPath, MAX_SLICES, type BackdropRect } from './native-aperture.svelte.ts'
   import { settings } from './settings.svelte.ts'
@@ -21,11 +27,19 @@
     win: { w: number; h: number }
     /** Visual px into the layer's own px. */
     fmt: (v: number) => string
+    /** Always cut the hole into one scene instead of showing copies around it. */
+    whole?: boolean
   }
-  const { focusStyle, rects, win, fmt }: Props = $props()
+  const { focusStyle, rects, win, fmt, whole = false }: Props = $props()
 
-  const slices = $derived(rects && rects.length > 0 && rects.length <= MAX_SLICES ? rects : null)
-  const clip = $derived(rects && !slices ? backdropClipPath(rects, fmt) : undefined)
+  const slices = $derived(!whole && rects && rects.length > 0 && rects.length <= MAX_SLICES ? rects : null)
+  // On whole device pixels, like the box edges next to it: a cut between two
+  // would tint a row of the video.
+  const snapped = (v: number): string => {
+    const dpr = window.devicePixelRatio || 1
+    return fmt(Math.round(v * dpr) / dpr)
+  }
+  const clip = $derived(rects && !slices ? backdropClipPath(rects, snapped) : undefined)
 
   let host = $state<HTMLElement | null>(null)
 

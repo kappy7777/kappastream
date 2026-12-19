@@ -7,10 +7,10 @@ const win = { w: 1000, h: 600 }
 const fmt = (v: number): string => String(v)
 let app: ReturnType<typeof mount> | null = null
 
-function render(rects: readonly BackdropRect[] | null, f = fmt): HTMLElement {
+function render(rects: readonly BackdropRect[] | null, f = fmt, whole = false): HTMLElement {
   app = mount(ThemeBackdrop, {
     target: document.body,
-    props: { focusStyle: '--focus-x: 5px;', rects, win, fmt: f },
+    props: { focusStyle: '--focus-x: 5px;', rects, win, fmt: f, whole },
   })
   flushSync()
   return document.querySelector<HTMLElement>('.theme-backdrop-host')!
@@ -76,6 +76,27 @@ describe('ThemeBackdrop', () => {
     const host = render(rects)
     expect(host.querySelector('.theme-backdrop-slice')).toBeNull()
     expect(host.querySelector<HTMLElement>('.theme-backdrop')!.getAttribute('style')).toContain("clip-path: path('M0 0")
+  })
+
+  it('cuts the hole into a single scene when asked to', () => {
+    const rects = backdropRects({ x: 0, y: 0, ...win }, [{ x: 200, y: 80, w: 560, h: 315 }])
+    const host = render(rects, fmt, true)
+    expect(host.querySelector('.theme-backdrop-slice')).toBeNull()
+    const layers = host.querySelectorAll<HTMLElement>('.theme-backdrop')
+    expect(layers).toHaveLength(1)
+    expect(layers[0].style.clipPath).toContain('M0 80H200V395H0Z')
+  })
+
+  it('cuts on whole device pixels', () => {
+    const before = window.devicePixelRatio
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1.5, configurable: true })
+    try {
+      const host = render([{ left: 1059, top: 0, width: 221, height: 600 }], (v) => String(+v.toFixed(2)), true)
+      // 1059 is 1588.5 device px, so the cut moves to 1589.
+      expect(host.querySelector<HTMLElement>('.theme-backdrop')!.style.clipPath).toContain('M1059.33 0H1280')
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { value: before, configurable: true })
+    }
   })
 
   it('paints nothing while the native backdrop paints nothing', () => {

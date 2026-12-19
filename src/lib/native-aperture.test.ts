@@ -167,9 +167,11 @@ describe('theme backdrop region (App.svelte source contract)', () => {
   const source = readFileSync(join(process.cwd(), 'src/App.svelte'), 'utf8')
 
   it('hands the theme backdrop the native backdrop rects in native mode', () => {
-    expect(source).toMatch(/<ThemeBackdrop [^>]*rects=\{themeBackdropRects\}/)
+    expect(source).toMatch(/<ThemeBackdrop\s[^>]*rects=\{themeBackdropRects\}/)
     expect(source).toMatch(/if \(!anyNativeSurface\) return null/)
     expect(source).toMatch(/return appBackdropRects/)
+    // WebView2 runs out of tile memory with several copies of a scene.
+    expect(source).toMatch(/<ThemeBackdrop\s[^>]*whole=\{isWindows\}/)
   })
 })
 
