@@ -1,6 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { fetchTopStreams, fetchTopCategories, fetchGameStreams, type BrowseStream, type BrowseCategory } from './gql'
+  import { fetchCategoryStreams, fetchTopCategories, fetchTopStreams } from './channel-data'
+  import type { Platform } from './channel-name'
+  import type { BrowseStream, BrowseCategory } from './gql'
+  import PlatformSwitch from './PlatformSwitch.svelte'
+  import { platformRing } from './platform-mark'
+  import { settings } from './settings.svelte.ts'
   import { initialVisible, revealMore, hasMoreToShow } from './browse-reveal'
   import { dialogFocus } from './dialog-focus'
   import { t } from './i18n/index.svelte'
@@ -23,6 +28,9 @@
    * more is a purely LOCAL reveal of already-fetched rows — it issues NO
    * network request. Top channels caps at the 30-row API max, so it has no
    * Load more button at all.
+   *
+   * With Kick switched on, a Twitch / Kick choice in the header decides which
+   * platform the page shows.
    *
    * Selecting a stream funnels through the single `onselect(login)` callback,
    * which App.svelte routes into its existing selectChannel() → connect().
@@ -67,35 +75,54 @@
     return err instanceof Error ? err.message : err == null ? '' : String(err)
   }
 
+  let platform = $state<Platform>('twitch')
+
+  function setPlatform(next: Platform): void {
+    if (next === platform) return
+    platform = next
+    closeCategory()
+    streams = []
+    categories = []
+    void loadStreams()
+    void loadCategories()
+  }
+
   async function loadStreams(): Promise<void> {
+    // A late answer must not land on the other platform's page.
+    const from = platform
     streamsLoading = true
     streamsError = false
     streamsErrorMessage = ''
     try {
-      const page = await fetchTopStreams()
-      streams = page.streams
+      const list = await fetchTopStreams(from)
+      if (platform !== from) return
+      streams = list
     } catch (err) {
+      if (platform !== from) return
       streamsError = true
       streamsErrorMessage = errorMessage(err)
     } finally {
-      streamsLoading = false
+      if (platform === from) streamsLoading = false
     }
   }
 
   async function loadCategories(): Promise<void> {
+    const from = platform
     categoriesLoading = true
     categoriesError = false
     categoriesErrorMessage = ''
     try {
-      const page = await fetchTopCategories()
-      categories = page.categories
+      const list = await fetchTopCategories(from)
+      if (platform !== from) return
+      categories = list
       // Reset the reveal whenever the list is refetched.
       categoriesVisible = initialVisible()
     } catch (err) {
+      if (platform !== from) return
       categoriesError = true
       categoriesErrorMessage = errorMessage(err)
     } finally {
-      categoriesLoading = false
+      if (platform === from) categoriesLoading = false
     }
   }
 
@@ -106,13 +133,13 @@
     gameError = false
     gameErrorMessage = ''
     try {
-      const page = await fetchGameStreams(category.name)
+      const list = await fetchCategoryStreams(platform, category)
       // A late answer must not fill a DIFFERENT category's page (open A, go
       // back, open B quickly). Identity, not a token counter: closing the
       // category view also swaps the target, and the retry button reuses
       // this same path.
       if (activeCategory !== category) return
-      gameStreams = page.streams
+      gameStreams = list
       // Reset the reveal whenever the list is refetched.
       gameStreamsVisible = initialVisible()
     } catch (err) {
@@ -186,6 +213,9 @@
       {:else}
         <span class="browse-title">{t('browse')}</span>
       {/if}
+      {#if settings.kickEnabled}
+        <PlatformSwitch value={platform} onchange={setPlatform} />
+      {/if}
     </div>
     <button type="button" class="browse-close" onclick={close} aria-label={t('close')}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -229,6 +259,7 @@
                 <div class="stream-card-meta">
                   <img
                     class="stream-card-avatar"
+                    data-platform={platformRing(s.login)}
                     src={s.avatarUrl || ''}
                     alt=""
                     loading="lazy"
@@ -313,6 +344,7 @@
                 <div class="stream-card-meta">
                   <img
                     class="stream-card-avatar"
+                    data-platform={platformRing(s.login)}
                     src={s.avatarUrl || ''}
                     alt=""
                     loading="lazy"

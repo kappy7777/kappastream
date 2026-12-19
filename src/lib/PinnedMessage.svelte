@@ -114,6 +114,7 @@
         <img
           class="emote"
           class:emote--twitch={part.provider === 'twitch'}
+          class:emote--kick={part.provider === 'kick'}
           src={part.url}
           alt={part.name}
           title={part.name}

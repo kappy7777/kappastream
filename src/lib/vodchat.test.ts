@@ -85,6 +85,27 @@ describe('VodChatController', () => {
     vi.useFakeTimers()
   })
 
+  it('an empty page ends the chat unless it is marked as a quiet stretch', async () => {
+    const walk = async (ended?: boolean): Promise<number[]> => {
+      const calls: number[] = []
+      const ctl = new VodChatController<StreamMsg>({
+        fetchPage: async (_videoId, offset) => {
+          calls.push(offset)
+          return { comments: [], maxOffset: offset + 19, ended }
+        },
+        getPlayhead: () => 0,
+        getPaused: () => false,
+        getChatVisible: () => true,
+      })
+      ctl.start('v', 0)
+      await settle(12)
+      ctl.stop()
+      return calls
+    }
+    expect(await walk()).toEqual([0])
+    expect((await walk(false)).slice(0, 3)).toEqual([0, 20, 40])
+  })
+
   it('advance rule (maxOff+1) is gap-free and dedupes overlapping windows', async () => {
     const stream = buildStream(50)
     const { fetchPage, calls } = makeStreamFetcher(stream)

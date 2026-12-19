@@ -44,10 +44,11 @@
   import { invoke } from '@tauri-apps/api/core'
   import { settings } from './settings.svelte.ts'
   import { clearApertureHole, setApertureHole } from './native-aperture.svelte'
-  import { toKsvodProxyUrl, shouldRecoverStallAfterPause } from './playback'
+  import { liveSourceUrl, shouldRecoverStallAfterPause } from './playback'
   import { PlaybackSession, resolveLiveStream } from './playback-session.svelte'
   import { GQL_REFRESH_INTERVAL_MS } from './gql'
   import { fetchLiveStatus } from './favorites.svelte'
+  import { channelLabel } from './channel-name'
   import { MpvBackend, type TileShortcutHandles } from './video-backend'
   import {
     tileStore,
@@ -255,14 +256,14 @@
         hwdec: settings.mpvHwdec,
         volume: isAuthority ? settings.volume : tile.volume,
         muted: !tileAudible(isAuthority, tile.manualUnmute, settings.muted),
-        title: tile.channel,
+        title: channelLabel(tile.channel),
       })
       if (res.ok) {
         nativeActive = true
         return res
       }
     }
-    const sourceUrl = isWindows ? toKsvodProxyUrl(url, isWindows) : url
+    const sourceUrl = liveSourceUrl(url, channel, isWindows)
     if (Hls.isSupported()) {
       return await playback.attachHls({
         video: el,
@@ -788,7 +789,7 @@
   style:grid-area={gridArea || undefined}
   style:margin={gutter || undefined}
   role="group"
-  aria-label={tile.channel}
+  aria-label={channelLabel(tile.channel)}
   onmousemove={bump}
   onclick={bump}
 >
@@ -839,7 +840,7 @@
     {/if}
 
     {#if htmlControls}
-      <div class="mv-tile-channel" class:mv-tile-channel--dim={!isAuthority}>{tile.channel}</div>
+      <div class="mv-tile-channel" class:mv-tile-channel--dim={!isAuthority}>{channelLabel(tile.channel)}</div>
     {/if}
 
     {#if showOverlay}

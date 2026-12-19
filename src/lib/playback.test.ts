@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   toKsvodProxyUrl,
   isProxiedMediaUrl,
+  liveSourceUrl,
+  segmentProxy,
   isFatalNetworkishError,
   liveEdgeSeekTarget,
   shouldRecoverStallAfterPause,
@@ -155,5 +157,28 @@ describe('shouldRecoverStallAfterPause', () => {
   it('treats an absent isLive as not live (payload default-to-false)', () => {
     expect(shouldRecoverStallAfterPause(undefined, false)).toBe(false)
     expect(shouldRecoverStallAfterPause(undefined, true)).toBe(false)
+  })
+})
+
+describe('live source and segment routing', () => {
+  const playlist = 'https://abc.us-west-2.playback.live-video.net/api/v1/live.m3u8'
+
+  it('proxies Kick everywhere and Twitch only on Windows', () => {
+    expect(liveSourceUrl(playlist, 'kick:chan1', false)).toBe(playlist.replace('https://', 'ksvod://localhost/'))
+    expect(liveSourceUrl('https://x.ttvnw.net/a.m3u8', 'chan1', false)).toBe('https://x.ttvnw.net/a.m3u8')
+    expect(liveSourceUrl('https://x.ttvnw.net/a.m3u8', 'chan1', true)).toBe('http://ksvod.localhost/x.ttvnw.net/a.m3u8')
+  })
+
+  it.each([false, true])('sends the absolute segment addresses to the proxy (windows: %s)', (windows) => {
+    const rewrite = segmentProxy(toKsvodProxyUrl(playlist, windows))!
+    const segment = 'https://edge.hls.live-video.net/v1/segment/a.ts'
+    expect(rewrite(segment)).toBe(toKsvodProxyUrl(segment, windows))
+    const proxied = toKsvodProxyUrl(segment, windows)
+    expect(rewrite(proxied)).toBe(proxied)
+  })
+
+  it('leaves direct and relative playlists alone', () => {
+    expect(segmentProxy(playlist)).toBeNull()
+    expect(segmentProxy('ksvod://localhost/stream.kick.com/a/master.m3u8')).toBeNull()
   })
 })

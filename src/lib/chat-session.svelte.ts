@@ -1,4 +1,5 @@
-// One IRC chat connection. Used by BOTH chat surfaces:
+// One chat connection: Twitch IRC, or Kick's chat for a `kick:` channel (the
+// host holds that socket, see kick-chat.ts). Used by BOTH chat surfaces:
 //  - Multi-view keeps a SEPARATE ChatSession per source (each open tile, plus
 //    a headless one per chat-only merged member) so switching chat tabs never
 //    loses scrollback and each channel's ROOMSTATE / moderation / badges are
@@ -28,6 +29,7 @@ import {
   composeUsernoticeFallback,
   type BadgeInfo,
   type IrcEvent,
+  type ParsedMessage,
   type RoomState,
 } from './irc'
 import {
@@ -40,7 +42,10 @@ import {
   type Emote,
   type RenderedMessagePart,
 } from './emotes'
-import { fetchChannelBadges } from './gql'
+import { fetchChannelBadges } from './channel-data'
+import { platformOf } from './channel-name'
+import { fetchKickChatroom } from './kick'
+import { kickRoomState, openKickChat, parseKickEvent } from './kick-chat'
 import { noteChatMessage, noteChatRaid } from './chat-pulse.svelte'
 import { t } from './i18n/index.svelte'
 
@@ -72,7 +77,7 @@ export interface ChatSessionOptions {
    * single-stream App uses it for mention notifications; multi-view passes
    * nothing.
    */
-  onPrivmsg?: (ev: Extract<IrcEvent, { type: 'PRIVMSG' }>) => void
+  onPrivmsg?: (ev: ParsedMessage) => void
 }
 
 const MAX_BUFFER = 500
@@ -126,6 +131,10 @@ export class ChatSession {
   badgeOverride: Record<string, Record<string, string>> | null = $state(null)
 
   private socket: WebSocket | null = null
+  /** The Kick counterpart of `socket`; at most one of the two is set. */
+  private kick: { close: () => void } | null = null
+  // Kick publishes some notices on two of the subscribed channels.
+  private seenNotices: string[] = []
   private generation = 0
   private reconnectAttempts = 0
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -209,6 +218,8 @@ export class ChatSession {
         /* ignore */
       }
     }
+    this.kick?.close()
+    this.kick = null
     this.status = 'idle'
   }
 
@@ -238,6 +249,13 @@ export class ChatSession {
     if (this.socket) {
       if (this.status === 'connected') this.startProbe()
       return
+    }
+    if (this.kick) {
+      // The host notices a dead connection only after missed pings, and has no
+      // probe; a fresh one is cheap.
+      if (this.status !== 'connected') return
+      this.kick.close()
+      this.kick = null
     }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
@@ -332,6 +350,10 @@ export class ChatSession {
 
   private openSocket(gen: number): void {
     if (gen !== this.generation || this.disposed) return
+    if (platformOf(this.channel) === 'kick') {
+      this.openKick(gen)
+      return
+    }
     this.clearProbe() // a probe armed on the socket being replaced is moot
     let ws: WebSocket
     try {
@@ -376,11 +398,69 @@ export class ChatSession {
     }
   }
 
+  private openKick(gen: number): void {
+    const isCurrent = () => gen === this.generation && this.kick === connection && !this.disposed
+    const connection = openKickChat(this.channel, {
+      onopen: () => {
+        if (!isCurrent()) return
+        this.reconnectAttempts = 0
+        this.status = 'connected'
+        void this.loadKickRoom(gen)
+      },
+      onevent: (name, data) => {
+        if (isCurrent()) this.handleKickEvent(name, data)
+      },
+      onclose: () => {
+        if (!isCurrent()) return
+        this.kick = null
+        this.scheduleReconnect(gen)
+      },
+    })
+    this.kick = connection
+  }
+
+  /** Twitch announces the chat modes on join; Kick has to be asked. */
+  private async loadKickRoom(gen: number): Promise<void> {
+    try {
+      const room = await fetchKickChatroom(this.channel)
+      if (gen !== this.generation || this.disposed) return
+      this.roomState = mergeRoomState(this.roomState, kickRoomState(room, this.channel))
+    } catch {
+      /* the next change event brings them */
+    }
+  }
+
+  private handleKickEvent(name: string, data: string): void {
+    const ev = parseKickEvent(name, data, this.channel)
+    switch (ev?.type) {
+      case 'message':
+        this.onPrivmsg(ev.message)
+        break
+      case 'deleted':
+        this.markDeleted(ev.messageId, t('mod_messageDeleted'))
+        break
+      case 'banned':
+        this.onClearchat(ev.userId, ev.seconds)
+        break
+      case 'cleared':
+        this.onClearchat(null, null)
+        break
+      case 'room':
+        this.roomState = mergeRoomState(this.roomState, ev.room)
+        break
+      case 'notice':
+        if (this.seenNotices.includes(ev.id)) break
+        this.seenNotices = [...this.seenNotices.slice(-49), ev.id]
+        this.onUsernotice(ev.notice)
+        break
+    }
+  }
+
   private async loadEmotes(gen: number, signal: AbortSignal): Promise<void> {
     try {
       const [channelRes, globalRes] = await Promise.all([
         loadChannelEmotes(this.channel, signal),
-        loadGlobalEmotes(signal),
+        loadGlobalEmotes(signal, platformOf(this.channel)),
       ])
       if (signal.aborted || gen !== this.generation || this.disposed) return
       this.thirdParty = buildEmoteMap([...channelRes.emotes, ...globalRes.emotes])
@@ -443,13 +523,13 @@ export class ChatSession {
           this.markDeleted(ev.targetMsgId, t('mod_messageDeleted'))
           break
         case 'CLEARCHAT':
-          this.onClearchat(ev)
+          this.onClearchat(ev.targetUserId, ev.banDuration)
           break
       }
     }
   }
 
-  private onPrivmsg(ev: Extract<IrcEvent, { type: 'PRIVMSG' }>): void {
+  private onPrivmsg(ev: ParsedMessage): void {
     const parts = renderMessage({ message: ev.message, thirdParty: this.thirdParty, twitchRanges: ev.twitchEmotes })
     const emoteOnly = isEmoteOnly(parts)
     this.push({
@@ -507,14 +587,14 @@ export class ChatSession {
     if (ev.msgId === 'raid') noteChatRaid(this.channel)
   }
 
-  private onClearchat(ev: Extract<IrcEvent, { type: 'CLEARCHAT' }>): void {
-    if (ev.targetUserId === null) {
+  /** Strike a user's messages, or everyone's. `seconds` null = a ban. */
+  private onClearchat(userId: string | null, seconds: number | null): void {
+    if (userId === null) {
       for (const m of this.messages) if (m.kind === 'message') this.markEntryDeleted(m, t('mod_chatCleared'))
       return
     }
-    const reason = ev.banDuration !== null ? t('mod_timedOut', { n: ev.banDuration }) : t('mod_banned')
-    for (const m of this.messages)
-      if (m.kind === 'message' && m.userId === ev.targetUserId) this.markEntryDeleted(m, reason)
+    const reason = seconds !== null ? t('mod_timedOut', { n: seconds }) : t('mod_banned')
+    for (const m of this.messages) if (m.kind === 'message' && m.userId === userId) this.markEntryDeleted(m, reason)
   }
 
   private markDeleted(targetMsgId: string, reason: string): void {

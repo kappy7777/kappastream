@@ -541,6 +541,9 @@ export function applyThemeProperties(values: ThemeValues): void {
   // match the accent/live that were just applied.
   root.style.setProperty('--on-accent', onColorToken(values['--accent']) ?? '#ffffff')
   root.style.setProperty('--on-live', onColorToken(values['--live']) ?? '#ffffff')
+  // Kick's green needs the darker shade the light built-in themes use.
+  if (onColorToken(values['--bg-app']) === '#ffffff') root.style.removeProperty('--platform-kick')
+  else root.style.setProperty('--platform-kick', '#1c9a00')
 }
 
 /** Remove every runtime theme property so a built-in theme is untouched. */
@@ -550,6 +553,7 @@ export function clearThemeProperties(): void {
   for (const prop of [...CUSTOM_THEME_PROPS, ...DERIVED_THEME_PROPS]) {
     root.style.removeProperty(prop)
   }
+  root.style.removeProperty('--platform-kick')
 }
 
 // ---- editor helpers ---------------------------------------------------------

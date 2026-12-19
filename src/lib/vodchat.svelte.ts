@@ -31,6 +31,9 @@
 import { parseBadges, normalizeColor, type ParsedMessage, type BadgeInfo } from './irc'
 import type { EmoteRange } from './emotes'
 import { fetchVodCommentPage, type VodCommentNode } from './gql'
+import { platformOf } from './channel-name'
+import { fetchKickHistory, HISTORY_WINDOW_S } from './kick'
+import { parseKickMessage } from './kick-chat'
 
 // ---------------------------------------------------------------------------
 // Normalize a raw GQL comment node into the shared ParsedMessage
@@ -103,6 +106,8 @@ export interface VodComment {
 export interface VodCommentPage {
   comments: VodComment[]
   maxOffset: number
+  /** False when an empty page only means a quiet stretch. */
+  ended?: boolean
 }
 
 /**
@@ -118,6 +123,7 @@ export async function fetchVodComments(
   offset: number,
   signal?: AbortSignal,
 ): Promise<VodCommentPage> {
+  if (platformOf(videoId) === 'kick') return fetchKickComments(videoId, channel, offset, signal)
   const nodes = await fetchVodCommentPage(videoId, offset, signal)
   const comments: VodComment[] = []
   let maxOffset = offset
@@ -128,6 +134,24 @@ export async function fetchVodComments(
     if (c.offset > maxOffset) maxOffset = c.offset
   }
   return { comments, maxOffset }
+}
+
+// Kick answers with five seconds of chat at a time, so one page is a few of
+// them. An empty one says nothing about the rest of the video.
+const KICK_WINDOWS = 4
+
+async function fetchKickComments(
+  videoId: string,
+  channel: string,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<VodCommentPage> {
+  const comments: VodComment[] = []
+  for (const row of await fetchKickHistory(videoId, offset, KICK_WINDOWS, signal)) {
+    const pm = parseKickMessage(row.message, channel)
+    if (pm) comments.push({ offset: row.offset, id: pm.id, pm })
+  }
+  return { comments, maxOffset: offset + KICK_WINDOWS * HISTORY_WINDOW_S - 1, ended: false }
 }
 
 // ---------------------------------------------------------------------------
@@ -144,6 +168,7 @@ export interface VodChatPageEntry<M> {
 export interface VodChatPage<M> {
   comments: VodChatPageEntry<M>[]
   maxOffset: number
+  ended?: boolean
 }
 export type VodChatFetcher<M> = (videoId: string, offset: number, signal: AbortSignal) => Promise<VodChatPage<M>>
 
@@ -395,7 +420,7 @@ export class VodChatController<M> {
       const page = await this.deps.fetchPage(id, offset, signal)
       if (gen !== this.generation) return // superseded by seek/resync/stop
       this.inFlight = false
-      if (page.comments.length === 0) {
+      if (page.comments.length === 0 && page.ended !== false) {
         this.ended = true
         return
       }

@@ -6,7 +6,10 @@
   // channel-info request is made ONLY when the user pressed the button
   // (App mounts the modal on press; nothing polls or pre-fetches).
   import { t, getLocale } from './i18n/index.svelte'
-  import { fetchChannelInfo, type ChannelInfo } from './gql'
+  import { fetchChannelInfo } from './channel-data'
+  import { channelLabel } from './channel-name'
+  import type { ChannelInfo } from './gql'
+  import { platformRing } from './platform-mark'
   import { formatAge, formatCompact } from './format'
 
   interface Props {
@@ -122,11 +125,11 @@
   {:else}
     <div class="ci-head">
       {#if info.avatarUrl}
-        <img class="ci-avatar" src={info.avatarUrl} alt="" loading="lazy" />
+        <img class="ci-avatar" data-platform={platformRing(login)} src={info.avatarUrl} alt="" loading="lazy" />
       {/if}
       <div class="ci-names">
         <div id="ci-title" class="ci-name">{info.displayName}</div>
-        <div class="ci-login">@{info.login}</div>
+        <div class="ci-login">@{channelLabel(info.login)}</div>
       </div>
     </div>
     {#if info.live}

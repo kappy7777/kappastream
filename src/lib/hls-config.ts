@@ -39,7 +39,10 @@ export const PROXIED_FRAG_TTFB_MS = 32_000
  *     (`{...defaults, ...userConfig}`) which does NOT skip `undefined` — an
  *     explicit `undefined` overwrites the default instead of inheriting it.
  */
-export function buildHlsConfig(lowLatency: boolean, opts?: { proxied?: boolean }): Partial<HlsConfig> {
+export function buildHlsConfig(
+  lowLatency: boolean,
+  opts?: { proxied?: boolean; rewrite?: ((url: string) => string) | null },
+): Partial<HlsConfig> {
   const config: Partial<HlsConfig> = {
     enableWorker: true,
     backBufferLength: BACK_BUFFER_LENGTH,
@@ -61,6 +64,11 @@ export function buildHlsConfig(lowLatency: boolean, opts?: { proxied?: boolean }
         errorRetry: { maxNumRetry: 6, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
       },
     }
+  }
+  const rewrite = opts?.rewrite
+  if (rewrite) {
+    // hls.js opens the request itself only when this has not.
+    config.xhrSetup = (xhr, url) => xhr.open('GET', rewrite(url), true)
   }
   return config
 }

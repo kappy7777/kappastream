@@ -51,7 +51,10 @@
     type ExtraChatAddReason,
     type MergeSource,
   } from './merged-chat'
-  import { fetchChannelStatuses } from './gql'
+  import { fetchChannelStatuses } from './channel-data'
+  import { channelLabel, kickKey, normalizeChannelName, platformOf, type Platform } from './channel-name'
+  import { PLATFORM_NAMES, platformRing, platformTag } from './platform-mark'
+  import PlatformSwitch from './PlatformSwitch.svelte'
   import { formatUptimeElapsed, type LiveStatus } from './favorites.svelte'
   import { openExternal } from './open-url'
   import { formatCompact } from './format'
@@ -433,6 +436,7 @@
   // decides which, so this stays plain form state.
   let mergeAddValue = $state('')
   let mergeAddError = $state<ExtraChatAddReason | null>(null)
+  let mergeAddPlatform = $state<Platform>('twitch')
 
   function toggleMerged(id: string): void {
     mergeAddError = null // any membership change retires a stale picker error
@@ -461,7 +465,9 @@
 
   function onMergeAdd(e: SubmitEvent): void {
     e.preventDefault()
-    const plan = planExtraChatAdd(mergeAddValue, mergedIds, tileStore.tiles)
+    const onKick = settings.kickEnabled && mergeAddPlatform === 'kick'
+    const name = onKick ? kickKey(normalizeChannelName(mergeAddValue).replace(/_/g, '-')) : mergeAddValue
+    const plan = planExtraChatAdd(name, mergedIds, tileStore.tiles)
     if (!plan.ok) {
       mergeAddError = plan.reason
       return
@@ -496,7 +502,11 @@
   // group smaller than two (reconcileMergedIds returns the same reference
   // when nothing changed, so this never writes redundant state).
   $effect(() => {
-    const next = reconcileMergedIds(mergedIds, tileStore.tiles)
+    // Kick chats go when Kick is switched off.
+    const kept = settings.kickEnabled
+      ? mergedIds
+      : mergedIds.filter((id) => !isExtraChatId(id) || platformOf(extraChatChannel(id)) === 'twitch')
+    const next = reconcileMergedIds(kept.length === mergedIds.length ? mergedIds : kept, tileStore.tiles)
     if (next !== mergedIds) mergedIds = next
     if (mergedIds.length < 2 && mergedView) mergedView = false
   })
@@ -1103,18 +1113,24 @@
             class="mv-status-row"
             class:mv-status-row--active={authority}
             onclick={() => activateTile(tile.id)}
-            aria-label={t('mv_focusTile') + ' — ' + tile.channel}
+            aria-label={t('mv_focusTile') + ' — ' + channelLabel(tile.channel)}
             aria-current={authority ? 'true' : 'false'}
           >
             {#if (s.state === 'live' || s.state === 'offline') && s.avatarUrl}
               <img
                 class="mv-status-avatar"
+                data-platform={platformRing(tile.channel)}
                 class:mv-status-avatar--off={s.state === 'offline'}
                 src={s.avatarUrl}
                 alt=""
               />
             {/if}
-            <span class="mv-status-channel">{tile.channel}</span>
+            <span class="mv-status-channel">{channelLabel(tile.channel)}</span>
+            {#if platformTag(tile.channel)}
+              <span class="platform-tag" data-platform-color={platformTag(tile.channel)}
+                >{PLATFORM_NAMES[platformOf(tile.channel)]}</span
+              >
+            {/if}
             {#if s.state === 'live'}
               <span class="mv-status-live"><span class="mv-status-dot"></span>{t('liveBadge')}</span>
               <span class="mv-status-title" title={s.title}>{s.title}</span>
@@ -1170,12 +1186,14 @@
       {#snippet mergeBadge(e: ChatEntry)}
         {#if e.channel !== null}
           {@const av = e.tileId !== null ? mergeAvatarUrl(e.tileId) : null}
-          <span class="mv-merge-src" title={e.channel}>
+          <span class="mv-merge-src" title={channelLabel(e.channel)}>
             {#if av}
-              <img class="mv-mini-avatar" src={av} alt="" loading="lazy" />
+              <img class="mv-mini-avatar" data-platform={platformRing(e.channel)} src={av} alt="" loading="lazy" />
             {:else}
-              <span class="mv-mini-avatar mv-mini-avatar--fallback" aria-hidden="true"
-                >{e.channel.charAt(0).toUpperCase()}</span
+              <span
+                class="mv-mini-avatar mv-mini-avatar--fallback"
+                data-platform={platformRing(e.channel)}
+                aria-hidden="true">{channelLabel(e.channel).charAt(0).toUpperCase()}</span
               >
             {/if}
           </span>
@@ -1236,17 +1254,20 @@
                       {#if (s.state === 'live' || s.state === 'offline') && s.avatarUrl}
                         <img
                           class="mv-tab-avatar"
+                          data-platform={platformRing(tile.channel)}
                           class:mv-tab-avatar--off={s.state === 'offline'}
                           src={s.avatarUrl}
                           alt=""
                         />
                       {:else}
-                        <span class="mv-tab-avatar mv-tab-avatar--fallback" aria-hidden="true"
-                          >{tile.channel.charAt(0).toUpperCase()}</span
+                        <span
+                          class="mv-tab-avatar mv-tab-avatar--fallback"
+                          data-platform={platformRing(tile.channel)}
+                          aria-hidden="true">{channelLabel(tile.channel).charAt(0).toUpperCase()}</span
                         >
                       {/if}
                     </span>
-                    <span class="mv-merge-name">{tile.channel}</span>
+                    <span class="mv-merge-name">{channelLabel(tile.channel)}</span>
                     <span class="mv-merge-check" aria-hidden="true">{checked ? '✓' : ''}</span>
                   </button>
                 {/each}
@@ -1265,14 +1286,16 @@
                   >
                     <span class="mv-tab-avatar-wrap">
                       {#if av}
-                        <img class="mv-tab-avatar" src={av} alt="" />
+                        <img class="mv-tab-avatar" data-platform={platformRing(channel)} src={av} alt="" />
                       {:else}
-                        <span class="mv-tab-avatar mv-tab-avatar--fallback" aria-hidden="true"
-                          >{channel.charAt(0).toUpperCase()}</span
+                        <span
+                          class="mv-tab-avatar mv-tab-avatar--fallback"
+                          data-platform={platformRing(channel)}
+                          aria-hidden="true">{channelLabel(channel).charAt(0).toUpperCase()}</span
                         >
                       {/if}
                     </span>
-                    <span class="mv-merge-name">{channel}</span>
+                    <span class="mv-merge-name">{channelLabel(channel)}</span>
                     <span class="mv-merge-check" aria-hidden="true">✓</span>
                   </button>
                 {/each}
@@ -1294,6 +1317,9 @@
                     +
                   </button>
                 </form>
+                {#if settings.kickEnabled}
+                  <PlatformSwitch value={mergeAddPlatform} onchange={(p) => (mergeAddPlatform = p)} />
+                {/if}
                 {#if mergeAddError}
                   <div class="mv-merge-error" role="alert">{mergeAddErrorText}</div>
                 {/if}
@@ -1323,17 +1349,24 @@
               role="tab"
               aria-selected={mergedView}
               onclick={() => (mergedView = true)}
-              title={mergedStack.map((m) => m.channel).join(', ')}
+              title={mergedStack.map((m) => channelLabel(m.channel)).join(', ')}
               aria-label={t('mv_mergeChats')}
             >
               <span class="mv-tab-avatar-stack">
                 {#each mergedStack as m (m.key)}
                   <span class="mv-tab-stack-item">
                     {#if m.avatar}
-                      <img class="mv-tab-avatar mv-tab-avatar--stack" src={m.avatar} alt="" />
+                      <img
+                        class="mv-tab-avatar mv-tab-avatar--stack"
+                        data-platform={platformRing(m.channel)}
+                        src={m.avatar}
+                        alt=""
+                      />
                     {:else}
-                      <span class="mv-tab-avatar mv-tab-avatar--stack mv-tab-avatar--fallback" aria-hidden="true"
-                        >{m.channel.charAt(0).toUpperCase()}</span
+                      <span
+                        class="mv-tab-avatar mv-tab-avatar--stack mv-tab-avatar--fallback"
+                        data-platform={platformRing(m.channel)}
+                        aria-hidden="true">{channelLabel(m.channel).charAt(0).toUpperCase()}</span
                       >
                     {/if}
                   </span>
@@ -1354,20 +1387,23 @@
                   mergedView = false
                   tileStore.selectChat(tile.id)
                 }}
-                title={tile.channel}
-                aria-label={tile.channel}
+                title={channelLabel(tile.channel)}
+                aria-label={channelLabel(tile.channel)}
               >
                 <span class="mv-tab-avatar-wrap">
                   {#if (s.state === 'live' || s.state === 'offline') && s.avatarUrl}
                     <img
                       class="mv-tab-avatar"
+                      data-platform={platformRing(tile.channel)}
                       class:mv-tab-avatar--off={s.state === 'offline'}
                       src={s.avatarUrl}
                       alt=""
                     />
                   {:else}
-                    <span class="mv-tab-avatar mv-tab-avatar--fallback" aria-hidden="true"
-                      >{tile.channel.charAt(0).toUpperCase()}</span
+                    <span
+                      class="mv-tab-avatar mv-tab-avatar--fallback"
+                      data-platform={platformRing(tile.channel)}
+                      aria-hidden="true">{channelLabel(tile.channel).charAt(0).toUpperCase()}</span
                     >
                   {/if}
                   {#if s.state === 'live'}<span class="mv-tab-live-dot" aria-hidden="true"></span>{/if}

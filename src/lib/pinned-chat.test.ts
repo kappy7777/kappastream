@@ -122,7 +122,7 @@ describe('pinned chat: fetch gating', () => {
     h.store.setTarget('chan9', '100000001')
     await flush()
     expect(h.fetch).toHaveBeenCalledTimes(1)
-    expect(h.fetch).toHaveBeenCalledWith('100000001')
+    expect(h.fetch).toHaveBeenCalledWith('100000001', 'chan9')
 
     // Extra notify() bursts within the same cycle window stay at one request.
     h.store.tick()
@@ -188,7 +188,7 @@ describe('pinned chat: fetch gating', () => {
     // B was fetched as soon as A settled (its own promise stays pending in
     // this test — only the re-fetch matters).
     expect(h.fetch).toHaveBeenCalledTimes(2)
-    expect(h.fetch).toHaveBeenLastCalledWith('2')
+    expect(h.fetch).toHaveBeenLastCalledWith('2', 'chanb')
     expect(h.store.pins).toEqual([]) // A's result never landed
   })
 
@@ -198,7 +198,7 @@ describe('pinned chat: fetch gating', () => {
     h.store.setTarget('chan10', null) // multi-view path: no status batch
     await flush()
     expect(h.resolveUserId).toHaveBeenCalledTimes(1)
-    expect(h.fetch).toHaveBeenCalledWith('999')
+    expect(h.fetch).toHaveBeenCalledWith('999', 'chan10')
 
     // Next cycle + a channel round-trip reuse the memo — never re-resolve.
     h.advance(150_001)
@@ -230,7 +230,7 @@ describe('pinned chat: fetch gating', () => {
     h.store.tick()
     await flush()
     expect(h.resolveUserId).toHaveBeenCalledTimes(2)
-    expect(h.fetch).toHaveBeenCalledWith('999')
+    expect(h.fetch).toHaveBeenCalledWith('999', 'chan10')
     expect(h.store.visiblePin).not.toBeNull()
 
     h.advance(300_001)

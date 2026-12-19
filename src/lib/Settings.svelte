@@ -852,6 +852,15 @@
               >
               <span class="scale-foot-label">{t('settings_uiScaleMax', { n: UI_SCALE_MAX })}</span>
             </div>
+            {#if settings.kickEnabled}
+              {@render toggleRow(
+                'platform-rings-label',
+                t('settings_platformRings'),
+                t('settings_platformRingsHint'),
+                settings.platformRings,
+                () => settings.togglePlatformRings(),
+              )}
+            {/if}
 
             <div class="subgroup-label">{t('theme')}</div>
             {#each THEME_GROUPS as group (group.id)}
@@ -1378,6 +1387,9 @@
               t('settings_mediaChannelHint'),
               settings.mediaChannel,
               () => settings.toggleMediaChannel(),
+            )}
+            {@render toggleRow('kick-label', t('settings_kick'), t('settings_kickHint'), settings.kickEnabled, () =>
+              settings.toggleKickEnabled(),
             )}
             <div class="subgroup-label">{t('settings_language')}</div>
             <div class="lang-grid" role="radiogroup" aria-label={t('settings_language')}>

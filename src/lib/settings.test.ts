@@ -678,3 +678,43 @@ describe('theme extras settings', () => {
     expect(root.style.getPropertyValue('--glass-cover')).toBe('')
   })
 })
+
+describe('Kick support toggle (default off, opt-in)', () => {
+  const KEY = 'app-kick-enabled-v1'
+
+  it.each([
+    [null, false],
+    ['true', true],
+    ['false', false],
+    ['junk', false],
+  ])('a stored %s reads as %s', async (stored, expected) => {
+    if (stored !== null) localStorage.setItem(KEY, stored)
+    vi.resetModules()
+    S = await import('./settings.svelte')
+    expect(S.settings.kickEnabled).toBe(expected)
+  })
+})
+
+describe('platform rings (default on, only with Kick)', () => {
+  const load = async (stored: Record<string, string>) => {
+    for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value)
+    vi.resetModules()
+    const mark = await import('./platform-mark')
+    return { ring: mark.platformRing('kick:chan1'), tag: mark.platformTag('kick:chan1') }
+  }
+
+  it('shows neither ring nor label without Kick', async () => {
+    expect(await load({})).toEqual({ ring: undefined, tag: undefined })
+  })
+
+  it('shows both with Kick', async () => {
+    expect(await load({ 'app-kick-enabled-v1': 'true' })).toEqual({ ring: 'kick', tag: 'kick' })
+  })
+
+  it('keeps the label when the rings are turned off', async () => {
+    expect(await load({ 'app-kick-enabled-v1': 'true', 'app-platform-rings-v1': 'false' })).toEqual({
+      ring: undefined,
+      tag: 'kick',
+    })
+  })
+})

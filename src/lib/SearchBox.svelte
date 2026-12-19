@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { searchChannels, type SearchChannelResult } from './gql'
+  import type { SearchChannelResult } from './gql'
+  import { searchAllChannels } from './channel-data'
+  import { channelLabel, type Platform } from './channel-name'
+  import { PLATFORM_NAMES, platformRing } from './platform-mark'
   import { t } from './i18n/index.svelte'
   import { formatCompact } from './format'
 
@@ -33,6 +36,7 @@
 
   let value = $state('')
   let results = $state<SearchChannelResult[]>([])
+  let failed = $state<Platform[]>([])
   // -1 = no row highlighted (Enter uses the fast path).
   let activeIndex = $state(-1)
   type Phase = 'idle' | 'loading' | 'results' | 'empty' | 'error'
@@ -68,6 +72,7 @@
     // the typed text until real results arrive.
     phase = 'loading'
     results = []
+    failed = []
     activeIndex = -1
     errorMessage = ''
     const query = q
@@ -75,12 +80,13 @@
       const controller = new AbortController()
       searchController = controller
       try {
-        const res = await searchChannels(query, controller.signal)
+        const res = await searchAllChannels(query, controller.signal)
         // Drop results that lost the race against a newer keystroke.
         if (searchController !== controller) return
-        results = res
+        results = res.results
+        failed = res.failed
         activeIndex = -1
-        phase = res.length > 0 ? 'results' : 'empty'
+        phase = res.results.length > 0 ? 'results' : 'empty'
       } catch (err) {
         if (searchController !== controller) return
         // An abort from a newer keystroke is not a user-facing error.
@@ -231,6 +237,11 @@
 
   {#if show}
     <div class="search-dropdown" id="search-listbox" role="listbox" aria-label={t('search_resultsAria')}>
+      {#if phase === 'results' || phase === 'empty'}
+        {#each failed as p (p)}
+          <div class="search-status search-status--error">{PLATFORM_NAMES[p]}: {t('search_failed')}</div>
+        {/each}
+      {/if}
       {#if phase === 'loading'}
         <div class="search-status">{t('search_searching')}</div>
       {:else if phase === 'error'}
@@ -253,11 +264,22 @@
             onclick={() => choose(r)}
             onmouseenter={() => (activeIndex = i)}
           >
-            <img class="search-opt-avatar" src={r.avatarUrl || ''} alt="" loading="lazy" onerror={onAvatarError} />
+            {#if r.avatarUrl}
+              <img
+                class="search-opt-avatar"
+                data-platform={platformRing(r.login)}
+                src={r.avatarUrl}
+                alt=""
+                loading="lazy"
+                onerror={onAvatarError}
+              />
+            {:else}
+              <span class="search-opt-avatar" data-platform={platformRing(r.login)}></span>
+            {/if}
             <div class="search-opt-main">
               <span class="search-opt-name">{r.displayName}</span>
-              {#if r.displayName.toLowerCase() !== r.login}
-                <span class="search-opt-login">{r.login}</span>
+              {#if r.displayName.toLowerCase() !== channelLabel(r.login)}
+                <span class="search-opt-login">{channelLabel(r.login)}</span>
               {/if}
               {#if r.live && r.game}
                 <span class="search-opt-game">{r.game}</span>

@@ -7,6 +7,7 @@ export const fr: Record<TKey, string> = {
   loading: 'Chargement…',
   live: 'En direct',
   liveBadge: 'DIRECT',
+  platform: 'Plateforme',
   offline: 'Hors ligne',
   retry: 'Réessayer',
   retryNow: 'Réessayer maintenant',
@@ -75,6 +76,7 @@ export const fr: Record<TKey, string> = {
   sidebar_favoritesLimit: 'Les favoris sont limités à {n}',
   sidebar_empty: 'Aucun favori pour l’instant. Cliquez sur le + en haut de la barre latérale pour ajouter une chaîne.',
   sidebar_rateLimited: 'Difficulté à joindre Twitch — les statuts en direct peuvent être obsolètes',
+  sidebar_kickUnreachable: 'Kick est difficile à joindre — les statuts peuvent être obsolètes',
   sidebar_remove: 'Retirer',
   sidebar_removeConfirm: 'Retirer {name} des favoris ?',
   sidebar_staleDot: 'Mises à jour en pause — API injoignable après plusieurs tentatives',
@@ -203,7 +205,7 @@ export const fr: Record<TKey, string> = {
   chat_loadingEmotes: 'Chargement des emotes…',
   chat_emotesFailed: 'Échec du chargement des emotes tiers. Les emotes natifs de Twitch fonctionnent toujours.',
   chat_jumpToLatest: 'Aller au dernier message',
-  chat_openOnTwitch: 'Ouvrir #{channel} sur Twitch',
+  chat_openOnSite: 'Ouvrir #{channel} sur {site}',
 
   // ---- PinnedMessage.svelte -----------------------------------------------
   pin_aria: 'Message épinglé',
@@ -253,6 +255,10 @@ export const fr: Record<TKey, string> = {
   settings_chatPinned: 'Messages épinglés',
   settings_chatPinnedHint:
     'afficher le message épinglé de la chaîne au-dessus du chat ; actualisé avec le cycle des favoris',
+  settings_kick: 'Chaînes Kick (beta)',
+  settings_platformRings: 'Anneaux de plateforme',
+  settings_platformRingsHint: 'un anneau coloré autour des avatars : violet pour Twitch, vert pour Kick',
+  settings_kickHint: "suivre, parcourir et regarder Kick à côté de Twitch ; désactivé, rien n'est jamais envoyé à Kick",
   settings_mutedUsers: 'Utilisateurs masqués',
   settings_mutePlaceholder: 'masquer par login',
   settings_addMuteAria: 'Ajouter un utilisateur à la liste des masqués',
@@ -395,6 +401,7 @@ export const fr: Record<TKey, string> = {
   irc_bitsBadge: '{login} a atteint un nouveau palier de badge de bits',
   irc_milestone: '{login} a atteint un palier de spectateurs',
   irc_unraid: 'Le raid a été annulé',
+  irc_kicksGifted: '{login} a envoyé {amount} Kicks ({gift})',
   irc_channelEvent: 'Événement de la chaîne : {msgId}',
   irc_channelEventGeneric: 'Événement de la chaîne',
   irc_user: 'utilisateur',

@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { fetchChannelVideos, fetchChannelClips, type ChannelVideo, type ChannelClip } from './gql'
+  import { fetchChannelVideos, fetchChannelClips } from './channel-data'
+  import { platformOf } from './channel-name'
+  import type { ChannelVideo, ChannelClip } from './gql'
   import { revealMore, hasMoreToShow } from './browse-reveal'
   import { t } from './i18n/index.svelte'
   import { formatCompact, formatAge } from './format'
@@ -243,45 +245,48 @@
     {/if}
   </section>
 
-  <!-- Highlights -->
-  <section class="cc-section">
-    <h2 class="cc-title">{t('cc_highlights')}</h2>
-    {#if hStatus === 'loading'}
-      <div class="cc-status">{t('cc_loadingHighlights')}</div>
-    {:else if hStatus === 'error'}
-      <div class="cc-status cc-status--error">
-        {t('cc_failedHighlights')}
-        {#if hErrorMessage}<span class="cc-status-reason">{hErrorMessage}</span>{/if}
-        <button type="button" class="cc-retry" onclick={retryAll}>{t('retry')}</button>
-      </div>
-    {:else if hStatus === 'ready' && highlights.length === 0}
-      <div class="cc-status">{t('cc_noHighlights')}</div>
-    {:else if hStatus === 'ready'}
-      <div class="cc-grid">
-        {#each highlights.slice(0, highlightsVisible) as v (v.id)}
-          <button type="button" class="cc-card" onclick={() => onplayVod(v)}>
-            <div class="cc-thumb">
-              <img src={v.thumbnailUrl || ''} alt="" width="320" height="180" loading="lazy" onerror={onThumbError} />
-              <span class="cc-dur">{formatDuration(v.lengthSeconds)}</span>
-            </div>
-            <span class="cc-name">{v.title || t('cc_untitledHighlight')}</span>
-            <span class="cc-meta"
-              >{formatViewers(v.viewCount)}
-              {t('cc_views')}{#if v.game}<span class="cc-dot">·</span>{v.game}{/if}</span
-            >
-            <span class="cc-age">{formatAge(v.createdAt)}</span>
-          </button>
-        {/each}
-      </div>
-      {#if hasMoreToShow(highlightsVisible, highlights.length)}
-        <button
-          type="button"
-          class="cc-more"
-          onclick={() => (highlightsVisible = revealMore(highlightsVisible, highlights.length))}>{t('loadMore')}</button
-        >
+  <!-- Highlights (a Twitch feature) -->
+  {#if platformOf(channel) === 'twitch'}
+    <section class="cc-section">
+      <h2 class="cc-title">{t('cc_highlights')}</h2>
+      {#if hStatus === 'loading'}
+        <div class="cc-status">{t('cc_loadingHighlights')}</div>
+      {:else if hStatus === 'error'}
+        <div class="cc-status cc-status--error">
+          {t('cc_failedHighlights')}
+          {#if hErrorMessage}<span class="cc-status-reason">{hErrorMessage}</span>{/if}
+          <button type="button" class="cc-retry" onclick={retryAll}>{t('retry')}</button>
+        </div>
+      {:else if hStatus === 'ready' && highlights.length === 0}
+        <div class="cc-status">{t('cc_noHighlights')}</div>
+      {:else if hStatus === 'ready'}
+        <div class="cc-grid">
+          {#each highlights.slice(0, highlightsVisible) as v (v.id)}
+            <button type="button" class="cc-card" onclick={() => onplayVod(v)}>
+              <div class="cc-thumb">
+                <img src={v.thumbnailUrl || ''} alt="" width="320" height="180" loading="lazy" onerror={onThumbError} />
+                <span class="cc-dur">{formatDuration(v.lengthSeconds)}</span>
+              </div>
+              <span class="cc-name">{v.title || t('cc_untitledHighlight')}</span>
+              <span class="cc-meta"
+                >{formatViewers(v.viewCount)}
+                {t('cc_views')}{#if v.game}<span class="cc-dot">·</span>{v.game}{/if}</span
+              >
+              <span class="cc-age">{formatAge(v.createdAt)}</span>
+            </button>
+          {/each}
+        </div>
+        {#if hasMoreToShow(highlightsVisible, highlights.length)}
+          <button
+            type="button"
+            class="cc-more"
+            onclick={() => (highlightsVisible = revealMore(highlightsVisible, highlights.length))}
+            >{t('loadMore')}</button
+          >
+        {/if}
       {/if}
-    {/if}
-  </section>
+    </section>
+  {/if}
 
   <!-- Recent Clips -->
   <section class="cc-section">

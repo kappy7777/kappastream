@@ -395,6 +395,7 @@
                       />{:else if erroredEmotes.has(part.url)}<span class="emote-fallback">{part.name}</span>{:else}<img
                         class="emote"
                         class:emote--twitch={part.provider === 'twitch'}
+                        class:emote--kick={part.provider === 'kick'}
                         src={part.url}
                         alt={part.name}
                         title={part.name}
@@ -442,6 +443,7 @@
                   />{:else if erroredEmotes.has(part.url)}<span class="emote-fallback">{part.name}</span>{:else}<img
                     class="emote"
                     class:emote--twitch={part.provider === 'twitch'}
+                    class:emote--kick={part.provider === 'kick'}
                     src={part.url}
                     alt={part.name}
                     title={part.name}

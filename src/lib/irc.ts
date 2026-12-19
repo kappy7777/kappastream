@@ -385,6 +385,7 @@ export function usernoticeCategory(msgId: string): UsernoticeCategory {
     case 'anonsubgift':
     case 'submysterygift':
     case 'giftpaidupgrade':
+    case 'kicksgifted': // Kick's counterpart of a cheer
       return 'gift'
     case 'raid':
     case 'unraid':
@@ -547,7 +548,9 @@ export function resolveBadgeImageUrl(
   // produce a broken `.../badges/v1/<function>/1` URL.
   const byVer = override ? ownValue(override, badge.id) : undefined
   const ov = byVer ? ownValue(byVer, badge.version) : undefined
-  return ov ? badgeImageUrl(ov) : badge.imageUrl
+  if (!ov) return badge.imageUrl
+  // Twitch overrides are image ids, Kick's are addresses (see fetchKickBadges).
+  return ov.startsWith('https://') ? ov : badgeImageUrl(ov)
 }
 
 /** Own-property lookup: inherited members read as undefined. */

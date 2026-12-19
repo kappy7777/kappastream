@@ -92,6 +92,10 @@ export const STORAGE_KEYS = {
   // ---- Chat badge art (weekly cache)
   badgeCache: 'app-badge-cache-v1',
 
+  // ---- Platforms
+  kickEnabled: 'app-kick-enabled-v1',
+  platformRings: 'app-platform-rings-v1',
+
   // ---- LEGACY — migration sources only, never write, do not reuse
   // Superseded by the four chatNotices* toggles above; read while unset.
   legacyChatSubnotices: 'app-chat-subnotices-v1',

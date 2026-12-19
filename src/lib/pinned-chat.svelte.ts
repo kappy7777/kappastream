@@ -37,7 +37,10 @@
 // never per poll.
 
 import { untrack } from 'svelte'
-import { fetchPinnedChatMessages, GQL_REFRESH_INTERVAL_MS, type PinnedChatMessageData } from './gql'
+import { fetchPinnedChatMessages } from './channel-data'
+import { platformOf } from './channel-name'
+import { GQL_REFRESH_INTERVAL_MS, type PinnedChatMessageData } from './gql'
+import { kickIdentity } from './kick'
 import { parseBadges, normalizeColor, type BadgeInfo } from './irc'
 import { getTwitchUserId, type EmoteRange } from './emotes'
 import { settings } from './settings.svelte.ts'
@@ -142,8 +145,8 @@ function loadDismissed(): string[] {
 // ---------------------------------------------------------------------------
 
 export interface PinnedChatDeps {
-  /** The pinned-messages fetch (gql transport). */
-  fetch: (channelId: string) => Promise<PinnedChatMessageData[]>
+  /** The pinned-messages fetch. */
+  fetch: (channelId: string, channel: string) => Promise<PinnedChatMessageData[]>
   /** Toggle read (default: settings.chatPinned). Read at refresh time. */
   enabled: () => boolean
   /** Numeric-id fallback for callers that have no status batch (multi-view). */
@@ -165,9 +168,15 @@ export interface PinnedChatDeps {
 const USER_ID_RETRY_MS = 5 * 60_000
 
 const DEFAULT_DEPS: PinnedChatDeps = {
-  fetch: (id) => fetchPinnedChatMessages(id),
+  fetch: (id, channel) => fetchPinnedChatMessages(channel, id),
   enabled: () => settings.chatPinned,
-  resolveUserId: (login) => getTwitchUserId(login),
+  resolveUserId: (login) =>
+    platformOf(login) === 'kick'
+      ? kickIdentity(login).then(
+          (identity) => String(identity.channelId),
+          () => null,
+        )
+      : getTwitchUserId(login),
   now: () => Date.now(),
   intervalMs: GQL_REFRESH_INTERVAL_MS,
   userIdRetryMs: USER_ID_RETRY_MS,
@@ -322,7 +331,7 @@ export class PinnedChatStore {
         // made every tick land inside the throttle window of the previous
         // cycle — pins refreshed every OTHER cycle (~5 min), not every 150 s.
         startedAt = this.deps.now()
-        const raw = await this.deps.fetch(userId)
+        const raw = await this.deps.fetch(userId, channel)
         if (this.targetChannel !== channel) {
           // Superseded by a later join: drop the result (no `return` — the
           // re-fetch below must still run).

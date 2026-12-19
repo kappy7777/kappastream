@@ -6,7 +6,8 @@
   margin: 0 1px;
 }
 
-.emote--twitch {
+.emote--twitch,
+.emote--kick {
   height: 1.4em;
 }
 

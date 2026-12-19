@@ -592,6 +592,15 @@ function readChatPinned(): boolean {
   return safeRead(STORAGE_KEYS.chatPinned) === 'true'
 }
 
+function readKickEnabled(): boolean {
+  // Off means no request to Kick at all, so it takes an explicit opt-in.
+  return safeRead(STORAGE_KEYS.kickEnabled) === 'true'
+}
+
+function readPlatformRings(): boolean {
+  return safeRead(STORAGE_KEYS.platformRings) !== 'false'
+}
+
 function readMvStatusBarHidden(): boolean {
   return safeRead(STORAGE_KEYS.mvStatusBarHidden) === 'true'
 }
@@ -736,6 +745,8 @@ class SettingsStore {
   chatModeration: boolean = $state(readChatModeration())
   chatBits: boolean = $state(readChatBits())
   chatPinned: boolean = $state(readChatPinned())
+  kickEnabled: boolean = $state(readKickEnabled())
+  platformRings: boolean = $state(readPlatformRings())
   mvStatusBarHidden: boolean = $state(readMvStatusBarHidden())
   // Client-side chat mute list (logins). Reactive so adding/removing an entry
   // re-renders messages already in the buffer — same "gate presentation, not
@@ -1132,6 +1143,24 @@ class SettingsStore {
 
   toggleChatPinned(): void {
     this.setChatPinned(!this.chatPinned)
+  }
+
+  setKickEnabled(v: boolean): void {
+    this.kickEnabled = v
+    safeWrite(STORAGE_KEYS.kickEnabled, v ? 'true' : 'false')
+  }
+
+  toggleKickEnabled(): void {
+    this.setKickEnabled(!this.kickEnabled)
+  }
+
+  setPlatformRings(v: boolean): void {
+    this.platformRings = v
+    safeWrite(STORAGE_KEYS.platformRings, v ? 'true' : 'false')
+  }
+
+  togglePlatformRings(): void {
+    this.setPlatformRings(!this.platformRings)
   }
 
   setMvStatusBarHidden(v: boolean): void {

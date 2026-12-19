@@ -1,42 +1,46 @@
-// Twitch-link handling shared by the chat renderer and the pinned-message
+// Site-link handling shared by the chat renderer and the pinned-message
 // banner. Remote text (chat messages, pinned messages) can contain arbitrary
-// URLs; only twitch.tv URLs are ever made interactive — the existing
-// open_url_robust Rust validator accepts exactly HTTPS twitch.tv (incl.
-// subdomains like clips.twitch.tv) with no credentials/port, and no second
-// opener may be added. This also makes javascript:/data: links impossible to
-// produce: only an https URL on a twitch host ever linkifies. Everything else
-// stays plain text.
+// URLs; only twitch.tv URLs, and kick.com ones while Kick is on, are ever made
+// interactive. The open_url_robust Rust validator accepts exactly those:
+// HTTPS, one of the two hosts or a subdomain, no credentials, no port. No
+// second opener may be added. javascript: and data: links are impossible to
+// produce, since only an https URL on one of those hosts ever linkifies;
+// everything else stays plain text.
 //
-// Clip links are special-cased: parseTwitchClipUrl recognizes the two Twitch
-// clip URL shapes so a caller that can play clips in-app (the single-stream
+// Clip links are special-cased: parseClipUrl recognizes each site's two clip
+// URL shapes so a caller that can play clips in-app (the single-stream
 // view) can hand the slug to its player instead of opening a browser.
 
+import { kickKey, kickSlug } from './channel-name'
 import { isValidClipSlug } from './gql'
 
 export interface TextLinkChunk {
   text: string
-  /** Non-null only for https://(*.)twitch.tv URLs. */
+  /** Non-null only for https://(*.)twitch.tv and https://(*.)kick.com URLs. */
   url: string | null
 }
 
 // Mirrors the Rust open_url_robust validator: HTTPS, twitch.tv or a
 // *.twitch.tv subdomain, no credentials, no port, no backslash tricks.
-function matchTwitchLink(token: string): string | null {
-  if (!/^https:\/\/[^\s@]*twitch\.tv\//i.test(token)) return null
+function matchSiteLink(token: string, kick: boolean): string | null {
+  if (!/^https:\/\/[^\s@]*(?:twitch\.tv|kick\.com)\//i.test(token)) return null
   if (/[@\\]/.test(token)) return null
   if (/^https:\/\/[a-z0-9.-]+:\d+/i.test(token)) return null
   try {
     const u = new URL(token)
     const host = u.hostname.toLowerCase()
-    if (host !== 'twitch.tv' && !host.endsWith('.twitch.tv')) return null
-    return u.href
+    const allowed =
+      host === 'twitch.tv' ||
+      host.endsWith('.twitch.tv') ||
+      (kick && (host === 'kick.com' || host.endsWith('.kick.com')))
+    return allowed ? u.href : null
   } catch {
     return null
   }
 }
 
-/** Split a text run into plain chunks and openable twitch.tv link chunks. */
-export function splitTwitchLinks(text: string): TextLinkChunk[] {
+/** Split a text run into plain chunks and openable link chunks. */
+export function splitSiteLinks(text: string, kick = false): TextLinkChunk[] {
   const out: TextLinkChunk[] = []
   let rest = text
   for (;;) {
@@ -47,7 +51,7 @@ export function splitTwitchLinks(text: string): TextLinkChunk[] {
     // href (and out of the link label).
     const raw = m[0]
     const trimmed = raw.replace(/[.,;:!?)\]'">]+$/, '')
-    const url = trimmed ? matchTwitchLink(trimmed) : null
+    const url = trimmed ? matchSiteLink(trimmed, kick) : null
     if (trimmed) out.push({ text: trimmed, url })
     const trail = raw.slice(trimmed.length)
     if (trail) out.push({ text: trail, url: null })
@@ -101,4 +105,31 @@ export function parseTwitchClipUrl(url: string): string | null {
     return slug !== null && isValidClipSlug(slug) ? slug : null
   }
   return null
+}
+
+/**
+ * The clip key (`kick:<channel>/<clip>`) for a Kick clip URL, or null:
+ *   https://kick.com/<channel>/clips/<clip>
+ *   https://kick.com/<channel>?clip=<clip>
+ */
+function parseKickClipUrl(url: string): string | null {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return null
+  }
+  if (u.hostname !== 'kick.com' && u.hostname !== 'www.kick.com') return null
+  const segments = u.pathname.split('/').filter(Boolean)
+  let clip: string | null = null
+  if (segments.length === 1) clip = u.searchParams.get('clip')
+  else if (segments.length === 3 && segments[1] === 'clips') clip = segments[2]
+  const channel = kickKey(segments[0] ?? '')
+  if (kickSlug(channel) === null || !/^clip_[A-Za-z0-9]{1,40}$/.test(clip ?? '')) return null
+  return `${channel}/${clip}`
+}
+
+/** What the player needs to play a clip link; null for any other link. */
+export function parseClipUrl(url: string): string | null {
+  return parseTwitchClipUrl(url) ?? parseKickClipUrl(url)
 }

@@ -8,6 +8,7 @@ export const de: Record<TKey, string> = {
   loading: 'Lädt…',
   live: 'Live',
   liveBadge: 'LIVE',
+  platform: 'Plattform',
   offline: 'Offline',
   retry: 'Erneut versuchen',
   retryNow: 'Jetzt erneut versuchen',
@@ -76,6 +77,7 @@ export const de: Record<TKey, string> = {
   sidebar_favoritesLimit: 'Favoriten sind auf {n} begrenzt',
   sidebar_empty: 'Noch keine Favoriten. Klicke oben auf das + in der Seitenleiste, um einen Kanal hinzuzufügen.',
   sidebar_rateLimited: 'Probleme beim Erreichen von Twitch — Live-Status könnte veraltet sein',
+  sidebar_kickUnreachable: 'Kick ist gerade schwer erreichbar — Live-Status evtl. veraltet',
   sidebar_remove: 'Entfernen',
   sidebar_removeConfirm: '{name} aus Favoriten entfernen?',
   sidebar_staleDot: 'Aktualisierung pausiert — API war über mehrere Versuche nicht erreichbar',
@@ -204,7 +206,7 @@ export const de: Record<TKey, string> = {
   chat_loadingEmotes: 'Emotes werden geladen…',
   chat_emotesFailed: 'Drittanbieter-Emotes konnten nicht geladen werden. Twitch-eigene Emotes funktionieren weiterhin.',
   chat_jumpToLatest: 'Zur neuesten Nachricht springen',
-  chat_openOnTwitch: '#{channel} auf Twitch öffnen',
+  chat_openOnSite: '#{channel} auf {site} öffnen',
 
   // ---- PinnedMessage.svelte -----------------------------------------------
   pin_aria: 'Angepinnte Nachricht',
@@ -254,6 +256,11 @@ export const de: Record<TKey, string> = {
   settings_chatPinned: 'Angepinnte Nachrichten',
   settings_chatPinnedHint:
     'die angepinnte Chat-Nachricht des Kanals über dem Chat anzeigen; wird mit dem Favoriten-Abrufintervall aktualisiert',
+  settings_kick: 'Kick-Kanäle (beta)',
+  settings_platformRings: 'Plattform-Ringe',
+  settings_platformRingsHint: 'farbiger Ring um Profilbilder: Violett für Twitch, Grün für Kick',
+  settings_kickHint:
+    'Kick neben Twitch folgen, durchstöbern und ansehen; ausgeschaltet wird nie etwas an Kick gesendet',
   settings_mutedUsers: 'Stummgeschaltete Nutzer',
   settings_mutePlaceholder: 'nach Login ausblenden',
   settings_addMuteAria: 'Nutzer zur Stummliste hinzufügen',
@@ -395,6 +402,7 @@ export const de: Record<TKey, string> = {
   irc_bitsBadge: '{login} hat eine neue Bits-Badge-Stufe erreicht',
   irc_milestone: '{login} hat einen Zuschauer-Meilenstein erreicht',
   irc_unraid: 'Der Raid wurde abgebrochen',
+  irc_kicksGifted: '{login} hat {amount} Kicks gesendet ({gift})',
   irc_channelEvent: 'Kanal-Ereignis: {msgId}',
   irc_channelEventGeneric: 'Kanal-Ereignis',
   irc_user: 'Nutzer',

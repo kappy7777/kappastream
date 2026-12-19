@@ -1,6 +1,8 @@
+import { platformOf, type Platform } from './channel-name'
 import { resolveUserIds } from './gql'
+import { kickIdentity } from './kick'
 
-export type EmoteProvider = 'twitch' | '7tv' | 'bttv' | 'ffz'
+export type EmoteProvider = 'twitch' | 'kick' | '7tv' | 'bttv' | 'ffz'
 
 export interface Emote {
   id: string
@@ -148,10 +150,10 @@ function uniquePush(list: Emote[], emote: Emote | null) {
   list.push(emote)
 }
 
-async function fetch7TVChannel(twitchUserId: string, signal?: AbortSignal): ProviderResult {
+async function fetch7TVChannel(platform: Platform, userId: string, signal?: AbortSignal): ProviderResult {
   try {
     const data = await fetchJsonWithTimeout<SevenTvUserResponse>(
-      `https://7tv.io/v3/users/twitch/${twitchUserId}`,
+      `https://7tv.io/v3/users/${platform}/${userId}`,
       signal,
     )
     const out: Emote[] = []
@@ -280,10 +282,26 @@ async function fetchFFZGlobal(signal?: AbortSignal): ProviderResult {
   }
 }
 
+/** 7TV is the only one of the three that serves Kick channels. */
+async function loadKickChannelEmotes(channel: string, signal?: AbortSignal): Promise<EmoteLoadResult> {
+  let seventv: Emote[] | null = null
+  try {
+    const { userId } = await kickIdentity(channel, signal)
+    seventv = await fetch7TVChannel('kick', String(userId), signal)
+  } catch {
+    /* counts as failed, like an unresolved Twitch id below */
+  }
+  if (signal?.aborted) return { emotes: [], allFailed: false }
+  if (seventv === null) return { emotes: [], allFailed: true }
+  cache.set(channel, { seventv, bttv: [], ffz: [] })
+  return { emotes: seventv, allFailed: false }
+}
+
 export async function loadChannelEmotes(channel: string, signal?: AbortSignal): Promise<EmoteLoadResult> {
   const key = channel.toLowerCase()
   const cached = cache.get(key)
   if (cached) return { emotes: [...cached.seventv, ...cached.bttv, ...cached.ffz], allFailed: false }
+  if (platformOf(key) === 'kick') return loadKickChannelEmotes(key, signal)
 
   const userId = await getTwitchUserId(channel, signal)
   if (signal?.aborted) return { emotes: [], allFailed: false }
@@ -297,7 +315,7 @@ export async function loadChannelEmotes(channel: string, signal?: AbortSignal): 
   }
 
   const [seventv, bttv, ffz] = await Promise.all([
-    fetch7TVChannel(userId, signal),
+    fetch7TVChannel('twitch', userId, signal),
     fetchBTTVChannel(userId, signal),
     fetchFFZChannel(userId, signal),
   ])
@@ -315,7 +333,11 @@ export async function loadChannelEmotes(channel: string, signal?: AbortSignal): 
   return { emotes: [...seventv, ...bttv, ...ffz], allFailed: false }
 }
 
-export async function loadGlobalEmotes(signal?: AbortSignal): Promise<EmoteLoadResult> {
+export async function loadGlobalEmotes(signal?: AbortSignal, platform: Platform = 'twitch'): Promise<EmoteLoadResult> {
+  if (platform === 'kick') {
+    const seventv = globalCache?.seventv ?? (await fetch7TVGlobal(signal))
+    return { emotes: seventv ?? [], allFailed: seventv === null }
+  }
   if (globalCache) {
     return { emotes: [...globalCache.seventv, ...globalCache.bttv, ...globalCache.ffz], allFailed: false }
   }
@@ -396,6 +418,10 @@ export function parseTwitchEmoteTag(tag: string | undefined, message: string): E
 
 export function twitchEmoteUrl(id: string, size: '1' | '2' | '3' = '2'): string {
   return `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/${size}.0`
+}
+
+function kickEmoteUrl(id: string): string {
+  return `https://files.kick.com/emotes/${id}/fullsize`
 }
 
 export interface RenderInput {
@@ -495,5 +521,7 @@ function urlFor(id: string, provider: EmoteProvider): string {
       return ffzUrl(id)
     case 'twitch':
       return twitchEmoteUrl(id)
+    case 'kick':
+      return kickEmoteUrl(id)
   }
 }

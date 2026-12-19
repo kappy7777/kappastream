@@ -7,6 +7,7 @@
   // ever paints over it.
   import { untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
+  import { channelLabel } from './channel-name'
   import { chatRaidCount, chatSpeedMeter, frameRateFor } from './chat-pulse.svelte'
   import {
     easePace,
@@ -191,7 +192,7 @@
     <span class="tf-corner tf-bl"></span>
     <span class="tf-run"><b></b></span>
     <span class="tf-run tf-run--2"><b></b></span>
-    {#if channel}<span class="tf-title">{channel}</span>{/if}
+    {#if channel}<span class="tf-title">{channelLabel(channel)}</span>{/if}
     {#if flare && flare.art === settings.themeFrameArt}
       {#key flare.n}<span class="tf-flare tf-flare--{flare.kind}"></span>{/key}
     {/if}

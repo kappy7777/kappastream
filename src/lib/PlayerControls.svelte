@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import type { Platform } from './channel-name'
   import { settings } from './settings.svelte.ts'
   import { pipController } from './pip-controller.svelte.ts'
   import { tooltip } from './tooltip.ts'
@@ -32,6 +33,8 @@
     onstop: () => void
     onplayintent: (playing: boolean) => void
     activeStatus: LiveStatus
+    /** Set while the avatar carries a platform ring. */
+    platform?: Platform
     // Notifies the parent of the EFFECTIVE controls visibility (visible &&
     // controlsShown), so siblings that should auto-hide with the controls
     // (e.g. App's VOD/clip "Back to live" banner) can mirror it.
@@ -78,6 +81,7 @@
     onstop,
     onplayintent,
     activeStatus,
+    platform,
     oncontrolsvisible,
     isFullscreen,
     ontogglefullscreen,
@@ -541,7 +545,7 @@
 {#if settings.theaterMode && activeStatus.state === 'live' && effectiveVisible}
   <div class="theater-info">
     {#if activeStatus.avatarUrl}
-      <img class="theater-info-avatar" src={activeStatus.avatarUrl} alt="" />
+      <img class="theater-info-avatar" data-platform={platform} src={activeStatus.avatarUrl} alt="" />
     {/if}
     <div class="theater-info-text">
       <div class="theater-info-title">{activeStatus.title}</div>

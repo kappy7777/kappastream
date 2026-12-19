@@ -1930,3 +1930,61 @@
   --glow-2: #4a2a8c;
   --glow-deep: #110b1e;
 }
+
+/* ---- Platform marks (see lib/platform-mark.ts) ---- */
+
+:root {
+  --platform-twitch: #9146ff;
+  --platform-kick: #53fc18;
+}
+
+/* Kick's green vanishes on a light background. */
+:root:is(
+  [data-theme='slate'],
+  [data-theme='cream'],
+  [data-theme='mint'],
+  [data-theme='azure'],
+  [data-theme='blush'],
+  [data-theme='pearl'],
+  [data-theme='orange'],
+  [data-theme='catppuccin-latte'],
+  [data-theme='solarized-light'],
+  [data-theme='gruvbox-light']
+) {
+  --platform-kick: #1c9a00;
+}
+
+[data-platform='twitch'],
+[data-platform-color='twitch'] {
+  --platform-color: var(--platform-twitch);
+}
+
+[data-platform='kick'],
+[data-platform-color='kick'] {
+  --platform-color: var(--platform-kick);
+}
+
+/* An outline rather than a border: it takes no room, and the gap shows
+   whatever the avatar sits on. */
+[data-platform] {
+  outline: 2px solid var(--platform-color);
+  outline-offset: 1px;
+}
+
+.platform-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.platform-tag::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--platform-color);
+}

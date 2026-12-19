@@ -2,6 +2,7 @@
   // What the player area shows before a channel is joined: the favorites that
   // are live right now, as preview cards that open the channel.
   import { onMount } from 'svelte'
+  import { channelLabel } from './channel-name'
   import { favoritesStore, type FavoriteStatus, type LiveStatus } from './favorites.svelte'
   import { previewImage } from './preview-image'
   import { formatCompact } from './format'
@@ -56,7 +57,7 @@
             <img {src} alt="" loading="lazy" onerror={() => (broken = [...broken, src])} />
           {/if}
           <span class="start-card-text">
-            <span class="start-card-name">{card.name}</span>
+            <span class="start-card-name">{channelLabel(card.name)}</span>
             <span class="start-card-meta">
               {#if card.info.game}<span class="start-card-game">{card.info.game}</span>{/if}
               <span class="start-card-viewers">

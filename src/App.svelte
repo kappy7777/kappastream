@@ -26,7 +26,9 @@
   import { updateStore } from './lib/update.svelte.ts'
   import { settings } from './lib/settings.svelte.ts'
   import { STORAGE_KEYS } from './lib/storage-keys'
-  import { toKsvodProxyUrl, shouldRecoverStallAfterPause } from './lib/playback'
+  import { liveSourceUrl, toKsvodProxyUrl, shouldRecoverStallAfterPause } from './lib/playback'
+  import { channelLabel, channelPageUrl, platformOf } from './lib/channel-name'
+  import { PLATFORM_NAMES, platformRing, platformTag } from './lib/platform-mark'
   import { PlaybackSession, resolveLiveStream } from './lib/playback-session.svelte'
   import {
     HtmlVideoBackend,
@@ -50,13 +52,8 @@
     normalizeChannelName,
   } from './lib/favorites.svelte'
   import type { ChannelVideo, ChannelClip } from './lib/gql'
-  import {
-    CHANNEL_ID_RE,
-    fetchClipInfo,
-    fetchCollaborators,
-    GQL_REFRESH_INTERVAL_MS,
-    type Collaborator,
-  } from './lib/gql'
+  import { fetchClipInfo } from './lib/channel-data'
+  import { CHANNEL_ID_RE, fetchCollaborators, GQL_REFRESH_INTERVAL_MS, type Collaborator } from './lib/gql'
   import { VodPlaybackController, formatVodTime } from './lib/vod-playback.svelte.ts'
   import { VodChatController, fetchVodComments } from './lib/vodchat.svelte.ts'
   import { initBadgeRefresh } from './lib/badges'
@@ -75,7 +72,7 @@
   import MultiView from './lib/MultiView.svelte'
   import PinnedMessage from './lib/PinnedMessage.svelte'
   import { pinnedChat } from './lib/pinned-chat.svelte'
-  import { parseTwitchClipUrl } from './lib/chat-links'
+  import { parseClipUrl } from './lib/chat-links'
   import { openExternal } from './lib/open-url'
   import { toast, currentToast } from './lib/toast.svelte'
   import { t } from './lib/i18n/index.svelte'
@@ -675,7 +672,8 @@
   // the app's name, which keeps the controls and the media keys working.
   function mediaMetadata(): { title: string | null; artUrl: string | null } {
     const authority = multiView ? tileStore.authority : null
-    const title = channelJoined ?? authority?.channel ?? null
+    const key = channelJoined ?? authority?.channel ?? null
+    const title = key === null ? null : channelLabel(key)
     if (!settings.mediaChannel) return { title: title === null ? null : 'Kappastream', artUrl: null }
     const live = multiView ? (authority?.liveStatus ?? null) : activeStatus
     return { title, artUrl: avatarOf(live) }
@@ -1596,6 +1594,7 @@
       return {
         comments: page.comments.map((c) => ({ offset: c.offset, id: c.id, msg: pmToChatMessage(c.pm) })),
         maxOffset: page.maxOffset,
+        ended: page.ended,
       }
     },
     getPlayhead: () => (videoBackend ? videoBackend.currentTime : 0),
@@ -1884,8 +1883,9 @@
     // manifestLoadError, the fix is to also route macOS through the proxy:
     // `(isWindows || os === 'macos')` here and at the PiP mirror below. The
     // ksvod scheme FORM is unaffected (macOS already uses `ksvod://localhost/`,
-    // same as Linux — see toKsvodProxyUrl). See isWindows.
-    const sourceUrl = isWindows ? toKsvodProxyUrl(url, isWindows) : url
+    // same as Linux — see toKsvodProxyUrl). See isWindows. Kick always takes
+    // the proxy (liveSourceUrl).
+    const sourceUrl = liveSourceUrl(url, channel, isWindows)
 
     const current = () => isCurrentStream(generation, channel, q)
     if (Hls.isSupported()) {
@@ -2029,7 +2029,7 @@
       // window is open it reloads; otherwise it is ready for the next open.
       // Mirror attachStream: route through the ksvod proxy on Windows so the
       // PiP WebView2 can load the manifest (it would hit the same CORS block).
-      const pipUrl = isWindows ? toKsvodProxyUrl(resolved.url, isWindows) : resolved.url
+      const pipUrl = liveSourceUrl(resolved.url, channel, isWindows)
       // isLive gates PiP's stall recovery (never force-seek a VOD/clip);
       // lowLatency rides along so the floating window's hls.js config always
       // matches the playlist this resolve just produced.
@@ -2116,7 +2116,7 @@
     // Mirror loadStream's PiP routing: through the ksvod proxy on Windows so
     // the floating WebView2 can fetch the manifest.
     pipController.setStream({
-      url: isWindows ? toKsvodProxyUrl(resolved.url, isWindows) : resolved.url,
+      url: liveSourceUrl(resolved.url, channel, isWindows),
       channel,
       quality: q,
       isLive: true,
@@ -2158,9 +2158,33 @@
   //      dispatch discipline lives in chat-session.svelte.ts, shared with
   //      multi-view) ----
 
+  /** A Kick name is as good as invalid while Kick is off. */
+  function canOpen(channel: string): boolean {
+    return isValidChannelName(channel) && (settings.kickEnabled || platformOf(channel) === 'twitch')
+  }
+
+  // Switching Kick off ends everything that still talks to it.
+  let kickWasOn = settings.kickEnabled
+  $effect(() => {
+    const on = settings.kickEnabled
+    if (on === kickWasOn) return
+    kickWasOn = on
+    untrack(() => {
+      favoritesStore.kickToggled()
+      if (on) return
+      if (channelJoined && platformOf(channelJoined) === 'kick') {
+        pipController.closeWindow()
+        disconnect()
+      }
+      for (const tile of [...tileStore.tiles]) {
+        if (platformOf(tile.channel) === 'kick') tileStore.close(tile.id)
+      }
+    })
+  })
+
   function connect(): void {
     const channel = normalizeChannelName(channelInput)
-    if (!isValidChannelName(channel)) {
+    if (!canOpen(channel)) {
       toast(t('toast_invalidChannel'))
       return
     }
@@ -2224,7 +2248,7 @@
   // With multi-view OFF it is exactly the existing single-stream path.
   function openChannel(name: string): void {
     const channel = normalizeChannelName(name)
-    if (!isValidChannelName(channel)) {
+    if (!canOpen(channel)) {
       toast(t('toast_invalidChannel'))
       return
     }
@@ -2632,7 +2656,15 @@
       return
     }
     playerStatus = 'loading'
-    // Native engine: the resolved MP4 URL directly.
+    // Twitch clips are one MP4 file; Kick's are HLS like its other video,
+    // except for the oldest.
+    const clipIsHls = new URL(raw.url).pathname.endsWith('.m3u8')
+    const pipClip = {
+      url: clipIsHls ? toKsvodProxyUrl(raw.url, isWindows) : raw.url,
+      quality: 'best',
+      mediaKind: clipIsHls ? ('hls' as const) : ('mp4' as const),
+    }
+    // Native engine: the resolved URL directly.
     const mpv = mpvSelected ? mpvBackend : null
     if (mpv) {
       const seq = ++mpvLoadSeq
@@ -2655,17 +2687,18 @@
         // flow-narrows `playback` to the clip variant.
         if (channelJoined && (!pipController.isOpen || !mainStoppedForPip))
           pipController.setStream({
-            url: raw.url,
+            ...pipClip,
             channel: channelJoined,
-            quality: 'best',
-            mediaKind: 'mp4',
             isLive: false,
           })
         return
       }
       toast(t('toast_mpvEngineFailed', { error: attach.error }))
     }
-    const attach = await attachClipMp4(raw.url, () => token === loadToken)
+    const current = () => token === loadToken
+    const attach = clipIsHls
+      ? await attachMediaHls(toKsvodProxyUrl(raw.url, isWindows), current)
+      : await attachClipMp4(raw.url, current)
     if (token !== loadToken) return
     if (attach.ok) {
       playerStatus = 'playing'
@@ -2675,10 +2708,8 @@
       // this scope — the type system proves a clip is never live.
       if (channelJoined && (!pipController.isOpen || !mainStoppedForPip))
         pipController.setStream({
-          url: raw.url,
+          ...pipClip,
           channel: channelJoined,
-          quality: 'best',
-          mediaKind: 'mp4',
           isLive: false,
         })
       return
@@ -3151,15 +3182,15 @@
     return channelJoined ? favoritesStore.hasNotifEnabled(channelJoined) : false
   })
 
-  // A twitch.tv link clicked in chat or in the pinned-message banner. CLIP
-  // links play IN-APP through the same player path ChannelContent clips use
+  // A twitch.tv or kick.com link clicked in chat or in the pinned-message
+  // banner. CLIP links play IN-APP through the same player path ChannelContent clips use
   // (playClip; back-to-live restores the current channel afterwards); every
-  // other twitch page opens through the existing robust opener. Non-twitch
-  // URLs are never interactive in the first place (chat-links.ts), so this
+  // other page opens through the existing robust opener. Other sites' URLs are
+  // never interactive in the first place (chat-links.ts), so this
   // handler only ever receives an open_url_robust-compatible URL.
   function openChatLink(url: string): void {
     if (channelJoined) {
-      const slug = parseTwitchClipUrl(url)
+      const slug = parseClipUrl(url)
       if (slug) {
         // A synthetic ChannelClip: the player only needs the slug (resolve +
         // playback); the empty metadata falls back to the generic clip title.
@@ -3197,7 +3228,7 @@
 
   function openChatPopout(): void {
     if (!channelJoined) return
-    openExternal(`https://twitch.tv/${channelJoined}`)
+    openExternal(channelPageUrl(channelJoined))
   }
 
   async function ensureNotifPermission(): Promise<boolean> {
@@ -3243,7 +3274,7 @@
     if (username.toLowerCase() === target) return
     const re = mentionMatcher(target)
     if (!re || !re.test(raw)) return
-    const channel = channelJoined ? '#' + channelJoined : 'chat'
+    const channel = channelJoined ? '#' + channelLabel(channelJoined) : 'chat'
     const preview = raw.replace(/\s+/g, ' ').trim().slice(0, 120)
     notifications.record(
       'mention',
@@ -3300,6 +3331,8 @@
   // alongside the other player deriveds (after channelJoined has been
   // reassigned in connect()/disconnect(), so it is not control-flow-narrowed
   // to its initial literal).
+  const ring = $derived(channelJoined ? platformRing(channelJoined) : undefined)
+  const platform = $derived(channelJoined ? platformTag(channelJoined) : undefined)
   const playerActive = $derived(channelJoined !== null || playback.kind !== 'live')
   const showPlayerOverlay = $derived(
     playerStatus === 'resolving' ||
@@ -3567,6 +3600,7 @@
                     controlsVisible = v
                   }}
                   {activeStatus}
+                  platform={ring}
                   {isFullscreen}
                   ontogglefullscreen={toggleVideoFullscreen}
                   live={playback.kind === 'live'}
@@ -3681,12 +3715,17 @@
                 <div class="stream-info edge-host">
                   <BarLayer part="status" />
                   <BarEdge bar="status" />
+                  {#snippet platformLabel()}
+                    {#if platform}
+                      <span class="platform-tag" data-platform-color={platform}>{PLATFORM_NAMES[platform]}</span>
+                    {/if}
+                  {/snippet}
                   {#if playback.kind === 'vod' || playback.kind === 'clip'}
                     <div class="stream-info-row stream-info-row--main">
                       {#if (activeStatus.state === 'live' || activeStatus.state === 'offline') && activeStatus.avatarUrl}
                         {@const collab = activeCollab}
                         <span class="stream-info-avatar-wrap">
-                          <img class="stream-info-avatar" src={activeStatus.avatarUrl} alt="" />
+                          <img class="stream-info-avatar" data-platform={ring} src={activeStatus.avatarUrl} alt="" />
                           {#if collab}
                             <span class="stream-info-avatar-collab" aria-hidden="true">
                               {#if collab.avatar}
@@ -3709,6 +3748,7 @@
                       <span class="stream-info-title">{playback.title}</span>
                     </div>
                     <div class="stream-info-row stream-info-row--meta">
+                      {@render platformLabel()}
                       {#if playback.game}<span class="stream-info-game">{playback.game}</span>{/if}
                       {#if playback.game && (playback.viewCount > 0 || playback.createdAt)}<span class="stream-info-dot"
                           >·</span
@@ -3724,7 +3764,7 @@
                       {#if activeStatus.avatarUrl}
                         {@const collab = activeCollab}
                         <span class="stream-info-avatar-wrap">
-                          <img class="stream-info-avatar" src={activeStatus.avatarUrl} alt="" />
+                          <img class="stream-info-avatar" data-platform={ring} src={activeStatus.avatarUrl} alt="" />
                           {#if collab}
                             <span class="stream-info-avatar-collab" aria-hidden="true">
                               {#if collab.avatar}
@@ -3745,6 +3785,7 @@
                       <span class="stream-info-title">{activeStatus.title || t('live')}</span>
                     </div>
                     <div class="stream-info-row stream-info-row--meta">
+                      {@render platformLabel()}
                       {#if activeStatus.game}<span class="stream-info-game">{activeStatus.game}</span>{/if}
                       <span class="stream-info-dot">·</span>
                       <span class="stream-info-viewers">{formatCompact(activeStatus.viewers)} {t('viewers')}</span>
@@ -3770,16 +3811,19 @@
                       {#if activeStatus.avatarUrl}
                         <img
                           class="stream-info-avatar stream-info-avatar--offline"
+                          data-platform={ring}
                           src={activeStatus.avatarUrl}
                           alt=""
                         />
                       {/if}
                       <span class="stream-info-offline">{t('offline')}</span>
-                      <span class="stream-info-channel">{channelJoined}</span>
+                      <span class="stream-info-channel">{channelLabel(channelJoined)}</span>
+                      {@render platformLabel()}
                     </div>
                   {:else if channelJoined}
                     <div class="stream-info-row stream-info-row--loading">
-                      <span class="stream-info-channel">{channelJoined}</span>
+                      <span class="stream-info-channel">{channelLabel(channelJoined)}</span>
+                      {@render platformLabel()}
                     </div>
                   {/if}
                   {#if channelJoined}
@@ -3936,8 +3980,14 @@
                 type="button"
                 class="float-pill chat-link"
                 onclick={openChatPopout}
-                title={t('chat_openOnTwitch', { channel: channelJoined })}
-                aria-label={t('chat_openOnTwitch', { channel: channelJoined })}
+                title={t('chat_openOnSite', {
+                  channel: channelLabel(channelJoined),
+                  site: PLATFORM_NAMES[platformOf(channelJoined)],
+                })}
+                aria-label={t('chat_openOnSite', {
+                  channel: channelLabel(channelJoined),
+                  site: PLATFORM_NAMES[platformOf(channelJoined)],
+                })}
               >
                 <svg class="chat-link-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
                   <path

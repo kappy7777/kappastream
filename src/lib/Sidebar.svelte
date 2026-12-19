@@ -26,6 +26,9 @@
   import { formatCompact, timeAgo } from './format'
   import BarEdge from './BarEdge.svelte'
   import BarLayer from './BarLayer.svelte'
+  import PlatformSwitch from './PlatformSwitch.svelte'
+  import { channelLabel, kickKey, type Platform } from './channel-name'
+  import { platformRing } from './platform-mark'
 
   interface Props {
     currentChannel: string | null
@@ -48,6 +51,7 @@
   let addMenuOpen = $state(false)
   let addInput = $state('')
   let addError = $state('')
+  let addPlatform = $state<Platform>('twitch')
   let addInputEl: HTMLInputElement | null = $state(null)
 
   // Hover tooltip — only active in icons-only mode. Lives outside the
@@ -256,7 +260,10 @@
     e.preventDefault()
     const raw = addInput
     if (!raw.trim()) return
-    const name = normalizeChannelName(raw)
+    const typed = normalizeChannelName(raw)
+    // Kick usernames are typed with the `_` their slug replaces.
+    const onKick = settings.kickEnabled && addPlatform === 'kick'
+    const name = onKick ? kickKey(typed.replace(/_/g, '-')) : typed
     if (!isValidChannelName(name)) {
       addError = t('sidebar_invalidChannel')
       return
@@ -281,7 +288,7 @@
 
   function handleContextMenu(name: string, e: MouseEvent): void {
     e.preventDefault()
-    if (confirm(t('sidebar_removeConfirm', { name }))) {
+    if (confirm(t('sidebar_removeConfirm', { name: channelLabel(name) }))) {
       store.remove(name)
     }
   }
@@ -500,6 +507,9 @@
             {t('add')}
           </button>
         </form>
+        {#if settings.kickEnabled}
+          <PlatformSwitch value={addPlatform} onchange={(p) => (addPlatform = p)} />
+        {/if}
         {#if addError}
           <div class="add-fav-error" role="alert">{addError}</div>
         {/if}
@@ -507,6 +517,11 @@
       {#if store.rateLimited}
         <div class="rate-limit-banner" role="status">
           {t('sidebar_rateLimited')}
+        </div>
+      {/if}
+      {#if store.kickUnreachable}
+        <div class="rate-limit-banner" role="status">
+          {t('sidebar_kickUnreachable')}
         </div>
       {/if}
     </div>
@@ -569,11 +584,15 @@
             </span>
           {/if}
           <span class="avatar-wrap">
-            <span class="avatar" style="background: {info && info.avatarUrl ? 'transparent' : avatarBg(fav.name)}">
+            <span
+              class="avatar"
+              data-platform={platformRing(fav.name)}
+              style="background: {info && info.avatarUrl ? 'transparent' : avatarBg(channelLabel(fav.name))}"
+            >
               {#if avatarSrc(fav.status)}
                 <img src={avatarSrc(fav.status)} alt="" loading="lazy" />
               {:else}
-                <span class="avatar-initial">{avatarInitial(fav.name)}</span>
+                <span class="avatar-initial">{avatarInitial(channelLabel(fav.name))}</span>
               {/if}
             </span>
             {#if collab}
@@ -594,7 +613,7 @@
           {#if !iconsOnly}
             <span class="fav-body">
               <span class="fav-name">
-                <span class="fav-name-text">{fav.name}</span>
+                <span class="fav-name-text">{channelLabel(fav.name)}</span>
                 {#if collab && collab.others > 0}
                   <span class="fav-collab-count" aria-label={t('streamingTogether')}>+{collab.others}</span>
                 {/if}
@@ -712,7 +731,7 @@
       style:left="{favTooltipPos.left}px"
       style:top="{favTooltipPos.top}px"
     >
-      <div class="fav-tooltip-name">{tip.name}</div>
+      <div class="fav-tooltip-name">{channelLabel(tip.name)}</div>
       {#if tip.status.state === 'live'}
         {@const live = tip.status}
         <div class="fav-tooltip-row fav-tooltip-row--live">

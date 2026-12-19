@@ -15,7 +15,8 @@
 // the bounded storage + thresholds.
 
 import { parseStoryboard, type Storyboard } from './vod-extras'
-import { fetchVideoExtras, type VodChapter, type VodMuteSpan } from './gql'
+import { fetchVideoExtras } from './channel-data'
+import type { VodChapter, VodMuteSpan } from './gql'
 import { vodPositions } from './vod-positions.svelte.ts'
 import { HtmlVideoBackend, type VideoBackend } from './video-backend'
 

@@ -2,6 +2,8 @@ import { isTauri } from '@tauri-apps/api/core'
 import { SvelteSet } from 'svelte/reactivity'
 import { settings } from './settings.svelte.ts'
 import { notifications } from './notifications.svelte.ts'
+import { fetchChannelStatuses as fetchStatuses } from './channel-data'
+import { fetchKickStatuses } from './kick'
 import {
   CHANNEL_ID_RE,
   fetchChannelStatuses,
@@ -12,7 +14,7 @@ import {
 } from './gql'
 import { t } from './i18n/index.svelte'
 import { STORAGE_KEYS } from './storage-keys'
-import { isValidChannelName, normalizeChannelName } from './channel-name'
+import { channelLabel, isValidChannelName, normalizeChannelName, platformOf } from './channel-name'
 
 export interface FavoriteEntry {
   name: string
@@ -79,6 +81,10 @@ export const MAX_FAVORITES = 1000
 // backoff retry (channels simply wait for the next successful poll).
 const CIRCUIT_BREAKER_MS = 30_000
 const RETRY_JITTER_MS = 5_000
+
+// Kick favorites take one request each, so a refresh covers at most this many,
+// the longest-waiting ones first; a longer list takes turns.
+const KICK_POLL_MAX = 60
 
 // Channel-name validation lives in the pure channel-name module; re-exported
 // here so long-standing importers (App, Sidebar, this store) stay untouched.
@@ -192,7 +198,7 @@ function formatUptime(startedAtIso: string): string {
 // status first, so an error here merely fails to refresh it.
 export async function fetchLiveStatus(channel: string): Promise<LiveStatus> {
   try {
-    const statuses = await fetchChannelStatuses([channel])
+    const statuses = await fetchStatuses([channel])
     const cs = statuses[0]
     if (!cs) return { state: 'error', message: 'no response' }
     if (cs.live) {
@@ -297,6 +303,13 @@ export class FavoritesStore {
 
   rateLimited: boolean = $state(false)
 
+  // Kick is polled on the same cadence but apart from the Twitch batch: its
+  // failures must not trip the breaker above, nor the other way round.
+  kickUnreachable: boolean = $state(false)
+  private kickFailures = 0
+  private kickPolling = false
+  private kickPollRequested = false
+
   constructor() {
     this.notifChannels = new SvelteSet(loadNotifChannels())
     // Go-live notifications fire ONLY from the favorites batch, so an opt-in
@@ -332,6 +345,8 @@ export class FavoritesStore {
   snapshot(): FavoriteStatus[] {
     const byName = new Map<string, FavoriteStatus>()
     for (const e of this.entries) {
+      // Kick favorites stay stored while Kick is off, they just do not show.
+      if (platformOf(e.name) === 'kick' && !settings.kickEnabled) continue
       const s = this.statuses.get(e.name)
       if (s) byName.set(e.name, s)
     }
@@ -359,7 +374,7 @@ export class FavoritesStore {
         const ob = orderByName.get(b.name) ?? 0
         if (oa !== ob) return oa - ob
       }
-      return a.name.localeCompare(b.name)
+      return channelLabel(a.name).localeCompare(channelLabel(b.name))
     })
     return arr
   }
@@ -390,7 +405,8 @@ export class FavoritesStore {
     // list. A "retry" is therefore just a forced poll, which covers this
     // channel too. (Respects the breaker: if GQL is backed off, pollOnce
     // defers to the scheduled batch retry.)
-    void this.pollOnce()
+    if (platformOf(n) === 'kick') void this.pollKick([n])
+    else void this.pollOnce()
   }
 
   has(name: string): boolean {
@@ -555,6 +571,7 @@ export class FavoritesStore {
       // Resolve via the GQL batch poll (one poll covers the whole list).
       this.scheduleNextPoll()
       void this.pollOnce()
+      void this.pollKick()
     }
     return { added, skipped, invalid }
   }
@@ -574,7 +591,10 @@ export class FavoritesStore {
     // Initial pass: one batched GQL poll classifies the whole favorites list. On a
     // transport failure a backoff retry is scheduled (the breaker/banner only
     // engages on a second consecutive failure).
-    if (this.entries.length > 0) void this.pollOnce()
+    if (this.entries.length > 0) {
+      void this.pollOnce()
+      void this.pollKick()
+    }
     this.scheduleNextPoll()
   }
 
@@ -609,6 +629,7 @@ export class FavoritesStore {
       this.pollTimer = null
       if (this.disposed) return
       void this.pollOnce()
+      void this.pollKick()
       this.scheduleNextPoll()
     }, GQL_REFRESH_INTERVAL_MS)
   }
@@ -630,7 +651,7 @@ export class FavoritesStore {
       this.pollRequested = true
       return
     }
-    const names = this.entries.map((e) => e.name)
+    const names = this.entries.map((e) => e.name).filter((name) => platformOf(name) === 'twitch')
     if (names.length === 0) return
     // Snapshot per-channel versions so a channel removed (+ maybe re-added)
     // while this batch is in flight can be detected and skipped on apply.
@@ -670,6 +691,65 @@ export class FavoritesStore {
     }
   }
 
+  /** Refresh `only`, or the Kick favorites that have waited longest. */
+  private async pollKick(only?: string[]): Promise<void> {
+    if (this.disposed || !settings.kickEnabled) return
+    if (this.kickPolling) {
+      this.kickPollRequested = true
+      return
+    }
+    const waited = (name: string) => this.statuses.get(name)?.lastFetched ?? 0
+    const names =
+      only ??
+      this.entries
+        .map((e) => e.name)
+        .filter((name) => platformOf(name) === 'kick')
+        .sort((a, b) => waited(a) - waited(b))
+        .slice(0, KICK_POLL_MAX)
+    if (names.length === 0) return
+    const versions = this.snapshotVersions(names)
+    this.kickPolling = true
+    let missing = true
+    try {
+      const statuses = await fetchKickStatuses(names)
+      // Turned off meanwhile: the answer is no longer wanted.
+      if (this.disposed || !settings.kickEnabled) return
+      this.applyStatuses(statuses, versions)
+      missing = statuses.length < names.length
+    } catch {
+      /* every channel keeps its last-known status */
+    } finally {
+      this.kickPolling = false
+    }
+    if (this.disposed) return
+    // As for Twitch, a single lost poll stays quiet.
+    this.kickFailures = missing ? this.kickFailures + 1 : 0
+    this.kickUnreachable = this.kickFailures >= 2
+    if (this.kickPollRequested) {
+      this.kickPollRequested = false
+      void this.pollKick()
+    }
+  }
+
+  /** The Kick setting changed. */
+  kickToggled(): void {
+    this.kickFailures = 0
+    this.kickUnreachable = false
+    if (settings.kickEnabled) {
+      if (this.started) void this.pollKick()
+    } else {
+      // What was known ages while Kick is off; starting over also keeps a
+      // later poll from announcing a channel that went live in between.
+      for (const e of this.entries) {
+        const s = this.statuses.get(e.name)
+        if (s && platformOf(e.name) === 'kick') {
+          this.statuses.set(e.name, { ...s, status: { state: 'unknown' }, lastFetched: null })
+        }
+      }
+    }
+    this.notify()
+  }
+
   private snapshotVersions(names: string[]): Map<string, number> {
     const m = new Map<string, number>()
     for (const n of names) m.set(n, this.entryVersions.get(n) ?? 0)
@@ -683,6 +763,7 @@ export class FavoritesStore {
   // channel) — there is no second source.
   private async resolveSingle(name: string): Promise<void> {
     if (this.disposed) return
+    if (platformOf(name) === 'kick') return this.pollKick([name])
     if (this.isOnCooldown()) return
     const version = this.entryVersions.get(name) ?? 0
     try {
@@ -705,6 +786,16 @@ export class FavoritesStore {
   // per-channel version snapshot taken when the batch was issued; a channel
   // whose version has since changed (removed + re-added mid-flight) is skipped.
   private applyGqlStatuses(statuses: ChannelStatus[], versions?: Map<string, number>): void {
+    this.applyStatuses(statuses, versions)
+    if (this.disposed) return
+    // A clean GQL batch is proof the endpoint recovered, so let a lapsed
+    // breaker clear (it can only have been tripped by a prior failure). The
+    // consecutive-failure count resets at the poll/resolve level, where a
+    // PARTIAL batch can be told apart from a full one.
+    this.clearCircuitBreakerIfExpired()
+  }
+
+  private applyStatuses(statuses: ChannelStatus[], versions?: Map<string, number>): void {
     if (this.disposed) return
     let changed = false
     for (const cs of statuses) {
@@ -770,11 +861,6 @@ export class FavoritesStore {
       }
       changed = true
     }
-    // A clean GQL batch is proof the endpoint recovered, so let a lapsed
-    // breaker clear (it can only have been tripped by a prior failure). The
-    // consecutive-failure count resets at the poll/resolve level, where a
-    // PARTIAL batch can be told apart from a full one.
-    this.clearCircuitBreakerIfExpired()
     if (changed) {
       this.notify()
     }
@@ -938,7 +1024,7 @@ export class FavoritesStore {
   private async fireLiveNotification(channel: string, status: LiveStatus): Promise<void> {
     if (status.state !== 'live') return
     if (!this.hasNotifEnabled(channel)) return
-    const title = t('notif_live', { channel })
+    const title = t('notif_live', { channel: channelLabel(channel) })
     const body = status.title || status.game || t('notif_clickToWatch')
     notifications.record('live', title, body, channel)
     if (typeof window !== 'undefined' && isTauri()) {

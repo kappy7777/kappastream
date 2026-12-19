@@ -14,11 +14,11 @@ import { describe, it, expect } from 'vitest'
  *     single-stream view can play them in-app.
  */
 
-import { splitTwitchLinks, parseTwitchClipUrl } from './chat-links'
+import { parseClipUrl, splitSiteLinks, parseTwitchClipUrl } from './chat-links'
 
 describe('chat links: allowlist', () => {
   it('linkifies only https twitch.tv URLs — javascript:/data:/other hosts stay text', () => {
-    const chunks = splitTwitchLinks(
+    const chunks = splitSiteLinks(
       'see https://www.twitch.tv/chan9 and https://twitch.tv/videos/1 not javascript:alert(1) or data:text/html,x or https://bit.ly/x or http://twitch.tv/x',
     )
     const links = chunks.filter((c) => c.url)
@@ -43,32 +43,32 @@ describe('chat links: allowlist', () => {
   })
 
   it('rejects twitch URLs with credentials, ports, or backslash tricks', () => {
-    expect(splitTwitchLinks('https://user@twitch.tv/x').every((c) => c.url === null)).toBe(true)
-    expect(splitTwitchLinks('https://twitch.tv:444/x').every((c) => c.url === null)).toBe(true)
+    expect(splitSiteLinks('https://user@twitch.tv/x').every((c) => c.url === null)).toBe(true)
+    expect(splitSiteLinks('https://twitch.tv:444/x').every((c) => c.url === null)).toBe(true)
     // The bare port shape dies at the host-prefix scan before the explicit
     // no-port rule ever runs — this one (the path re-mentions twitch.tv/) is
     // the shape only the no-port rule rejects, mirroring the Rust validator.
-    expect(splitTwitchLinks('https://twitch.tv:444/twitch.tv/x').every((c) => c.url === null)).toBe(true)
-    expect(splitTwitchLinks('https://evil.example\\twitch.tv/').every((c) => c.url === null)).toBe(true)
-    expect(splitTwitchLinks('https://notwitch.tv/channel').every((c) => c.url === null)).toBe(true)
+    expect(splitSiteLinks('https://twitch.tv:444/twitch.tv/x').every((c) => c.url === null)).toBe(true)
+    expect(splitSiteLinks('https://evil.example\\twitch.tv/').every((c) => c.url === null)).toBe(true)
+    expect(splitSiteLinks('https://notwitch.tv/channel').every((c) => c.url === null)).toBe(true)
   })
 
   it('clip URLs (both shapes) are clickable twitch links', () => {
-    expect(splitTwitchLinks('watch https://clips.twitch.tv/HappySunnyOtter-x1')[1].url).toBe(
+    expect(splitSiteLinks('watch https://clips.twitch.tv/HappySunnyOtter-x1')[1].url).toBe(
       'https://clips.twitch.tv/HappySunnyOtter-x1',
     )
-    expect(splitTwitchLinks('watch https://www.twitch.tv/chan9/clip/HappySunnyOtter-x1')[1].url).toBe(
+    expect(splitSiteLinks('watch https://www.twitch.tv/chan9/clip/HappySunnyOtter-x1')[1].url).toBe(
       'https://www.twitch.tv/chan9/clip/HappySunnyOtter-x1',
     )
   })
 
   it('plain text without URLs passes through unchanged', () => {
-    expect(splitTwitchLinks('no links here')).toEqual([{ text: 'no links here', url: null }])
-    expect(splitTwitchLinks('')).toEqual([])
+    expect(splitSiteLinks('no links here')).toEqual([{ text: 'no links here', url: null }])
+    expect(splitSiteLinks('')).toEqual([])
   })
 
   it('trailing sentence punctuation stays out of the link', () => {
-    expect(splitTwitchLinks('go https://www.twitch.tv/x. now')).toEqual([
+    expect(splitSiteLinks('go https://www.twitch.tv/x. now')).toEqual([
       { text: 'go ', url: null },
       { text: 'https://www.twitch.tv/x', url: 'https://www.twitch.tv/x' },
       { text: '.', url: null },
@@ -77,7 +77,7 @@ describe('chat links: allowlist', () => {
   })
 
   it('a twitch URL containing & in the query still linkifies (feature preservation)', () => {
-    const chunks = splitTwitchLinks('see https://www.twitch.tv/videos/123?t=1h2m3s&foo=bar now')
+    const chunks = splitSiteLinks('see https://www.twitch.tv/videos/123?t=1h2m3s&foo=bar now')
     const link = chunks.find((c) => c.url !== null)
     expect(link?.text).toBe('https://www.twitch.tv/videos/123?t=1h2m3s&foo=bar')
     expect(link?.url).toBe('https://www.twitch.tv/videos/123?t=1h2m3s&foo=bar')
@@ -142,5 +142,47 @@ describe('chat links: malformed percent sequences', () => {
     expect(parseTwitchClipUrl('https://www.twitch.tv/chan9/clip/%41bc-x1')).toBe('Abc-x1')
     expect(parseTwitchClipUrl('https://clips.twitch.tv/Happy%2FSunny-x1')).toBeNull() // '/' is not a valid slug char after decode
     expect(parseTwitchClipUrl('https://clips.twitch.tv/HappySunnyOtter-x1')).toBe('HappySunnyOtter-x1')
+  })
+})
+
+describe('chat links: kick.com', () => {
+  const links = (text: string, kick: boolean) => splitSiteLinks(text, kick).flatMap((c) => c.url ?? [])
+
+  it('linkifies kick.com only while Kick is on', () => {
+    expect(links('see https://kick.com/chan1 now', true)).toEqual(['https://kick.com/chan1'])
+    expect(links('see https://kick.com/chan1 now', false)).toEqual([])
+  })
+
+  it('keeps every other address plain text', () => {
+    const text = [
+      'http://kick.com/a',
+      'https://kick.com.example/a',
+      'https://notkick.com/a',
+      'https://user@kick.com/a',
+      'https://kick.com:8443/a',
+      'https://bit.ly/a',
+      'https://example.com/https://kick.com/a',
+    ].join(' ')
+    expect(links(text, true)).toEqual([])
+  })
+
+  it('recognizes both clip address shapes', () => {
+    expect(parseClipUrl('https://kick.com/Chan1/clips/clip_01ABC')).toBe('kick:chan1/clip_01ABC')
+    expect(parseClipUrl('https://www.kick.com/chan-1?clip=clip_01ABC&x=1')).toBe('kick:chan-1/clip_01ABC')
+    expect(parseClipUrl('https://clips.twitch.tv/HappySunnyOtter-x1')).toBe('HappySunnyOtter-x1')
+  })
+
+  it('treats every other kick.com page as no clip', () => {
+    for (const url of [
+      'https://kick.com/chan1',
+      'https://kick.com/chan1/clips',
+      'https://kick.com/chan1/videos/clip_01ABC',
+      'https://kick.com/chan1/clips/clip_01..%2F',
+      'https://kick.com/chan1/clips/other',
+      'https://kick.com/ba%20d/clips/clip_01ABC',
+      'https://dashboard.kick.com/chan1/clips/clip_01ABC',
+    ]) {
+      expect(parseClipUrl(url), url).toBeNull()
+    }
   })
 })
