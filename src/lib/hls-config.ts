@@ -12,7 +12,7 @@ export const BACK_BUFFER_LENGTH = 30
  * the whole segment, so hls.js measures the full download here. On a slow line
  * that exceeds its default of 10 s, and every segment would time out and start
  * over. The budget sits just above the host's own limit of 30 s (net/media.rs).
- * Playlists need nothing: their default is already Infinity.
+ * Playlists are small enough for the defaults.
  */
 export const FRAG_TTFB_MS = 32_000
 

@@ -17,7 +17,9 @@ interface FakeHlsInstance {
   loadSource: ReturnType<typeof vi.fn>
   attachMedia: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
-  liveSyncPosition: number | null
+  /** What hls.js computes, before the session looks at it. */
+  position: number | null
+  readonly liveSyncPosition: number | null
 }
 
 const hlsMock = vi.hoisted(() => {
@@ -35,9 +37,15 @@ vi.mock('hls.js', () => {
     static isSupported = vi.fn((): boolean => true)
     on = vi.fn()
     loadSource = vi.fn()
-    attachMedia = vi.fn()
+    media: HTMLMediaElement | null = null
+    attachMedia = vi.fn((media: HTMLMediaElement) => {
+      this.media = media
+    })
     destroy = vi.fn()
-    liveSyncPosition: number | null = null
+    position: number | null = null
+    get liveSyncPosition(): number | null {
+      return this.position
+    }
     constructor(_config: unknown) {
       hlsMock.instances.push(this as unknown as FakeHlsInstance)
     }
@@ -390,7 +398,7 @@ describe('PlaybackSession stall recovery', () => {
     const session = new PlaybackSession()
     const p = session.attachHls(baseOpts(video))
     const inst = lastInstance()
-    inst.liveSyncPosition = 100
+    inst.position = 100
     emit(inst, 'hlsManifestParsed', {})
     await p
     video.currentTime = 40 // fell behind the live edge
@@ -407,6 +415,36 @@ describe('PlaybackSession stall recovery', () => {
     session.scheduleStallRecover(video) // no hls instance attached
     await vi.advanceTimersByTimeAsync(1_000)
     expect(video.currentTime).toBe(598.5)
+  })
+
+  it('never goes back: with nothing ahead it waits at the end', async () => {
+    const video = makeVideo()
+    const session = new PlaybackSession()
+    const p = session.attachHls(baseOpts(video))
+    const inst = lastInstance()
+    emit(inst, 'hlsManifestParsed', {})
+    await p
+    inst.position = 40
+    video.currentTime = 46.04 // just past the end of a playlist that stands still
+    expect(inst.liveSyncPosition).toBeNull() // or hls.js goes there by itself
+    session.scheduleStallRecover(video)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(video.currentTime).toBe(46.04)
+    inst.position = 77 // the broadcast went on
+    expect(inst.liveSyncPosition).toBe(77)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(video.currentTime).toBe(75.5)
+  })
+
+  it('leaves a pause made during the stall alone', async () => {
+    const video = makeVideo()
+    const session = new PlaybackSession()
+    video.currentTime = 40
+    session.scheduleStallRecover(video)
+    session.userPaused = true
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(video.currentTime).toBe(40)
+    expect(vi.mocked(video.play)).not.toHaveBeenCalled()
   })
 
   it('clearStallRecover cancels a scheduled recovery', async () => {

@@ -113,8 +113,13 @@ pub(super) fn safe_content_type(headers: &HeaderMap) -> String {
     }
 }
 
+/// WebKit never asks twice for an address of a scheme like ours: without
+/// `no-store` it answers from memory, and a live playlist stays as it was the
+/// first time.
 fn answer(status: StatusCode) -> Builder {
-    inert(Response::builder().status(status)).header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+    inert(Response::builder().status(status))
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::CACHE_CONTROL, "no-store")
 }
 
 /// An address without its `https://`, checked.
@@ -262,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn every_answer_is_inert_and_readable_by_the_page() {
+    fn every_answer_is_inert_and_read_afresh_by_the_page() {
         for status in [
             StatusCode::OK,
             StatusCode::FORBIDDEN,
@@ -271,6 +276,7 @@ mod tests {
             let response = answer(status).body(()).unwrap();
             let header = |name: &str| response.headers()[name].to_str().unwrap().to_string();
             assert_eq!(header("access-control-allow-origin"), "*");
+            assert_eq!(header("cache-control"), "no-store");
             assert_eq!(
                 header("content-security-policy"),
                 "sandbox; default-src 'none'"

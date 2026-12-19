@@ -168,6 +168,21 @@ export interface AttachMpvOptions {
   title?: string
 }
 
+/**
+ * hls.js with a live position that is never behind the picture.
+ *
+ * A picture a few milliseconds past the end of the playlist counts as outside
+ * of it for hls.js, which then goes back to its live position. While a
+ * broadcast stands still that repeats: the last seconds play over and over.
+ * Without a position it stays where it is and goes on with the next segment.
+ */
+class ForwardHls extends Hls {
+  override get liveSyncPosition(): number | null {
+    const position = super.liveSyncPosition
+    return position !== null && position < (this.media?.currentTime ?? 0) ? null : position
+  }
+}
+
 export class PlaybackSession {
   /**
    * Deliberate-pause flag: set by the call site BEFORE pausing so its own
@@ -215,7 +230,7 @@ export class PlaybackSession {
       }
       this.hls = null
     }
-    const instance = new Hls(buildHlsConfig(opts.lowLatency))
+    const instance = new ForwardHls(buildHlsConfig(opts.lowLatency))
     this.hls = instance
     return new Promise((resolve) => {
       let done = false
@@ -363,6 +378,8 @@ export class PlaybackSession {
   /**
    * Arm the live stall self-recovery: after the grace period, snap to the
    * live edge (hls.js's liveSyncPosition, else the seekable end) and resume.
+   * Only ever forward, for the reason given at ForwardHls: with nothing ahead
+   * it waits and looks again every second.
    * Cleared by clearStallRecover() on `playing`, by teardown, and by a
    * fatal error (the recovery target is gone). A rejected resume play() is
    * swallowed unless onPlayBlocked surfaces it — surfaces with a visible
@@ -380,17 +397,20 @@ export class PlaybackSession {
     this.clearStallRecover()
     this.stallTimer = setTimeout(() => {
       this.stallTimer = null
+      // Paused on purpose since the stall began.
+      if (this.userPaused) return
       const seekableEnd = video.seekable.length > 0 ? video.seekable.end(video.seekable.length - 1) : undefined
-      // (`?? undefined` normalizes hls.js's `number | null` liveSyncPosition
-      // to the helper's `number | undefined` — null and undefined both mean
-      // "absent" here.)
-      const target = liveEdgeSeekTarget(this.hls?.liveSyncPosition ?? undefined, seekableEnd)
-      if (target !== null) {
+      // The seekable end stands in for a missing hls.js only. NaN: there is
+      // one, and it has nothing ahead.
+      const target = liveEdgeSeekTarget(this.hls ? (this.hls.liveSyncPosition ?? NaN) : undefined, seekableEnd)
+      if (target !== null && target > video.currentTime) {
         try {
           video.currentTime = target
         } catch {
           /* ignore */
         }
+      } else {
+        this.scheduleStallRecover(video, opts)
       }
       void video.play().catch(() => {
         opts?.onPlayBlocked?.()
