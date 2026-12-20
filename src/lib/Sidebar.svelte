@@ -829,11 +829,11 @@
   }
   .add-fav-btn:hover {
     background: var(--bg-input);
-    color: var(--text);
+    color: var(--text-primary);
   }
   .add-fav-btn[aria-expanded='true'] {
     background: var(--bg-input);
-    color: var(--text);
+    color: var(--text-primary);
   }
 
   .add-fav-form {
@@ -846,7 +846,7 @@
     min-width: 0;
     background: var(--bg-input);
     border: 1px solid var(--border);
-    color: var(--text);
+    color: var(--text-primary);
     border-radius: 4px;
     padding: 4px 6px;
     font-size: 12px;
