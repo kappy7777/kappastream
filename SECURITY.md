@@ -32,7 +32,8 @@ commands plus two custom URI schemes to its WebView. The complete surface
   https with verified certificates only, no redirects (except GitHub's own
   for releases), no cookies, no referrer, the user agent of a common
   browser, time and size limits, and a fixed list of hosts. A proxy from
-  the environment or the system settings is used for all of it.
+  the environment is used for all of it, on Windows and macOS also one from
+  the system settings.
   - `gql_fetch` (Twitch) posts to `gql.twitch.tv` only, with Twitch's
     public web Client-ID pinned in the binary. `kick_fetch` (Kick) takes
     the name of a route and checked parameters, never an address, and
