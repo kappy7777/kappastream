@@ -13,7 +13,7 @@ const SHRINK = 0.05
 
 /** How much of a streak fits behind a point that goes the way `deg` points,
  *  as a share of STREAK in steps of SHRINK. */
-export function room(v: Box, x: number, y: number, deg: number): number {
+function room(v: Box, x: number, y: number, deg: number): number {
   const r = (deg * Math.PI) / 180
   // The ray back from the point against the picture with 2 px round it.
   let enter = 0,
@@ -38,7 +38,7 @@ export function room(v: Box, x: number, y: number, deg: number): number {
 /** Whether a streak passes over the picture while it moves from pose `a` to
  *  pose `b` ([x, y, degrees, length], as the keyframes write them; the length
  *  is a share of STREAK), each value going straight from one to the other. */
-export function crosses(v: Box, a: number[], b: number[]): boolean {
+function crosses(v: Box, a: number[], b: number[]): boolean {
   const m = STREAK + 2
   if (
     Math.max(a[0], b[0]) + m < v.x ||

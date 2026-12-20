@@ -5,7 +5,7 @@ export const theme: ArtTheme = {
   keep: true,
   foot: true,
   plates: 3,
-  css: `@keyframes xm-fall{0%{transform:translate(0,0)}25%{transform:translate(7px,calc(var(--d)*.25))}50%{transform:translate(-5px,calc(var(--d)*.5))}75%{transform:translate(6px,calc(var(--d)*.75))}100%{transform:translate(0,var(--d))}}@keyframes xm-a{0%,100%{opacity:1}50%{opacity:.35}}@keyframes xm-b{0%,100%{opacity:.35}50%{opacity:1}}@keyframes xm-c{0%,100%{opacity:.7}50%{opacity:1}}`,
+  css: `@keyframes xm-a{0%,100%{opacity:1}50%{opacity:.35}}@keyframes xm-b{0%,100%{opacity:.35}50%{opacity:1}}@keyframes xm-c{0%,100%{opacity:.7}50%{opacity:1}}`,
   draw(L) {
     const o: ArtOut = {},
       run = L.play === 'live' ? 'running' : 'paused',

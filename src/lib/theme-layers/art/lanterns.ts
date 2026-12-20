@@ -2,7 +2,7 @@ import type { ArtOut, ArtTheme } from './types'
 import { rng, f1, breathe, svg, box, lg, rep, circ, path, line, strips } from './kit'
 export const theme: ArtTheme = {
   keep: true,
-  css: `@keyframes il-rise{0%{transform:translate(0,0)}25%{transform:translate(10px,calc(var(--d)*-.25))}50%{transform:translate(-6px,calc(var(--d)*-.5))}75%{transform:translate(9px,calc(var(--d)*-.75))}100%{transform:translate(0,calc(var(--d)*-1))}}@keyframes il-glow{0%,100%{opacity:.7}50%{opacity:1}}@keyframes il-sw{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}@keyframes il-fl{0%,100%{transform:translateX(-14px)}50%{transform:translateX(16px)}}`,
+  css: `@keyframes il-rise{0%{transform:translate(0,0)}25%{transform:translate(10px,calc(var(--d)*-.25))}50%{transform:translate(-6px,calc(var(--d)*-.5))}75%{transform:translate(9px,calc(var(--d)*-.75))}100%{transform:translate(0,calc(var(--d)*-1))}}@keyframes il-glow{0%,100%{opacity:.7}50%{opacity:1}}@keyframes il-fl{0%,100%{transform:translateX(-14px)}50%{transform:translateX(16px)}}`,
   draw(L) {
     const o: ArtOut = {},
       run = L.play === 'live' ? 'running' : 'paused'

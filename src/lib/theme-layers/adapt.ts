@@ -264,5 +264,3 @@ export function adapt(theme: ArtTheme): LayerScene {
     },
   }
 }
-
-export { pictures }

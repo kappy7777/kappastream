@@ -4,7 +4,7 @@ import type { Box } from '../layout'
 export const theme: ArtTheme = {
   keep: true,
   foot: true,
-  css: `@keyframes ny-burst{0%,8%{transform:scale(.04);opacity:0}12%{opacity:1}34%{transform:scale(1);opacity:.95}58%{transform:scale(1.1) translateY(4px);opacity:0}100%{transform:scale(1.1);opacity:0}}@keyframes ny-rocket{0%{transform:translateY(0);opacity:0}2%{opacity:1}10%{transform:translateY(calc(var(--d)*-1));opacity:1}11%,100%{transform:translateY(calc(var(--d)*-1));opacity:0}}@keyframes ny-a{0%,100%{opacity:1}50%{opacity:.35}}@keyframes ny-b{0%,100%{opacity:.35}50%{opacity:1}}@keyframes ny-h{to{transform:rotate(360deg)}}@keyframes ny-sp{0%,100%{transform:scale(.8) rotate(0);opacity:.75}50%{transform:scale(1.1) rotate(40deg);opacity:1}}@keyframes ny-rf{0%,8%{opacity:0}20%{opacity:.6}50%,100%{opacity:0}}`,
+  css: `@keyframes ny-burst{0%,8%{transform:scale(.04);opacity:0}12%{opacity:1}34%{transform:scale(1);opacity:.95}58%{transform:scale(1.1) translateY(4px);opacity:0}100%{transform:scale(1.1);opacity:0}}@keyframes ny-rocket{0%{transform:translateY(0);opacity:0}2%{opacity:1}10%{transform:translateY(calc(var(--d)*-1));opacity:1}11%,100%{transform:translateY(calc(var(--d)*-1));opacity:0}}@keyframes ny-a{0%,100%{opacity:1}50%{opacity:.35}}@keyframes ny-b{0%,100%{opacity:.35}50%{opacity:1}}@keyframes ny-sp{0%,100%{transform:scale(.8) rotate(0);opacity:.75}50%{transform:scale(1.1) rotate(40deg);opacity:1}}@keyframes ny-rf{0%,8%{opacity:0}20%{opacity:.6}50%,100%{opacity:0}}`,
   draw(L) {
     const o: ArtOut = {},
       live = L.play === 'live',

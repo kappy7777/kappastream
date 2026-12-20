@@ -84,7 +84,7 @@ const RETRY_JITTER_MS = 5_000
 
 // Channel-name validation lives in the pure channel-name module; re-exported
 // here so long-standing importers (App, Sidebar, this store) stay untouched.
-export { CHANNEL_NAME_RE, normalizeChannelName, isValidChannelName } from './channel-name'
+export { normalizeChannelName, isValidChannelName } from './channel-name'
 
 function loadFromStorage(): FavoriteEntry[] {
   try {

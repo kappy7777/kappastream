@@ -39,18 +39,6 @@ interface OpenReleasePageResult {
   ok: boolean
 }
 
-interface UpdateState {
-  status: UpdateStatus
-  version: string | null
-  currentVersion: string | null
-  notes: string | null
-  pubDate: string | null
-  downloaded: number
-  contentLength: number
-  errorMsg: string | null
-  dismissed: boolean
-}
-
 class UpdateStore {
   status = $state<UpdateStatus>('idle')
   version = $state<string | null>(null)
@@ -184,9 +172,6 @@ export function displayUpdateNotes(raw: string | null, version: string | null): 
   if (s.length > 300) return s.slice(0, 300).trimEnd() + '…'
   return s
 }
-
-// Re-export for tests / typing only.
-export type { UpdateState }
 
 /**
  * The banner's plain-language classification of a raw updater error: the i18n

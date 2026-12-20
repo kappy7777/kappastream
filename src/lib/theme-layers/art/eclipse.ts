@@ -3,7 +3,7 @@ import { rng, f1, svg, circ, path, tile, scatter, plate, drift, vid, rowsOf } fr
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
   keep: true,
-  css: `@keyframes be-str{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}@keyframes be-loop{0%,100%{transform:scaleY(.7);opacity:.6}50%{transform:scaleY(1.1);opacity:1}}`,
+  css: `@keyframes be-str{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}`,
   draw(L) {
     const o: ArtOut = {},
       live = L.play === 'live',

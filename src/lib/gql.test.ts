@@ -630,54 +630,6 @@ describe('gql channel content — clips', () => {
   })
 })
 
-describe('gql channel content — clip media', () => {
-  it('parses videoQualities sorted highest quality first', async () => {
-    gql.handler = async () =>
-      ok({
-        clip: {
-          id: '333',
-          title: 'nice shot',
-          durationSeconds: 5,
-          videoQualities: [
-            { quality: '480', frameRate: 30, sourceURL: 'https://d.cloudfront.net/480.mp4' },
-            { quality: '1080', frameRate: 60, sourceURL: 'https://d.cloudfront.net/1080.mp4' },
-            { quality: '720', frameRate: 60, sourceURL: 'https://d.cloudfront.net/720.mp4' },
-          ],
-        },
-      })
-
-    const media = await G.fetchClipMedia('SomeSlug-abc123')
-    expect(media.id).toBe('333')
-    expect(media.qualities.map((q) => q.quality)).toEqual(['1080', '720', '480'])
-    expect(media.qualities[0].sourceUrl).toBe('https://d.cloudfront.net/1080.mp4')
-  })
-
-  it('throws "clip not found" for an unknown slug (null clip)', async () => {
-    gql.handler = async () => ok({ clip: null })
-    await expect(G.fetchClipMedia('NoSuchSlug-x')).rejects.toThrow('clip not found')
-  })
-
-  it('throws if the slug fails validation before any request', async () => {
-    gql.handler = async () => ok({ clip: { id: '1', videoQualities: [] } })
-    await expect(G.fetchClipMedia('bad slug!')).rejects.toThrow('invalid clip slug')
-    await expect(G.fetchClipMedia('')).rejects.toThrow('invalid clip slug')
-    // No request should have been issued for the invalid slug.
-    expect(gql.calls).toHaveLength(0)
-  })
-
-  it('throws when the clip has no playable media', async () => {
-    gql.handler = async () => ok({ clip: { id: '1', videoQualities: [] } })
-    await expect(G.fetchClipMedia('GoodSlug-1')).rejects.toThrow('no playable media')
-  })
-
-  it('throws on transport failure', async () => {
-    gql.handler = async () => {
-      throw new Error('HTTP 502')
-    }
-    await expect(G.fetchClipMedia('GoodSlug-1')).rejects.toThrow('HTTP 502')
-  })
-})
-
 describe('gql clip info (metadata for chat/pin clip links)', () => {
   it('parses title/game/views/age/curator into a ChannelClip', async () => {
     gql.handler = async () =>

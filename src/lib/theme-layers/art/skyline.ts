@@ -5,7 +5,6 @@ export const theme: ArtTheme = {
   css: `@keyframes ns-a{0%,100%{opacity:1}50%{opacity:.25}}@keyframes ns-b{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes ns-hum{0%,100%{opacity:.82}50%{opacity:1}}
 @keyframes ns-beam{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(20deg)}}
-@keyframes ns-win{0%,30%{opacity:0}38%,80%{opacity:1}88%,100%{opacity:0}}
 @keyframes ns-tw{0%,44%{opacity:1}50%,86%{opacity:.08}92%,100%{opacity:1}}
 @keyframes ns-rip{0%,100%{transform:translateX(-5px) scaleX(1)}50%{transform:translateX(5px) scaleX(1.02)}}`,
   draw(L) {

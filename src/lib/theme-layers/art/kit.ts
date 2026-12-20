@@ -289,7 +289,7 @@ const liveAt = (L: ArtLayout) => {
         .map((r) => ({ x: side.x + side.w, y: side.y + side.head + r.y + r.h, h: r.h, active: r.active, r }))
     : []
 }
-const KK_CSS = `@keyframes kk-fall{to{transform:translateY(var(--d))}}@keyframes kk-rise{from{transform:translateY(var(--d))}to{transform:translateY(0)}}@keyframes kk-right{to{transform:translateX(var(--d))}}@keyframes kk-left{from{transform:translateX(var(--d))}to{transform:translateX(0)}}@keyframes kk-bre{0%,100%{opacity:.45}50%{opacity:1}}@keyframes kk-x3{0%{opacity:0}33.33%{opacity:1}66.66%{opacity:0}100%{opacity:0}}@keyframes kk-x4{0%{opacity:0}25%{opacity:1}50%{opacity:0}100%{opacity:0}}@keyframes kk-x8{0%{opacity:0}12.5%{opacity:1}25%{opacity:0}100%{opacity:0}}`
+const KK_CSS = `@keyframes kk-fall{to{transform:translateY(var(--d))}}@keyframes kk-rise{from{transform:translateY(var(--d))}to{transform:translateY(0)}}@keyframes kk-right{to{transform:translateX(var(--d))}}@keyframes kk-left{from{transform:translateX(var(--d))}to{transform:translateX(0)}}@keyframes kk-bre{0%,100%{opacity:.45}50%{opacity:1}}@keyframes kk-x8{0%{opacity:0}12.5%{opacity:1}25%{opacity:0}100%{opacity:0}}`
 export {
   rng,
   f1,

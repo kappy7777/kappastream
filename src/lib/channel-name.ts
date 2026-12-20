@@ -9,7 +9,7 @@
 export type Platform = 'twitch' | 'kick'
 
 /** A Twitch login. */
-export const CHANNEL_NAME_RE = /^[a-z0-9_]{1,25}$/
+const CHANNEL_NAME_RE = /^[a-z0-9_]{1,25}$/
 // Kick writes `-` for the `_` of a username; older channels kept the `_`.
 const KICK_SLUG_RE = /^[a-z0-9_-]{1,40}$/
 const KICK_PREFIX = 'kick:'

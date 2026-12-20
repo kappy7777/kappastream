@@ -2,7 +2,7 @@ import type { ArtOut, ArtTheme, Rng } from './types'
 import { rng, f1, svg, lg, rect, path, strips } from './kit'
 export const theme: ArtTheme = {
   keep: false,
-  css: `@keyframes hh-a{0%,100%{opacity:.12}50%{opacity:1}}@keyframes hh-drip{0%,100%{transform:scaleY(.72)}50%{transform:scaleY(1.08)}}@keyframes hh-drip2{0%,100%{transform:scaleY(1.05)}50%{transform:scaleY(.7)}}@keyframes hh-wing{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.55)}}@keyframes hh-bee{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(var(--x),-14px) rotate(8deg)}50%{transform:translate(calc(var(--x)*1.7),8px) rotate(-6deg)}51%{transform:translate(calc(var(--x)*1.7),8px) rotate(-6deg)}75%{transform:translate(calc(var(--x)*.8),18px) rotate(6deg)}100%{transform:translate(0,0) rotate(0)}}@keyframes hh-drop{0%{transform:translateY(0) scaleY(.4);opacity:0}25%{transform:translateY(0) scaleY(1);opacity:1}100%{transform:translateY(var(--d)) scaleY(1.2);opacity:1}}`,
+  css: `@keyframes hh-a{0%,100%{opacity:.12}50%{opacity:1}}@keyframes hh-drip{0%,100%{transform:scaleY(.72)}50%{transform:scaleY(1.08)}}@keyframes hh-drip2{0%,100%{transform:scaleY(1.05)}50%{transform:scaleY(.7)}}`,
   draw(L) {
     const o: ArtOut = {},
       run = L.play === 'live' ? 'running' : 'paused',

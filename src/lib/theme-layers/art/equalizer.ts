@@ -7,8 +7,7 @@ export const theme: ArtTheme = {
 @keyframes pe-c{0%,100%{transform:scaleY(.5)}28%{transform:scaleY(.92)}51%{transform:scaleY(.44)}72%{transform:scaleY(.74)}}
 @keyframes pe-ha{0%,100%{transform:scaleX(.42)}17%{transform:scaleX(.8)}36%{transform:scaleX(.5)}58%{transform:scaleX(.96)}79%{transform:scaleX(.6)}}@keyframes pe-hb{0%,100%{transform:scaleX(.66)}22%{transform:scaleX(.4)}44%{transform:scaleX(.88)}63%{transform:scaleX(.52)}84%{transform:scaleX(.78)}}@keyframes pe-hc{0%,100%{transform:scaleX(.5)}28%{transform:scaleX(.92)}51%{transform:scaleX(.44)}72%{transform:scaleX(.74)}}
 @keyframes pe-flow{to{transform:translateX(-240px)}}@keyframes pe-x{0%,100%{transform:scaleX(.82)}30%{transform:scaleX(1)}55%{transform:scaleX(.74)}80%{transform:scaleX(.95)}}
-@keyframes pe-nd0{0%,100%{transform:rotate(-30deg)}24%{transform:rotate(-6deg)}46%{transform:rotate(-20deg)}70%{transform:rotate(14deg)}86%{transform:rotate(-12deg)}}@keyframes pe-nd1{0%,100%{transform:rotate(-14deg)}30%{transform:rotate(12deg)}52%{transform:rotate(-24deg)}76%{transform:rotate(4deg)}}
-@keyframes pe-fade{0%,100%{transform:translateY(-9px)}50%{transform:translateY(11px)}}@keyframes pe-knob{0%,100%{transform:rotate(-60deg)}50%{transform:rotate(50deg)}}`,
+@keyframes pe-fade{0%,100%{transform:translateY(-9px)}50%{transform:translateY(11px)}}`,
   draw(L) {
     const o: ArtOut = {},
       live = L.play === 'live',

@@ -163,7 +163,7 @@
   background-repeat: repeat-x;
   -webkit-mask: var(--tf-flow-mask, none);
   mask: var(--tf-flow-mask, none);
-  animation: tf-flow var(--tf-dur, 20s) var(--tf-ease, linear) infinite;
+  animation: tf-flow var(--tf-dur, 20s) linear infinite;
 }
 
 .tf-rail > i {

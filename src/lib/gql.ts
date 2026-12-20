@@ -766,10 +766,8 @@ export async function fetchGameStreams(gameName: string, signal?: AbortSignal): 
  *   - Clip: id, slug, title, durationSeconds, viewCount, createdAt,
  *       thumbnailURL(width,height), game{name,displayName}, curator{login,displayName}
  *
- * Playback: clip media is fetched as direct MP4 URLs via clip(slug:).videoQualities
- * (anonymous) — streamlink 8.4.0 cannot resolve clips (PersistedQueryNotFound),
- * so clips play natively from these sourceURLs without streamlink. VODs resolve
- * through the Rust `resolve_vod` command (streamlink, CloudFront allowlist).
+ * Playback: both resolve through streamlink, in the Rust commands `resolve_vod`
+ * and `resolve_clip`.
  * ============================================================================
  */
 
@@ -807,19 +805,6 @@ export interface ChannelClip {
   curator: string
 }
 
-export interface ClipQuality {
-  quality: string
-  frameRate: number
-  sourceUrl: string
-}
-
-export interface ClipMedia {
-  id: string
-  title: string
-  durationSeconds: number
-  qualities: ClipQuality[]
-}
-
 interface RawChannelVideo {
   id: string
   title?: string | null
@@ -840,17 +825,6 @@ interface RawChannelClip {
   thumbnailURL?: string | null
   game?: { name?: string; displayName?: string } | null
   curator?: { login?: string; displayName?: string } | null
-}
-interface RawClipQuality {
-  quality?: string | null
-  frameRate?: number | null
-  sourceURL?: string | null
-}
-interface RawClipMedia {
-  id: string
-  title?: string | null
-  durationSeconds?: number | null
-  videoQualities?: (RawClipQuality | null)[] | null
 }
 
 const CHANNEL_VIDEOS_QUERY = `
@@ -873,21 +847,6 @@ const CHANNEL_VIDEOS_QUERY = `
             }
           }
         }
-      }
-    }
-  }
-`
-
-const CLIP_MEDIA_QUERY = `
-  query($slug: ID!) {
-    clip(slug: $slug) {
-      id
-      title
-      durationSeconds
-      videoQualities {
-        quality
-        frameRate
-        sourceURL
       }
     }
   }
@@ -1039,38 +998,6 @@ export async function fetchClipInfo(slug: string, signal?: AbortSignal): Promise
 `
   const data = await gqlRequest<{ clip?: RawChannelClip | null }>(query, { slug }, signal)
   return toChannelClip(data?.clip ?? null)
-}
-
-/**
- * Resolve a clip's direct MP4 media URLs (anonymous). streamlink 8.4.0 cannot
- * resolve clips (PersistedQueryNotFound), so clips play natively from these
- * sourceURLs. Qualities are returned highest-first (1080→360). Throws on an
- * unknown slug or transport failure; the caller surfaces an error.
- */
-export async function fetchClipMedia(slug: string, signal?: AbortSignal): Promise<ClipMedia> {
-  if (!isValidClipSlug(slug)) throw new Error('invalid clip slug')
-  const data = await gqlRequest<{ clip?: RawClipMedia | null }>(CLIP_MEDIA_QUERY, { slug }, signal)
-  const clip = data?.clip ?? null
-  if (!clip || !clip.id) throw new Error('clip not found')
-  const qualities: ClipQuality[] = []
-  for (const q of clip.videoQualities ?? []) {
-    if (q && q.sourceURL && q.quality) {
-      qualities.push({
-        quality: q.quality,
-        frameRate: typeof q.frameRate === 'number' ? q.frameRate : 0,
-        sourceUrl: q.sourceURL,
-      })
-    }
-  }
-  if (qualities.length === 0) throw new Error('clip has no playable media')
-  // Highest numeric quality first (1080 before 360).
-  qualities.sort((a, b) => Number(b.quality) - Number(a.quality))
-  return {
-    id: clip.id,
-    title: clip.title ?? '',
-    durationSeconds: typeof clip.durationSeconds === 'number' ? clip.durationSeconds : 0,
-    qualities,
-  }
 }
 
 /*

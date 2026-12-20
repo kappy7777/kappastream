@@ -5,8 +5,7 @@ export const theme: ArtTheme = {
   foot: true,
   css: `@keyframes jk-tail{0%,100%{transform:rotate(-13deg)}50%{transform:rotate(13deg)}}@keyframes jk-body{0%,100%{transform:rotate(3deg)}50%{transform:rotate(-3deg)}}
 @keyframes jk-rip{0%{transform:scale(.2);opacity:0}15%{opacity:.7}100%{transform:scale(1);opacity:0}}
-@keyframes jk-pad{0%,100%{transform:rotate(-4deg) translateX(-2px)}50%{transform:rotate(4deg) translateX(2px)}}
-@keyframes jk-glow{0%,100%{opacity:.7}50%{opacity:1}}@keyframes jk-reed{0%,100%{transform:skewX(-1.2deg)}50%{transform:skewX(1.4deg)}}
+@keyframes jk-reed{0%,100%{transform:skewX(-1.2deg)}50%{transform:skewX(1.4deg)}}
 @keyframes jk-fall{to{transform:translateY(24px)}}@keyframes jk-light{0%,100%{transform:translate(-24px,-6px)}50%{transform:translate(26px,8px)}}`,
   draw(L) {
     const o: ArtOut = {},

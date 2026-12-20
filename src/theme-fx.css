@@ -2285,12 +2285,6 @@
   }
 }
 
-@keyframes amb-tide-640 {
-  to {
-    transform: translateX(-640px);
-  }
-}
-
 @keyframes amb-tide-640-back {
   from {
     transform: translateX(-640px);

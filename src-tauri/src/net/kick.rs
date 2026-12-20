@@ -123,10 +123,6 @@ pub enum KickRequest {
     Chatroom {
         slug: String,
     },
-    /// Emotes of the channel plus Kick's global sets.
-    Emotes {
-        slug: String,
-    },
     /// Past broadcasts, newest first; the running one leads the list.
     Videos {
         channel_id: u64,
@@ -194,10 +190,6 @@ impl KickRequest {
             Self::Chatroom { slug } => {
                 slug_ok(slug)?;
                 url_with(format!("{SITE}/api/v2/channels/{slug}/chatroom"), &[])
-            }
-            Self::Emotes { slug } => {
-                slug_ok(slug)?;
-                url_with(format!("{SITE}/emotes/{slug}"), &[])
             }
             Self::Videos { channel_id } => {
                 url_with(format!("{WEB}/api/v1/channels/{channel_id}/videos"), &[])
@@ -549,7 +541,7 @@ mod tests {
     fn routes_refuse_malformed_parameters() {
         for request in [
             r#"{"route":"channel","slug":"../../x"}"#,
-            r#"{"route":"emotes","slug":"A"}"#,
+            r#"{"route":"chatroom","slug":"A"}"#,
             r#"{"route":"video","channelId":1,"uuid":"x"}"#,
             r#"{"route":"clip","id":"clip_a/b"}"#,
             r#"{"route":"search","query":"   "}"#,
