@@ -287,44 +287,33 @@ describe('kick: pinned message', () => {
   })
 })
 
-describe('channel data: search on both platforms', () => {
-  const twitchUser = { id: '1', login: 'chan1', displayName: 'Chan1', profileImageURL: '', stream: null }
-  const twitchAnswer = { data: { searchUsers: { edges: [{ node: twitchUser }] } } }
-  const kickAnswer = { channels: Array.from({ length: 20 }, (_, i) => ({ slug: `chan${i}`, isLive: i === 0 })) }
-
-  it('lists Twitch first and keeps Kick short', async () => {
-    host.gql = () => twitchAnswer
-    host.kick = () => kickAnswer
-    const { results, failed } = await data.searchAllChannels('chan')
-    expect(results[0].login).toBe('chan1')
-    expect(results.slice(1).every((r) => r.login.startsWith('kick:'))).toBe(true)
-    expect(results).toHaveLength(9)
-    expect(failed).toEqual([])
+describe('channel data: search', () => {
+  beforeEach(() => {
+    const node = { id: '1', login: 'chan1', displayName: 'Chan1', profileImageURL: '', stream: null }
+    host.gql = () => ({ data: { searchUsers: { edges: [{ node }] } } })
+    host.kick = () => ({ channels: [{ slug: 'chan2' }] })
   })
 
-  it('names the platform that did not answer', async () => {
-    host.kick = () => kickAnswer
-    expect((await data.searchAllChannels('chan')).failed).toEqual(['twitch'])
-    host.gql = () => twitchAnswer
-    host.kick = () => {
-      throw new Error('HTTP 500')
-    }
-    expect(await data.searchAllChannels('chan')).toMatchObject({ results: [{ login: 'chan1' }], failed: ['kick'] })
-  })
-
-  it('fails when neither answers', async () => {
-    await expect(data.searchAllChannels('chan')).rejects.toThrow()
-  })
-
-  it('leaves Kick out while it is off or the query is too short', async () => {
-    host.gql = () => twitchAnswer
-    host.kick = () => kickAnswer
-    expect((await data.searchAllChannels('ch')).failed).toEqual([])
-    settings.kickEnabled = false
-    await data.searchAllChannels('chan')
+  it('asks the one platform it is for', async () => {
+    expect(await data.searchChannels('twitch', 'chan')).toMatchObject([{ login: 'chan1' }])
     expect(host.requests).toEqual([])
-    settings.kickEnabled = true
-    await data.searchAllChannels('cha')
-    expect(host.requests).toHaveLength(1)
+    host.gql = () => {
+      throw new Error('Twitch was asked')
+    }
+    expect(await data.searchChannels('kick', 'chan')).toMatchObject([{ login: 'kick:chan2' }])
+  })
+
+  it('sends Kick three letters only once no more follow', async () => {
+    vi.useFakeTimers()
+    const typing = new AbortController()
+    const dropped = expect(data.searchChannels('kick', 'cha', typing.signal)).rejects.toThrow()
+    typing.abort()
+    await vi.runAllTimersAsync()
+    await dropped
+    expect(host.requests).toEqual([])
+
+    const found = data.searchChannels('kick', 'cha')
+    await vi.runAllTimersAsync()
+    expect(await found).toHaveLength(1)
   })
 })

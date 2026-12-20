@@ -319,6 +319,7 @@ export const es: Record<TKey, string> = {
   search_placeholder: 'Buscar o introducir canal…',
   search_resultsAria: 'Resultados de búsqueda de canales',
   search_searching: 'Buscando…',
+  search_kickMinimum: 'Escribe al menos tres letras para buscar en Kick.',
   search_failed: 'Búsqueda fallida — pulsa Enter para conectarte directamente al nombre escrito.',
   search_empty: 'No se encontraron canales — pulsa Enter para conectarte directamente.',
 

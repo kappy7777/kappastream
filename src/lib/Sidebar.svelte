@@ -17,7 +17,6 @@
     favoritesStore,
     isValidChannelName,
     MAX_FAVORITES,
-    normalizeChannelName,
     type FavoriteStatus,
     type LiveStatus,
   } from './favorites.svelte'
@@ -28,7 +27,7 @@
   import BarEdge from './BarEdge.svelte'
   import BarLayer from './BarLayer.svelte'
   import PlatformSwitch from './PlatformSwitch.svelte'
-  import { channelLabel, kickKey, type Platform } from './channel-name'
+  import { channelLabel, typedChannel, type Platform } from './channel-name'
   import { platformRing } from './platform-mark'
 
   interface Props {
@@ -261,10 +260,7 @@
     e.preventDefault()
     const raw = addInput
     if (!raw.trim()) return
-    const typed = normalizeChannelName(raw)
-    // Kick usernames are typed with the `_` their slug replaces.
-    const onKick = settings.kickEnabled && addPlatform === 'kick'
-    const name = onKick ? kickKey(typed.replace(/_/g, '-')) : typed
+    const name = typedChannel(raw, settings.kickEnabled ? addPlatform : 'twitch')
     if (!isValidChannelName(name)) {
       addError = t('sidebar_invalidChannel')
       return

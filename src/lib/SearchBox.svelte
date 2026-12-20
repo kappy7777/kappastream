@@ -1,9 +1,11 @@
 <script lang="ts">
   import { picture } from './outside'
   import type { SearchChannelResult } from './gql'
-  import { searchAllChannels } from './channel-data'
-  import { channelLabel, type Platform } from './channel-name'
-  import { PLATFORM_NAMES, platformRing } from './platform-mark'
+  import { KICK_SEARCH_MIN, searchChannels } from './channel-data'
+  import { channelLabel, typedChannel, type Platform } from './channel-name'
+  import { platformRing } from './platform-mark'
+  import PlatformSwitch from './PlatformSwitch.svelte'
+  import { settings } from './settings.svelte.ts'
   import { t } from './i18n/index.svelte'
   import { formatCompact } from './format'
 
@@ -17,10 +19,13 @@
    * the single `onselect(login)` callback, which App.svelte routes into its
    * existing selectChannel() → connect() logic (validation + toast included).
    *
-   * Search is GQL-only, so a transport failure is surfaced in the dropdown as
-   * a visible, non-blocking error — never silently shown as "no results". An
-   * empty result set is a success (a distinct "no channels found" row that
-   * still leaves the Enter fast path available).
+   * With Kick switched on, a Twitch / Kick choice at the top of the dropdown
+   * decides which platform is searched. Enter goes there too.
+   *
+   * A transport failure is surfaced in the dropdown as a visible, non-blocking
+   * error — never silently shown as "no results". An empty result set is a
+   * success (a distinct "no channels found" row that still leaves the Enter
+   * fast path available).
    *
    * Input is debounced ~300ms; each new keystroke aborts the in-flight request
    * via AbortController (gqlRequest checks the signal before AND after the
@@ -37,13 +42,14 @@
 
   let value = $state('')
   let results = $state<SearchChannelResult[]>([])
-  let failed = $state<Platform[]>([])
   // -1 = no row highlighted (Enter uses the fast path).
   let activeIndex = $state(-1)
-  type Phase = 'idle' | 'loading' | 'results' | 'empty' | 'error'
+  type Phase = 'idle' | 'short' | 'loading' | 'results' | 'empty' | 'error'
   let phase = $state<Phase>('idle')
   let errorMessage = $state('')
   let focused = $state(false)
+  let chosen = $state<Platform>('twitch')
+  const platform = $derived<Platform>(settings.kickEnabled ? chosen : 'twitch')
 
   let searchTimer: ReturnType<typeof setTimeout> | null = null
   let searchController: AbortController | null = null
@@ -53,11 +59,13 @@
   // Escape / blur / choosing all collapse back to 'idle'.
   const show = $derived(focused && phase !== 'idle')
 
-  // Debounced search. Re-runs on every keystroke (value change). The returned
-  // cleanup cancels the pending timer and aborts any in-flight request before
-  // the next run (and on unmount), so only the latest query's result applies.
+  // Debounced search. Re-runs on every keystroke (value change) and when the
+  // other platform is chosen. The returned cleanup cancels the pending timer and
+  // aborts any in-flight request before the next run (and on unmount), so only
+  // the latest query's result applies.
   $effect(() => {
     const q = value.trim()
+    const on = platform
     if (q.length === 0) {
       results = []
       activeIndex = -1
@@ -73,21 +81,23 @@
     // the typed text until real results arrive.
     phase = 'loading'
     results = []
-    failed = []
     activeIndex = -1
     errorMessage = ''
+    if (on === 'kick' && q.length < KICK_SEARCH_MIN) {
+      phase = 'short'
+      return
+    }
     const query = q
     searchTimer = setTimeout(async () => {
       const controller = new AbortController()
       searchController = controller
       try {
-        const res = await searchAllChannels(query, controller.signal)
+        const res = await searchChannels(on, query, controller.signal)
         // Drop results that lost the race against a newer keystroke.
         if (searchController !== controller) return
-        results = res.results
-        failed = res.failed
+        results = res
         activeIndex = -1
-        phase = res.results.length > 0 ? 'results' : 'empty'
+        phase = res.length > 0 ? 'results' : 'empty'
       } catch (err) {
         if (searchController !== controller) return
         // An abort from a newer keystroke is not a user-facing error.
@@ -121,8 +131,9 @@
     ;(e.currentTarget as HTMLInputElement).select()
   }
 
-  function onBlur(): void {
-    focused = false
+  // Tab goes on to the platform choice, which is part of the panel.
+  function onFocusOut(e: FocusEvent): void {
+    focused = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)
   }
 
   function clampActive(i: number): number {
@@ -176,7 +187,7 @@
   function submitDirect(): void {
     const name = value.trim()
     reset()
-    if (name) onselect(name)
+    if (name) onselect(typedChannel(name, platform))
   }
 
   function choose(r: SearchChannelResult): void {
@@ -218,14 +229,13 @@
   })
 </script>
 
-<div class="search-wrap">
+<div class="search-wrap" onfocusout={onFocusOut}>
   <input
     class="channel-input"
     type="text"
     placeholder={t('search_placeholder')}
     bind:value
     onfocus={onFocus}
-    onblur={onBlur}
     onkeydown={onKeyDown}
     role="combobox"
     aria-expanded={show}
@@ -237,66 +247,72 @@
   />
 
   {#if show}
-    <div class="search-dropdown" id="search-listbox" role="listbox" aria-label={t('search_resultsAria')}>
-      {#if phase === 'results' || phase === 'empty'}
-        {#each failed as p (p)}
-          <div class="search-status search-status--error">{PLATFORM_NAMES[p]}: {t('search_failed')}</div>
-        {/each}
-      {/if}
-      {#if phase === 'loading'}
-        <div class="search-status">{t('search_searching')}</div>
-      {:else if phase === 'error'}
-        <div class="search-status search-status--error">
-          {t('search_failed')}
-          {#if errorMessage}<span class="search-status-reason">{errorMessage}</span>{/if}
+    <div class="search-dropdown">
+      {#if settings.kickEnabled}
+        <!-- A click here leaves the focus in the input, so typing goes on. -->
+        <div class="search-platforms" role="presentation" onmousedown={(e) => e.preventDefault()}>
+          <PlatformSwitch value={platform} onchange={(p) => (chosen = p)} />
         </div>
-      {:else if phase === 'empty'}
-        <div class="search-status">{t('search_empty')}</div>
-      {:else}
-        {#each results as r, i (r.id || r.login + i)}
-          <button
-            type="button"
-            id="search-opt-{i}"
-            class="search-opt"
-            class:search-opt--active={i === activeIndex}
-            role="option"
-            aria-selected={i === activeIndex}
-            onmousedown={(e) => e.preventDefault()}
-            onclick={() => choose(r)}
-            onmouseenter={() => (activeIndex = i)}
-          >
-            {#if r.avatarUrl}
-              <img
-                class="search-opt-avatar"
-                data-platform={platformRing(r.login)}
-                src={picture(r.avatarUrl)}
-                alt=""
-                loading="lazy"
-                onerror={onAvatarError}
-              />
-            {:else}
-              <span class="search-opt-avatar" data-platform={platformRing(r.login)}></span>
-            {/if}
-            <div class="search-opt-main">
-              <span class="search-opt-name">{r.displayName}</span>
-              {#if r.displayName.toLowerCase() !== channelLabel(r.login)}
-                <span class="search-opt-login">{channelLabel(r.login)}</span>
+      {/if}
+      <div class="search-list" id="search-listbox" role="listbox" aria-label={t('search_resultsAria')}>
+        {#if phase === 'short'}
+          <div class="search-status">{t('search_kickMinimum')}</div>
+        {:else if phase === 'loading'}
+          <div class="search-status">{t('search_searching')}</div>
+        {:else if phase === 'error'}
+          <div class="search-status search-status--error">
+            {t('search_failed')}
+            {#if errorMessage}<span class="search-status-reason">{errorMessage}</span>{/if}
+          </div>
+        {:else if phase === 'empty'}
+          <div class="search-status">{t('search_empty')}</div>
+        {:else}
+          {#each results as r, i (r.id || r.login + i)}
+            <button
+              type="button"
+              id="search-opt-{i}"
+              class="search-opt"
+              class:search-opt--active={i === activeIndex}
+              role="option"
+              tabindex="-1"
+              aria-selected={i === activeIndex}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => choose(r)}
+              onmouseenter={() => (activeIndex = i)}
+            >
+              {#if r.avatarUrl}
+                <img
+                  class="search-opt-avatar"
+                  data-platform={platformRing(r.login)}
+                  src={picture(r.avatarUrl)}
+                  alt=""
+                  loading="lazy"
+                  onerror={onAvatarError}
+                />
+              {:else}
+                <span class="search-opt-avatar" data-platform={platformRing(r.login)}></span>
               {/if}
-              {#if r.live && r.game}
-                <span class="search-opt-game">{r.game}</span>
-              {/if}
-            </div>
-            {#if r.live}
-              <div class="search-opt-live">
-                <span class="search-opt-badge">{t('liveBadge')}</span>
-                {#if r.viewersCount > 0}
-                  <span class="search-opt-viewers">{formatCompact(r.viewersCount)}</span>
+              <div class="search-opt-main">
+                <span class="search-opt-name">{r.displayName}</span>
+                {#if r.displayName.toLowerCase() !== channelLabel(r.login)}
+                  <span class="search-opt-login">{channelLabel(r.login)}</span>
+                {/if}
+                {#if r.live && r.game}
+                  <span class="search-opt-game">{r.game}</span>
                 {/if}
               </div>
-            {/if}
-          </button>
-        {/each}
-      {/if}
+              {#if r.live}
+                <div class="search-opt-live">
+                  <span class="search-opt-badge">{t('liveBadge')}</span>
+                  {#if r.viewersCount > 0}
+                    <span class="search-opt-viewers">{formatCompact(r.viewersCount)}</span>
+                  {/if}
+                </div>
+              {/if}
+            </button>
+          {/each}
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
@@ -342,7 +358,8 @@
     /* viewport-unit term only — see Settings.svelte (dividing px arms too
        shrinks the box on macOS while its zoom-scaled content does not). */
     max-height: min(calc(60vh / var(--ui-zoom, 1)), 420px);
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
     background: var(--bg-panel);
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -362,6 +379,15 @@
       opacity: 1;
       transform: translateY(0);
     }
+  }
+
+  .search-platforms {
+    flex: 0 0 auto;
+    padding: 4px 4px 8px;
+  }
+
+  .search-list {
+    overflow-y: auto;
   }
 
   .search-status {

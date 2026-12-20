@@ -53,7 +53,7 @@
     type MergeSource,
   } from './merged-chat'
   import { fetchChannelStatuses } from './channel-data'
-  import { channelLabel, kickKey, normalizeChannelName, platformOf, type Platform } from './channel-name'
+  import { channelLabel, platformOf, typedChannel, type Platform } from './channel-name'
   import { PLATFORM_NAMES, platformRing, platformTag } from './platform-mark'
   import PlatformSwitch from './PlatformSwitch.svelte'
   import { formatUptimeElapsed, type LiveStatus } from './favorites.svelte'
@@ -464,8 +464,7 @@
 
   function onMergeAdd(e: SubmitEvent): void {
     e.preventDefault()
-    const onKick = settings.kickEnabled && mergeAddPlatform === 'kick'
-    const name = onKick ? kickKey(normalizeChannelName(mergeAddValue).replace(/_/g, '-')) : mergeAddValue
+    const name = typedChannel(mergeAddValue, settings.kickEnabled ? mergeAddPlatform : 'twitch')
     const plan = planExtraChatAdd(name, mergedIds, tileStore.tiles)
     if (!plan.ok) {
       mergeAddError = plan.reason

@@ -7,7 +7,6 @@
 import { platformOf, type Platform } from './channel-name'
 import * as gql from './gql'
 import * as kick from './kick'
-import { settings } from './settings.svelte.ts'
 
 export async function fetchChannelStatuses(channels: string[], signal?: AbortSignal): Promise<gql.ChannelStatus[]> {
   const onKick = channels.filter((c) => platformOf(c) === 'kick')
@@ -82,30 +81,19 @@ export async function fetchCategoryStreams(
     : (await gql.fetchGameStreams(category.name)).streams
 }
 
-// Kick answers shorter queries with an error.
-const KICK_SEARCH_MIN = 3
-const KICK_SEARCH_MAX = 8
+/** Kick refuses shorter queries. */
+export const KICK_SEARCH_MIN = 3
+// Common groups of three letters keep Kick's server busy for seconds and then
+// fail, and after three such failures it refuses every request for a while. So
+// with three letters the search waits whether more follow.
+const KICK_SEARCH_WAIT_MS = 500
 
-export interface ChannelSearch {
-  results: gql.SearchChannelResult[]
-  /** Platforms that did not answer; the others' results still stand. */
-  failed: Platform[]
-}
-
-/** Channel search on every platform in use; Twitch first. */
-export async function searchAllChannels(query: string, signal?: AbortSignal): Promise<ChannelSearch> {
-  if (!settings.kickEnabled || query.length < KICK_SEARCH_MIN) {
-    return { results: await gql.searchChannels(query, signal), failed: [] }
-  }
-  const [twitch, onKick] = await Promise.allSettled([
-    gql.searchChannels(query, signal),
-    kick.searchKickChannels(query, signal),
-  ])
-  if (twitch.status === 'rejected' && onKick.status === 'rejected') throw twitch.reason
-  const out: ChannelSearch = { results: [], failed: [] }
-  if (twitch.status === 'fulfilled') out.results.push(...twitch.value)
-  else out.failed.push('twitch')
-  if (onKick.status === 'fulfilled') out.results.push(...onKick.value.slice(0, KICK_SEARCH_MAX))
-  else out.failed.push('kick')
-  return out
+export async function searchChannels(
+  platform: Platform,
+  query: string,
+  signal?: AbortSignal,
+): Promise<gql.SearchChannelResult[]> {
+  if (platform === 'twitch') return gql.searchChannels(query, signal)
+  if (query.length === KICK_SEARCH_MIN) await new Promise((done) => setTimeout(done, KICK_SEARCH_WAIT_MS))
+  return kick.searchKickChannels(query, signal)
 }

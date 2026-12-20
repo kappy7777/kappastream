@@ -320,6 +320,7 @@ export const fr: Record<TKey, string> = {
   search_placeholder: 'Rechercher ou saisir une chaîne…',
   search_resultsAria: 'Résultats de recherche de chaînes',
   search_searching: 'Recherche…',
+  search_kickMinimum: 'Saisissez au moins trois lettres pour chercher sur Kick.',
   search_failed: 'Recherche échouée — appuyez sur Entrée pour vous connecter directement au nom saisi.',
   search_empty: 'Aucune chaîne trouvée — appuyez sur Entrée pour vous connecter directement.',
 

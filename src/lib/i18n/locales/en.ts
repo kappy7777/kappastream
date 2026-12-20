@@ -340,6 +340,7 @@ export const en = {
   search_placeholder: 'Search or enter channel…',
   search_resultsAria: 'Channel search results',
   search_searching: 'Searching…',
+  search_kickMinimum: 'Type at least three letters to search Kick.',
   search_failed: 'Search failed — press Enter to connect to the typed name directly.',
   search_empty: 'No channels found — press Enter to connect directly.',
 

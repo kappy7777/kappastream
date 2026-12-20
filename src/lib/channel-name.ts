@@ -31,6 +31,14 @@ export function kickKey(slug: string): string {
   return KICK_PREFIX + slug.toLowerCase()
 }
 
+/** The key of a channel whose name was typed for this platform. */
+export function typedChannel(raw: string, platform: Platform): string {
+  const name = normalizeChannelName(raw)
+  if (platform === 'twitch' || platformOf(name) === 'kick') return name
+  // Kick usernames are typed with the `_` their slug replaces.
+  return kickKey(name.replace(/_/g, '-'))
+}
+
 /** The slug of a Kick channel key; null for a Twitch channel or junk. */
 export function kickSlug(key: string): string | null {
   if (!key.startsWith(KICK_PREFIX)) return null
