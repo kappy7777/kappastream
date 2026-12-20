@@ -51,7 +51,6 @@ mpv-embed = [
   "dep:gdk",
   "dep:gdkwayland-sys",
   "dep:gdkx11-sys",
-  "dep:webkit2gtk",
   "dep:libc",
   "dep:windows-sys",
 ]
@@ -135,10 +134,12 @@ gdk = { version = "0.18", optional = true }
 # these reqs add no new packages.
 gdkwayland-sys = { version = "0.18", optional = true }
 gdkx11-sys = { version = "0.18", optional = true }
-webkit2gtk = { version = "2.0", optional = true }
 # mpv-embed only: pin LC_NUMERIC back to "C" before creating the libmpv core
 # (see pin_c_numeric_locale in src/mpv/mod.rs).
 libc = { version = "0.2", optional = true }
+# Keeps the web view off any proxy (src/net/proxy.rs), and with mpv-embed builds
+# the surface below the page.
+webkit2gtk = { version = "2.0", features = ["v2_32"] }
 # The D-Bus client behind the sleep inhibitor (keep_awake.rs) and, with
 # mpv-embed, the MPRIS service that puts the native engine on the desktop's
 # media controls (hardware media keys — the webview's own MPRIS bridge only
