@@ -107,6 +107,19 @@
   </content_rating>
 
   <releases>
+    <release version="1.4.0" date="2026-12-20">
+      <url>https://github.com/kappy7777/kappastream/releases/tag/v1.4.0</url>
+      <description>
+        <p>Kick channels work next to Twitch as a beta, switched on in
+        the settings: favorites, browsing, search, live streams, past
+        broadcasts, clips and chat. The embedded mpv engine runs on
+        Windows too and decodes in hardware by default, and all network
+        traffic goes through one module with a fixed list of hosts.
+        Channel search works again, a short network outage no longer
+        ends the stream, past broadcasts keep their place, and channel
+        pictures no longer pile up on disk.</p>
+      </description>
+    </release>
     <release version="1.3.1" date="2026-12-14">
       <url>https://github.com/kappy7777/kappastream/releases/tag/v1.3.1</url>
       <description>

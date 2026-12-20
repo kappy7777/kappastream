@@ -41,6 +41,31 @@ export interface VersionNotes {
 }
 
 export const RELEASE_NOTES: Record<string, VersionNotes> = {
+  '1.4.0': {
+    added: [
+      '🟢 Kick channels, as a beta: favorites, browsing, search, live streams, past broadcasts, clips and chat next to Twitch, also mixed in multi-view. Switch them on under Settings → General; needs streamlink 7.2 or newer.',
+      '🎬 The mpv engine runs on Windows, in the single view and in multi-view. Turn it on under Settings → Playback.',
+    ],
+    changed: [
+      '🔒 All network traffic goes through one module that connects only to a fixed list of hosts, checks certificates and sends no cookies. A proxy set in the environment now covers video too.',
+      '⚡ mpv decodes in hardware by default. A decoder you picked yourself stays.',
+      '🌆 Synthwave Grid no longer draws a sunset under the favorites.',
+    ],
+    fixed: [
+      "🔍 Channel search works again after a change on Twitch's side.",
+      '🖥️ Fullscreen covers the taskbar on Windows, also from a maximized window.',
+      '🛡️ Video for the mpv engine is now always fetched with a certificate check, which older mpv versions skip.',
+      '📶 A short network outage no longer ends the stream. The player keeps trying for about half a minute.',
+      '📍 Past broadcasts keep their saved position when you switch between them.',
+      '🎞️ Past broadcasts without your chosen quality play in the best one instead of failing.',
+      '💬 Chat replay follows the video again after switching past broadcasts with the mpv engine.',
+      '🧹 Channel pictures no longer pile up on disk on Linux, and what older versions left behind is deleted.',
+      '🪟 A Picture-in-Picture window that hangs can be closed.',
+      "⏯️ Multi-view's play button shows pause while a stream plays.",
+      '📐 The Picture-in-Picture window snaps to 16:9 even if you pause while resizing it.',
+      '💡 When a stream fails to start, the message now gives the reason.',
+    ],
+  },
   '1.3.1': {
     fixed: [
       '🎨 The picture under the favorites stays visible in fourteen scenes, among them the koi and the jellyfish, even when the list fills the sidebar.',
