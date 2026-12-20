@@ -406,12 +406,11 @@ export class PlaybackSession {
    */
   scheduleStallRecover(video: HTMLVideoElement, opts?: StallRecoverOptions): void {
     if (this.disposed) return
-    // No active source → nothing to recover: teardown pauses the element
-    // AFTER clearing this.hls and the src, and that async `pause` event used
-    // to re-arm recovery on the torn-down element (the surface's onPause
-    // handler cannot tell it apart). An hls instance OR a currentSrc (the
-    // native-attach fallback keeps one without hls) means playback is real.
-    if (!this.hls && !video.currentSrc) return
+    // No active source → nothing to recover. Play pressed on a torn-down
+    // player (after an error, say) reports `waiting` as well. Playback is real
+    // with an hls instance OR a src, which the native-attach fallback sets and
+    // teardown removes. currentSrc cannot tell: it keeps the last address.
+    if (!this.hls && !video.hasAttribute('src')) return
     this.clearStallRecover()
     this.stallTimer = setTimeout(() => {
       this.stallTimer = null

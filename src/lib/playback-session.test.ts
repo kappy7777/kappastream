@@ -86,9 +86,10 @@ function makeVideo(): HTMLVideoElement {
     value: { length: 1, end: (i: number) => (i === 0 ? 600 : NaN) },
     configurable: true,
   })
-  // A playing element always has a resolved source URL (the native-attach
-  // fallback path keeps one without any hls instance).
-  Object.defineProperty(el, 'currentSrc', { value: 'https://example.test/live.m3u8', configurable: true })
+  // The native-attach fallback path plays a src without any hls instance. The
+  // browser keeps currentSrc even after the src is gone.
+  el.src = 'https://example.test/live.m3u8'
+  Object.defineProperty(el, 'currentSrc', { value: el.src, configurable: true })
   return el
 }
 
@@ -549,13 +550,12 @@ describe('PlaybackSession stall recovery', () => {
   })
 
   it('a torn-down element (no hls instance, no src) never re-arms recovery', async () => {
-    // teardown() pauses the element AFTER clearing hls + the src; that async
-    // `pause` event used to re-arm recovery on the source-less element — the
-    // surface's onPause handler cannot tell a teardown pause apart.
+    // Play pressed after an error: the element reports `waiting`, and the
+    // surface's handler cannot tell that there is nothing to wait for.
     const video = makeVideo()
     const session = new PlaybackSession()
     session.teardown(video)
-    Object.defineProperty(video, 'currentSrc', { value: '', configurable: true })
+    expect(video.currentSrc).not.toBe('')
     session.scheduleStallRecover(video)
     await vi.advanceTimersByTimeAsync(2_000)
     expect(video.currentTime).toBe(0)
