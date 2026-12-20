@@ -57,18 +57,20 @@ const ATTRIBUTE =
 
 /** Throws unless the markup is nothing but shapes. */
 function checkDrawing(name, body) {
-  for (const [, tag, attributes] of body.matchAll(/<\/?([\w:-]+)([^>]*)>/g)) {
+  const tags = [...body.matchAll(/<\/?([\w:-]+)([^>]*)>/g)]
+  // Text, a comment or a tag this pattern does not know would be missing here.
+  if (tags.map(([text]) => text).join('') !== body) throw new Error(`${name}: more than plain tags`)
+  for (const [, tag, attributes] of tags) {
     if (!TAGS.has(tag)) throw new Error(`${name}: unexpected <${tag}>`)
     for (const [, key, value] of attributes.matchAll(/([\w:-]+)="([^"]*)"/g)) {
       const local = key === 'xlink:href' || key === 'href'
       if (local ? !/^(?:#[\w-]+|data:image\/(?:png|jpeg|webp);base64,[\w+/=]+)$/.test(value) : !ATTRIBUTE.test(key)) {
         throw new Error(`${name}: unexpected ${key}="${value.slice(0, 60)}"`)
       }
-      if (!local && /url\((?!#)/.test(value)) throw new Error(`${name}: outside reference in ${key}`)
+      if (!local && /&|url\((?!#)/i.test(value)) throw new Error(`${name}: outside reference in ${key}`)
     }
     if (attributes.replace(/[\w:-]+="[^"]*"/g, '').replace(/[\s/]/g, '')) throw new Error(`${name}: malformed <${tag}>`)
   }
-  if (body.replace(/<[^>]*>/g, '').trim()) throw new Error(`${name}: unexpected text`)
 }
 
 /** GET over HTTP/2, the only version kick.com answers. */
