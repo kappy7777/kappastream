@@ -146,6 +146,10 @@ pub fn run() {
     {
         builder = builder.on_window_event(mpv::on_window_event);
     }
+    #[cfg(all(feature = "mpv-embed", target_os = "linux"))]
+    {
+        builder = builder.plugin(mpv::art_cleanup());
+    }
 
     let mut context = tauri::generate_context!();
     net::extend_policy(&mut context);

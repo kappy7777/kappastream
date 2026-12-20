@@ -49,7 +49,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::Emitter;
+use tauri::plugin::TauriPlugin;
+use tauri::{Emitter, Manager, RunEvent};
 use zbus::interface;
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
@@ -273,13 +274,38 @@ fn stale_art_to_delete(written: &Path, published: Option<&Path>) -> Option<PathB
     }
 }
 
-async fn fetch_art(app: &tauri::AppHandle, id: u32, url: &url::Url) -> Result<(), String> {
-    use tauri::Manager;
-    let dir = app
+fn art_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let cache = app
         .path()
         .app_cache_dir()
-        .map_err(|e| format!("cache dir: {e}"))?
-        .join("mpris");
+        .map_err(|e| format!("cache dir: {e}"))?;
+    Ok(cache.join("mpris"))
+}
+
+/// Deletes the cached art when the app ends, and when it starts in case it
+/// was killed before: left behind, the avatars tell which channels were
+/// watched.
+pub(crate) fn art_cleanup() -> TauriPlugin<tauri::Wry> {
+    fn clear(app: &tauri::AppHandle) {
+        if let Ok(dir) = art_dir(app) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+    tauri::plugin::Builder::new("mpris-art")
+        .setup(|app, _api| {
+            clear(app);
+            Ok(())
+        })
+        .on_event(|app, event| {
+            if matches!(event, RunEvent::Exit) {
+                clear(app);
+            }
+        })
+        .build()
+}
+
+async fn fetch_art(app: &tauri::AppHandle, id: u32, url: &url::Url) -> Result<(), String> {
+    let dir = art_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("cache dir: {e}"))?;
     let (ext, bytes) = avatar(url).await.ok_or("not available")?;
     let file = dir.join(art_file_name(id, url.as_str(), ext));

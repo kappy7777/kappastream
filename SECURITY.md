@@ -104,7 +104,8 @@ commands plus two custom URI schemes to its WebView. The complete surface
   shows its picture only while the setting for that is on
   (`mpris_set_named`, off by default). Its cover art comes
   from `mpris_set_art`, which downloads a channel's avatar from Twitch's
-  or Kick's image host, under the rules above, into the app cache.
+  or Kick's image host, under the rules above, into the app cache. The
+  app deletes it when it ends.
   Flatpak builds additionally take webview-player reports via
   `mpris_note_page` (a playing/paused/stopped token, a length-capped
   title, and an avatar URL under the same rules; keyed to the calling

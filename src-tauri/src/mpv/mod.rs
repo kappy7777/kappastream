@@ -97,6 +97,8 @@ mod linux;
 use linux as platform;
 #[cfg(target_os = "linux")]
 mod mpris;
+#[cfg(target_os = "linux")]
+pub(crate) use mpris::art_cleanup;
 
 #[cfg(target_os = "windows")]
 #[path = "no_mpris.rs"]
