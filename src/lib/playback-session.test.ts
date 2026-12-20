@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { PlaybackSession, type AttachHlsOptions } from './playback-session.svelte'
+import type { MpvBackend } from './video-backend'
 
 /*
  * Tests for the shared playback engine (src/lib/playback-session.svelte.ts),
@@ -381,6 +382,56 @@ describe('PlaybackSession generations & disposal', () => {
     const session = new PlaybackSession()
     session.dispose(video)
     expect(() => session.dispose(video)).not.toThrow()
+  })
+})
+
+describe('PlaybackSession.vodId', () => {
+  beforeEach(() => {
+    hlsMock.instances.length = 0
+  })
+
+  it('names a recording only while its media is attached (hls)', async () => {
+    const video = makeVideo()
+    const session = new PlaybackSession()
+    const vod = session.attachHls(baseOpts(video, { vodId: '111' }))
+    expect(session.vodId).toBeNull()
+    emit(lastInstance(), 'hlsManifestParsed', {})
+    await vod
+    expect(session.vodId).toBe('111')
+
+    const live = session.attachHls(baseOpts(video))
+    expect(session.vodId).toBeNull()
+    emit(lastInstance(), 'hlsManifestParsed', {})
+    await live
+    expect(session.vodId).toBeNull()
+  })
+
+  it('names a recording only while its media is attached (mpv)', async () => {
+    const session = new PlaybackSession()
+    let loaded: (r: { ok: true } | { ok: false; error: string }) => void = () => {}
+    const backend = {
+      load: vi.fn(() => new Promise((resolve) => (loaded = resolve))),
+      stop: vi.fn().mockResolvedValue(undefined),
+    } as unknown as MpvBackend
+    const open = (vodId: string) => session.attachMpv(backend, { url: 'u', kind: 'vod', hwdec: 'no', vodId })
+
+    const first = open('111')
+    expect(session.vodId).toBeNull()
+    loaded({ ok: true })
+    await first
+    expect(session.vodId).toBe('111')
+
+    const second = open('222')
+    expect(session.vodId).toBeNull()
+    loaded({ ok: false, error: 'no' })
+    await second
+    expect(session.vodId).toBeNull()
+
+    const third = open('111')
+    loaded({ ok: true })
+    await third
+    session.teardown()
+    expect(session.vodId).toBeNull()
   })
 })
 

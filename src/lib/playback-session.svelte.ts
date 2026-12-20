@@ -99,6 +99,8 @@ export interface AttachHlsOptions {
   url: string
   /** Drives buildHlsConfig: live callers pass settings.lowLatency, VOD passes false. */
   lowLatency: boolean
+  /** The recording this is, if it is one (see PlaybackSession.vodId). */
+  vodId?: string
   /** Staleness predicate, captured per attach (generation + channel/quality policy stays at the call site). */
   isCurrent: () => boolean
   /**
@@ -147,6 +149,8 @@ export interface AttachNativeOptions {
   errorPrefix?: string
   /** Fires after the staleness check passes (call-site status transition). */
   onPlayed?: () => void
+  /** The recording this is, if it is one (see PlaybackSession.vodId). */
+  vodId?: string
 }
 
 /** Options for the native-engine (mpv) attach. */
@@ -166,6 +170,8 @@ export interface AttachMpvOptions {
   muted?: boolean
   /** Media title for the desktop's media widgets (MPRIS xesam:title). */
   title?: string
+  /** The recording this is, if it is one (see PlaybackSession.vodId). */
+  vodId?: string
 }
 
 /**
@@ -197,6 +203,12 @@ export class PlaybackSession {
    * build their isCurrent predicate over it.
    */
   generation = 0
+  /**
+   * The recording whose media is attached, null for anything else. A call site
+   * knows what it wants to play long before that is on screen; until then the
+   * position read from the player belongs to the source before.
+   */
+  vodId: string | null = null
 
   private hls: Hls | null = null
   /**
@@ -220,6 +232,7 @@ export class PlaybackSession {
     if (this.disposed) return Promise.resolve({ ok: false, error: 'session disposed' })
     this.clearStallRecover()
     this.mpvBackend = null
+    this.vodId = null
     // Defensive destroy of a previous instance (a no-op when the call site
     // tore down first, as the VOD path does).
     if (this.hls) {
@@ -258,6 +271,7 @@ export class PlaybackSession {
           finish({ ok: false, error: STALE_STREAM_REQUEST })
           return
         }
+        this.vodId = opts.vodId ?? null
         opts.onManifestParsed?.()
         void opts.video
           .play()
@@ -331,10 +345,12 @@ export class PlaybackSession {
   async attachNative(video: HTMLVideoElement, url: string, opts: AttachNativeOptions): Promise<PlaybackAttachResult> {
     if (this.disposed) return { ok: false, error: 'session disposed' }
     this.mpvBackend = null
+    this.vodId = null
     video.src = stream(url)
     try {
       await video.play()
       if (opts.isCurrent && !opts.isCurrent()) return { ok: false, error: STALE_STREAM_REQUEST }
+      this.vodId = opts.vodId ?? null
       opts.onPlayed?.()
       return { ok: true }
     } catch (err) {
@@ -352,6 +368,7 @@ export class PlaybackSession {
   async attachMpv(backend: MpvBackend, opts: AttachMpvOptions): Promise<PlaybackAttachResult> {
     if (this.disposed) return { ok: false, error: 'session disposed' }
     this.clearStallRecover()
+    this.vodId = null
     // Defensive destroy of a previous hls instance (same discipline as
     // attachHls — an engine flip must never leave both engines running).
     if (this.hls) {
@@ -372,6 +389,7 @@ export class PlaybackSession {
     })
     if (this.disposed) return { ok: false, error: 'session disposed' }
     this.mpvBackend = result.ok ? backend : null
+    this.vodId = result.ok ? (opts.vodId ?? null) : null
     return result
   }
 
@@ -437,6 +455,7 @@ export class PlaybackSession {
     this.cancelPendingAttach?.()
     this.cancelPendingAttach = null
     this.clearStallRecover()
+    this.vodId = null
     if (this.hls) {
       try {
         this.hls.destroy()

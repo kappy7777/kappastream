@@ -368,8 +368,10 @@
   const vodCtl = new VodPlaybackController({
     getBackend: () => videoBackend,
   })
+  // The recording on screen. Null while one is only being looked up: the player
+  // still shows the source before it and reports that one's position.
   function currentVodId(): string | null {
-    return playback.kind === 'vod' ? playback.id : null
+    return playback.kind === 'vod' && playbackSession.vodId === playback.id ? playback.id : null
   }
 
   // The quality menu the HTML bar offers. On the native engine the list is
@@ -1014,7 +1016,7 @@
   $effect(() => {
     const currentId = playback.kind === 'vod' ? playback.id : null
     if (prevVodId !== null && prevVodId !== currentId) {
-      vodCtl.save(prevVodId, true)
+      if (playbackSession.vodId === prevVodId) vodCtl.save(prevVodId, true)
       vodCtl.dismissResumeBar()
     }
     prevVodId = currentId
@@ -1219,7 +1221,7 @@
     prevMpvSelected = selected
     if (pipDroveIt || pipOpen || multiView) return
     if (playback.kind === 'vod') {
-      const pos = lastVideoPosition
+      const pos = currentVodId() ? lastVideoPosition : 0
       if (pos > 1) {
         // vodPositions directly, NOT vodCtl.save: the selection already
         // flipped, so the derived backend resolves to the INERT <video>
@@ -2012,7 +2014,8 @@
     // (no "Resumed from" bar: the user never left).
     if (playback.kind === 'vod') {
       const backend = videoBackend
-      const pos = backend && Number.isFinite(backend.currentTime) ? backend.currentTime : lastVideoPosition
+      const shown = backend && Number.isFinite(backend.currentTime) ? backend.currentTime : lastVideoPosition
+      const pos = currentVodId() ? shown : 0
       teardownPlayer()
       await loadVod(playback.id, newQuality, pos > 1 ? Math.floor(pos) : undefined)
       return
@@ -2351,6 +2354,7 @@
   async function attachMediaHls(
     url: string,
     isCurrent: () => boolean,
+    vodId?: string,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     if (!isCurrent()) return { ok: false, error: 'stale stream request' }
     if (!videoEl) return { ok: false, error: 'no video element' }
@@ -2360,6 +2364,7 @@
         video: videoEl,
         url,
         lowLatency: false,
+        vodId,
         isCurrent,
         // The VOD error taxonomy predates the shared engine and stays: a
         // plain 'media error: <type>', no networkish split, no details
@@ -2376,6 +2381,7 @@
     if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
       return await playbackSession.attachNative(videoEl, url, {
         isCurrent,
+        vodId,
         errorPrefix: 'playback failed: ',
       })
     }
@@ -2403,6 +2409,15 @@
     }
   }
 
+  // A VOD or clip that could not be found. The source before it has played on
+  // until now and stops here: the error covers the picture, and the controls
+  // go with it.
+  function failLookup(error: string): void {
+    teardownPlayer(pipController.isOpen)
+    playerStatus = 'error'
+    playerError = error
+  }
+
   // (VOD resume / save / restore / extras all live in vodCtl — the
   // VodPlaybackController near the top of this file.)
 
@@ -2428,8 +2443,7 @@
     } catch (err) {
       if (token !== loadToken) return false
       const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : JSON.stringify(err)
-      playerStatus = 'error'
-      playerError = 'invoke failed: ' + msg
+      failLookup('invoke failed: ' + msg)
       return true
     }
     if (token !== loadToken) return false
@@ -2445,10 +2459,9 @@
           return await loadVod(videoId, 'best')
         }
       }
-      playerStatus = 'error'
       const base = raw.error ?? 'failed to load video'
       const hint = raw.offline || raw.unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion())
-      playerError = hint ? `${base}\n${hint}` : base
+      failLookup(hint ? `${base}\n${hint}` : base)
       return true
     }
     playerStatus = 'loading'
@@ -2465,6 +2478,7 @@
         hwdec: settings.mpvHwdec,
         startAt: resume > 0.5 ? resume : undefined,
         title: playback.kind === 'vod' ? playback.title : undefined,
+        vodId: videoId,
       })
       if (token !== loadToken) {
         // Same ownership rule as attachStream's native branch: stop only
@@ -2495,7 +2509,7 @@
       }
       toast(t('toast_mpvEngineFailed', { error: attach.error }))
     }
-    const attach = await attachMediaHls(raw.url, () => token === loadToken)
+    const attach = await attachMediaHls(raw.url, () => token === loadToken, videoId)
     if (token !== loadToken) return false
     if (attach.ok) {
       playerStatus = 'playing'
@@ -2591,16 +2605,14 @@
     } catch (err) {
       if (token !== loadToken) return
       const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : JSON.stringify(err)
-      playerStatus = 'error'
-      playerError = 'invoke failed: ' + msg
+      failLookup('invoke failed: ' + msg)
       return
     }
     if (token !== loadToken) return
     if (!raw.ok || !raw.url) {
-      playerStatus = 'error'
       const base = raw.error ?? 'failed to load clip'
       const hint = raw.offline || raw.unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion())
-      playerError = hint ? `${base}\n${hint}` : base
+      failLookup(hint ? `${base}\n${hint}` : base)
       return
     }
     playerStatus = 'loading'

@@ -4,6 +4,9 @@
 // tell, so A's chat replay loop started over B's player and A's (later)
 // extras response overwrote B's chapters. loadVod now reports whether it
 // is still current and playVod skips the follow-ups when it isn't.
+//
+// Also pins what the source before a VOD may do while the VOD is being looked
+// up. It plays on, and its position used to be saved as the VOD's.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount, unmount } from 'svelte'
 
@@ -58,6 +61,7 @@ vi.mock('@tauri-apps/api/core', () => ({
         return { ok: true, url: 'https://cdn.example.invalid/live.m3u8' }
       case 'resolve_vod':
         if (args?.videoId === '111') await sleep(RESOLVE_VOD_DELAY_MS)
+        if (args?.videoId === '333') return { ok: false, url: null, error: 'gone' }
         return { ok: true, url: `https://cdn.example.invalid/vod-${String(args?.videoId)}.m3u8` }
       case 'streamlink_status':
         return STREAMLINK_STATUS_OK
@@ -93,7 +97,7 @@ vi.mock('@tauri-apps/api/core', () => ({
             },
           })
           return JSON.stringify({
-            data: { user: { videos: { edges: [edge('111', 'VOD A'), edge('222', 'VOD B')] } } },
+            data: { user: { videos: { edges: [edge('111', 'VOD A'), edge('222', 'VOD B'), edge('333', 'VOD C')] } } },
           })
         }
         if (body.includes('clips(')) {
@@ -177,6 +181,7 @@ localStorage.setItem('twitch-favorites-v1', JSON.stringify([{ name: 'chan2', add
 
 const App = (await import('../App.svelte')).default
 const { settings } = await import('./settings.svelte.ts')
+const { vodPositions } = await import('./vod-positions.svelte.ts')
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -205,6 +210,29 @@ function emitManifestParsed(): void {
 
 let view: ReturnType<typeof mount> | null = null
 
+/** Mount the app and join the favorite; its live stream plays. */
+async function join(): Promise<void> {
+  localStorage.setItem('app-last-seen-version-v1', '99.0.0')
+  const target = document.createElement('div')
+  document.body.appendChild(target)
+  view = mount(App, { target })
+  await sleep(150)
+  q('.fav').click()
+  await sleep(300)
+}
+
+/** Put the player at a position, as its source would. */
+function at(position: number, duration: number): HTMLVideoElement {
+  const video = q('video') as HTMLVideoElement
+  Object.defineProperty(video, 'duration', { configurable: true, get: () => duration })
+  Object.defineProperty(video, 'seekable', {
+    configurable: true,
+    get: () => ({ length: 1, start: () => 0, end: () => duration }),
+  })
+  video.currentTime = position
+  return video
+}
+
 afterEach(() => {
   if (view) void unmount(view)
   view = null
@@ -218,15 +246,7 @@ afterEach(() => {
 
 describe('switching VODs while the first is still resolving', () => {
   it('the superseded VOD starts no chat replay and no extras fetch', async () => {
-    localStorage.setItem('app-last-seen-version-v1', '99.0.0')
-    const target = document.createElement('div')
-    document.body.appendChild(target)
-    view = mount(App, { target })
-    await sleep(150)
-
-    // Join the favorite → live attaches.
-    q('.fav').click()
-    await sleep(300)
+    await join()
 
     // Open VOD A, then VOD B while A's resolve is in flight.
     ;(await cardByTitle('VOD A')).click()
@@ -241,5 +261,59 @@ describe('switching VODs while the first is still resolving', () => {
     // THE PIN: only B's chat replay and extras were ever requested.
     expect(gqlCalls.commentsFor).toEqual(['222'])
     expect(gqlCalls.extrasFor).toEqual(['222'])
+  }, 20000)
+})
+
+describe('while a VOD is being looked up', () => {
+  it('its saved position stays as it is', async () => {
+    await join()
+    emitManifestParsed()
+    vodPositions.save('111', 600, 3600)
+    // The live stream stands close to its end, like any: read as the VOD's
+    // position that means "watched to the end", which drops the entry.
+    const video = at(4000, 4010)
+    ;(await cardByTitle('VOD A')).click()
+    await sleep(100)
+    video.dispatchEvent(new Event('timeupdate'))
+    video.dispatchEvent(new Event('pause'))
+    expect(vodPositions.get('111')?.position).toBe(600)
+
+    await sleep(RESOLVE_VOD_DELAY_MS)
+    emitManifestParsed()
+    await sleep(50)
+    expect(video.currentTime).toBe(600)
+
+    // From here on the position is its own.
+    video.currentTime = 700
+    video.dispatchEvent(new Event('pause'))
+    expect(vodPositions.get('111')?.position).toBe(700)
+  }, 20000)
+
+  it('the VOD before it keeps the position it was left at', async () => {
+    await join()
+    ;(await cardByTitle('VOD B')).click()
+    await sleep(100)
+    emitManifestParsed()
+    await sleep(50)
+    vodPositions.save('111', 600, 3600)
+    const video = at(1000, 3600)
+    ;(await cardByTitle('VOD A')).click()
+    await sleep(100)
+    video.currentTime = 1200
+    video.dispatchEvent(new Event('timeupdate'))
+    video.dispatchEvent(new Event('pause'))
+    expect(vodPositions.get('222')?.position).toBe(1000)
+    expect(vodPositions.get('111')?.position).toBe(600)
+  }, 20000)
+
+  it('the stream before it ends when nothing is found', async () => {
+    await join()
+    emitManifestParsed()
+    const live = hlsMock.instances[0]
+    expect(live.destroy).not.toHaveBeenCalled()
+    ;(await cardByTitle('VOD C')).click()
+    await sleep(100)
+    expect(q('.player-overlay--error').textContent).toContain('gone')
+    expect(live.destroy).toHaveBeenCalled()
   }, 20000)
 })
