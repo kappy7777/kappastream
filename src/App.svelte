@@ -532,12 +532,38 @@
 
   let isMaximized = $state(false)
   // Authoritative fullscreen state. Under Tauri this mirrors the real
-  // window state via onResized (so exiting via the OS — Esc / menu bar —
-  // still updates the control); outside Tauri it tracks the HTML5
-  // Fullscreen API via the fullscreenchange event. Owned here (not in
-  // PlayerControls) so the F shortcut and the button share one source.
+  // window state (so exiting via the OS — Esc / menu bar — still updates
+  // the control); outside Tauri it tracks the HTML5 Fullscreen API. Owned
+  // here (not in PlayerControls) so the F shortcut and the button share one
+  // source.
   let isFullscreen = $state(false)
   const winResizeUnlisteners: Array<() => void> = []
+
+  // Both can change without our buttons (maximize via the OS, fullscreen via
+  // Esc / the macOS menu bar), so the window is asked, nothing is assumed.
+  function readWindowState(): void {
+    const win = currentWin()
+    if (!win) {
+      isFullscreen = !!document.fullscreenElement
+      return
+    }
+    void win
+      .isMaximized()
+      .then((m) => {
+        isMaximized = m
+      })
+      .catch(() => {
+        /* ignore */
+      })
+    void win
+      .isFullscreen()
+      .then((f) => {
+        isFullscreen = f
+      })
+      .catch(() => {
+        /* ignore */
+      })
+  }
 
   // Tauri's startResizeDragging takes a ResizeDirection union it doesn't
   // export, so derive the type from the typed method signature.
@@ -751,35 +777,29 @@
     // Single view, or a native-engine tile grid (the tiles' native surfaces
     // are window-relative, so the WINDOW going fullscreen — with the tile
     // rect pushers following — is the only correct form of fullscreen).
-    const el = multiView ? null : videoEl
-    if (!el) {
-      const win = currentWin()
-      if (!win) return
-      void win
-        .isFullscreen()
-        .then((fs) => win.setFullscreen(!fs))
-        .catch(() => {
-          /* ignore */
-        })
-      return
-    }
     const win = currentWin()
+    const el = multiView ? null : videoEl
     if (win) {
       // Native window fullscreen. The HTML5 Fullscreen API
       // (Element.requestFullscreen) is a no-op on macOS WKWebView and
       // unreliable across the other webview backends inside Tauri, so the
       // Tauri window API is the single path under the app shell — it drives
       // real OS-level fullscreen on every platform (Lion-style own-Space on
-      // macOS). isFullscreen is reflected via the onResized handler below.
+      // macOS). isFullscreen follows the resize that comes with it.
       void win
         .isFullscreen()
         .then((fs) => win.setFullscreen(!fs))
+        .then(() => {
+          // Windows reports no resize where the content keeps its size: in a
+          // maximized window on a screen without a taskbar.
+          if (isWindows) readWindowState()
+        })
         .catch(() => {
           /* ignore */
         })
     } else if (document.fullscreenElement) {
       void document.exitFullscreen()
-    } else {
+    } else if (el) {
       const target = el.parentElement ?? el
       void target.requestFullscreen?.()
     }
@@ -2991,62 +3011,20 @@
 
   // Track maximize + fullscreen state so the title-bar control shows
   // restore vs. maximize and the player control shows exit vs. enter
-  // fullscreen. Both can change without our buttons (maximize via the OS,
-  // fullscreen via Esc / the macOS menu bar), so we poll the real window
-  // state on every resize. isFullscreen() is queried (not assumed) for the
-  // same reason.
+  // fullscreen: read on every resize, and when an element (an hls tile) goes
+  // fullscreen or back, which takes the window along on Windows.
   onMount(() => {
-    const win = currentWin()
-    if (win) {
-      void win
-        .isMaximized()
-        .then((m) => {
-          isMaximized = m
-        })
-        .catch(() => {
-          /* ignore */
-        })
-      void win
-        .isFullscreen()
-        .then((f) => {
-          isFullscreen = f
-        })
-        .catch(() => {
-          /* ignore */
-        })
-      void win
-        .onResized(() => {
-          void win
-            .isMaximized()
-            .then((m) => {
-              isMaximized = m
-            })
-            .catch(() => {
-              /* ignore */
-            })
-          void win
-            .isFullscreen()
-            .then((f) => {
-              isFullscreen = f
-            })
-            .catch(() => {
-              /* ignore */
-            })
-        })
-        .then((un) => {
-          if (un) winResizeUnlisteners.push(un)
-        })
-        .catch(() => {
-          /* ignore */
-        })
-    } else {
-      // Non-Tauri fallback (browser/archive): track the HTML5 Fullscreen API.
-      const onFs = () => {
-        isFullscreen = !!document.fullscreenElement
-      }
-      document.addEventListener('fullscreenchange', onFs)
-      winResizeUnlisteners.push(() => document.removeEventListener('fullscreenchange', onFs))
-    }
+    readWindowState()
+    document.addEventListener('fullscreenchange', readWindowState)
+    winResizeUnlisteners.push(() => document.removeEventListener('fullscreenchange', readWindowState))
+    void currentWin()
+      ?.onResized(readWindowState)
+      .then((un) => {
+        if (un) winResizeUnlisteners.push(un)
+      })
+      .catch(() => {
+        /* ignore */
+      })
     return () => {
       for (const u of winResizeUnlisteners) {
         try {
