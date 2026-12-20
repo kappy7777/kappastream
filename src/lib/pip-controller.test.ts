@@ -80,26 +80,21 @@ vi.mock('@tauri-apps/api/event', () => ({
   },
 }))
 vi.mock('@tauri-apps/api/webviewWindow', () => {
-  // The created-window registry getByLabel reads from (the pip label is the
-  // only one the controller ever looks up).
-  const created: { destroyed: boolean }[] = []
   class WebviewWindow {
-    destroyed = false
     once(_event: string, _cb: () => void): void {
       /* pip tests never trigger it */
     }
     destroy(): Promise<void> {
-      this.destroyed = true
       tauri.windowsDestroyed++
       return Promise.resolve()
     }
     constructor(_label: string, opts: unknown) {
       tauri.windowsCreated++
       tauri.lastWindowOpts = opts as Record<string, unknown>
-      created.push(this)
     }
-    static getByLabel(label: string): Promise<unknown> {
-      return Promise.resolve(label === 'pip' ? (created[created.length - 1] ?? null) : null)
+    // What the main window's permissions make of it.
+    static getByLabel(): Promise<unknown> {
+      return Promise.reject(new Error('window.get_all_windows not allowed'))
     }
   }
   return { WebviewWindow }

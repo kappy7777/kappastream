@@ -119,6 +119,7 @@ class PipController {
   private unlistenQualityReq: (() => void) | null = null
   private unlistenClosed: (() => void) | null = null
   private closeFallbackTimer: ReturnType<typeof setTimeout> | null = null
+  private floating: WebviewWindow | null = null
 
   constructor() {
     if (!isTauri()) return
@@ -294,6 +295,7 @@ class PipController {
       shadow: true,
       ...(ctorSize ? (positionOnScreen ? { x: ctorSize.x, y: ctorSize.y } : { center: true }) : {}),
     })
+    this.floating = wv
     void wv.once('tauri://error', () => {
       void this.onPipClosed()
     })
@@ -345,13 +347,10 @@ class PipController {
     this.closeFallbackTimer = setTimeout(() => {
       this.closeFallbackTimer = null
       if (!this.isOpen) return
-      void (async () => {
-        // getByLabel is async in the Tauri v2 API; a failed destroy (the
-        // window already dying on its own) must still close the controller.
-        const orphan = await WebviewWindow.getByLabel(PIP_LABEL)
-        if (orphan) void orphan.destroy().catch(() => {})
-        void this.onPipClosed()
-      })()
+      // A failed destroy (the window already dying on its own) must still
+      // close the controller.
+      void this.floating?.destroy().catch(() => {})
+      void this.onPipClosed()
     }, 1500)
   }
 
@@ -360,6 +359,7 @@ class PipController {
       clearTimeout(this.closeFallbackTimer)
       this.closeFallbackTimer = null
     }
+    this.floating = null
     if (!this.isOpen && !this.overridingMainMute) return
     this.isOpen = false
     // Resync the main video to the persisted truth (PiP may have changed it).
