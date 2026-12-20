@@ -3713,6 +3713,9 @@
                     </div>
                     <div class="stream-info-row stream-info-row--meta">
                       {@render platformLabel()}
+                      {#if platform && (playback.game || playback.viewCount > 0 || playback.createdAt)}<span
+                          class="stream-info-dot">·</span
+                        >{/if}
                       {#if playback.game}<span class="stream-info-game">{playback.game}</span>{/if}
                       {#if playback.game && (playback.viewCount > 0 || playback.createdAt)}<span class="stream-info-dot"
                           >·</span
@@ -3755,8 +3758,9 @@
                     </div>
                     <div class="stream-info-row stream-info-row--meta">
                       {@render platformLabel()}
+                      {#if platform && activeStatus.game}<span class="stream-info-dot">·</span>{/if}
                       {#if activeStatus.game}<span class="stream-info-game">{activeStatus.game}</span>{/if}
-                      <span class="stream-info-dot">·</span>
+                      {#if platform || activeStatus.game}<span class="stream-info-dot">·</span>{/if}
                       <span class="stream-info-viewers">{formatCompact(activeStatus.viewers)} {t('viewers')}</span>
                       {#if !collabSessionEnded && activeStatus.collabViewers != null}
                         <span class="stream-info-dot">·</span>
