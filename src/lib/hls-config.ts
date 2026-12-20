@@ -12,7 +12,6 @@ export const BACK_BUFFER_LENGTH = 30
  * the whole segment, so hls.js measures the full download here. On a slow line
  * that exceeds its default of 10 s, and every segment would time out and start
  * over. The budget sits just above the host's own limit of 30 s (net/media.rs).
- * Playlists are small enough for the defaults.
  */
 export const FRAG_TTFB_MS = 32_000
 
@@ -44,9 +43,20 @@ export function buildHlsConfig(lowLatency: boolean): Partial<HlsConfig> {
     // in normal mode so the player has a comfortable buffer to smooth over
     // segment-load hiccups.
     liveSyncDurationCount: lowLatency ? 1 : LIVE_SYNC_DURATION_COUNT_DEFAULT,
-    // The policy is written COMPLETE (hls.js merges user config over its
-    // defaults with a shallow spread): every field below mirrors the
-    // library default except the TTFB budget.
+    // Both policies are written COMPLETE (hls.js merges user config over its
+    // defaults with a shallow spread): every field below mirrors the library
+    // default except the TTFB budget of the segments and the number of error
+    // retries of the playlist. By default hls.js gives up on a playlist after
+    // three seconds without a network, while the segments get half a minute. An
+    // ended broadcast answers 404, which is never retried.
+    playlistLoadPolicy: {
+      default: {
+        maxTimeToFirstByteMs: 10_000,
+        maxLoadTimeMs: 20_000,
+        timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
+        errorRetry: { maxNumRetry: 6, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
+      },
+    },
     fragLoadPolicy: {
       default: {
         maxTimeToFirstByteMs: FRAG_TTFB_MS,

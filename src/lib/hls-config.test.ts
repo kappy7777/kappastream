@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import Hls from 'hls.js'
 import { buildHlsConfig, LIVE_SYNC_DURATION_COUNT_DEFAULT, BACK_BUFFER_LENGTH, FRAG_TTFB_MS } from './hls-config'
 
 /*
@@ -64,6 +65,7 @@ describe('buildHlsConfig', () => {
       'fragLoadPolicy',
       'liveSyncDurationCount',
       'lowLatencyMode',
+      'playlistLoadPolicy',
       'xhrSetup',
     ])
   })
@@ -79,6 +81,17 @@ describe('buildHlsConfig', () => {
     expect(policy?.maxLoadTimeMs).toBe(120_000)
     expect(policy?.timeoutRetry).toEqual({ maxNumRetry: 4, retryDelayMs: 0, maxRetryDelayMs: 0 })
     expect(policy?.errorRetry).toEqual({ maxNumRetry: 6, retryDelayMs: 1000, maxRetryDelayMs: 8000 })
+  })
+
+  it('retries a playlist as long as a segment, and is otherwise the library default', () => {
+    const { playlistLoadPolicy, fragLoadPolicy } = buildHlsConfig(false)
+    expect(playlistLoadPolicy?.default.errorRetry).toEqual(fragLoadPolicy?.default.errorRetry)
+    expect(playlistLoadPolicy).toEqual({
+      default: {
+        ...Hls.DefaultConfig.playlistLoadPolicy.default,
+        errorRetry: { ...Hls.DefaultConfig.playlistLoadPolicy.default.errorRetry, maxNumRetry: 6 },
+      },
+    })
   })
 
   it('requests every address from the host', () => {
