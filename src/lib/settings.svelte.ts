@@ -598,7 +598,7 @@ function readKickEnabled(): boolean {
 }
 
 function readPlatformRings(): boolean {
-  return safeRead(STORAGE_KEYS.platformRings) !== 'false'
+  return safeRead(STORAGE_KEYS.platformRings) === 'true'
 }
 
 function readMvStatusBarHidden(): boolean {

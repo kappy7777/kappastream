@@ -1,7 +1,6 @@
-// How a channel's platform shows: a label in the status bars and, unless turned
-// off, a coloured ring around its avatar (`data-platform`, styled in app.css).
-// Both only while Kick is on; with a single platform there is nothing to tell
-// apart.
+// How a channel's platform shows: a label in the status bars and, if turned on,
+// a coloured ring around its avatar (`data-platform`, styled in app.css). Both
+// only while Kick is on; with a single platform there is nothing to tell apart.
 
 import { platformOf, type Platform } from './channel-name'
 import { settings } from './settings.svelte.ts'
