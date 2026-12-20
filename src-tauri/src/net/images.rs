@@ -306,7 +306,25 @@ fn respond(status: StatusCode, bitmap: Option<Bitmap>) -> Response<Cow<'static, 
     builder.body(Cow::from(body)).expect("static headers")
 }
 
+/// While the page still loaded pictures itself, WebKit kept them on disk, the
+/// names of watched channels in their addresses. It adds none any more, so
+/// nothing would ever push the old ones out.
+#[cfg(target_os = "linux")]
+fn old_cache_cleanup() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    use tauri::Manager;
+    tauri::plugin::Builder::new("old-picture-cache")
+        .setup(|app, _api| {
+            if let Ok(profile) = app.path().app_local_data_dir() {
+                let _ = std::fs::remove_dir_all(profile.join("WebKitCache"));
+            }
+            Ok(())
+        })
+        .build()
+}
+
 pub(super) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(old_cache_cleanup());
     builder.register_asynchronous_uri_scheme_protocol("ksimg", |_, request, responder| {
         let Some(picture) = Picture::parse(&request.uri().to_string()) else {
             responder.respond(respond(StatusCode::FORBIDDEN, None));
