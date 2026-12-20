@@ -121,14 +121,16 @@ export const theme: ArtTheme = {
           ]),
         )
       let b = '',
-        e = ''
+        e = '',
+        rank = 0
       const n = rows.filter((r) => r.live).length
-      rows.forEach((r, i) => {
+      rows.forEach((r) => {
         const y = r.y + r.h - 4.5
         b += rect(8, y, w - 18, 2.4, '#a7a1c4', 'opacity=".07" rx="1.2"')
         if (r.active) b += rect(0, r.y, w - 2, r.h, 'url(#pea)')
         if (r.live) {
-          const q = Math.max(0.08, Math.pow(1 - i / n, 1.5))
+          // Counted among the live ones, which need not come first in the list.
+          const q = Math.max(0.08, Math.pow(1 - rank++ / n, 1.5))
           const st = `background:repeating-linear-gradient(90deg,transparent 0 4px,#0c0918 4px 5.5px),linear-gradient(90deg,${M},${V} 55%,${C});background-size:auto,${w - 18}px 100%;border-radius:1.2px`
           e += box(
             8,

@@ -70,10 +70,13 @@ const iconRail = layout({
   },
   stage: { x: 56, y: 43, w: 1023, h: 516 },
 })
+/** Favorites in an order of one's own, where live ones can follow offline ones. */
+const byHand = layout()
+byHand.side!.rows = [row(0, 45, false), row(45, 45, false), row(90, 61, true), row(151, 61, true, true)]
 const bare = layout({ side: null, chat: null, status: null, title: null })
 const idle = layout({ playing: false })
 
-const LAYOUTS: Record<string, ThemeLayout> = { full: layout(), icons: iconRail, bare, idle }
+const LAYOUTS: Record<string, ThemeLayout> = { full: layout(), icons: iconRail, 'hand-sorted': byHand, bare, idle }
 
 function regions(l: ThemeLayout): { stage: Box[]; back: Box[] } {
   return {
@@ -202,7 +205,7 @@ describe('scenes from drawing strings', () => {
 
       it('draws sound shapes and only cheap motion', async () => {
         const s = await scene()
-        for (const l of [layout(), iconRail, idle, layout({ side: null, chat: null, status: null })]) {
+        for (const l of [layout(), iconRail, byHand, idle, layout({ side: null, chat: null, status: null })]) {
           const art = s.draw(l)
           const shapes = partsOf(art, l)
           if (l.side) expect(shapes.length).toBeGreaterThan(0)
