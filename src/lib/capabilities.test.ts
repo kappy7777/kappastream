@@ -3,15 +3,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// Drift guards for the webview trust posture. Window capabilities: the
-// main window holds the full permission set, and the PiP window — a
-// second webview whose page renders the same app bundle — holds ONLY the
-// window APIs its code actually calls (close/destroy, sizing,
-// always-on-top, dragging, events). A permission silently added to the
-// pip capability (or the pip window creeping back into default.json)
-// widens what a compromised PiP page could reach, so the shape is pinned
-// here. Document posture: index.html (shared by both windows) pins the
-// no-referrer policy.
+// Drift guards for the webview trust posture. Window capabilities: each of
+// the two windows holds ONLY the APIs its own code calls, although both
+// render the same app bundle. A permission silently added to one of them
+// (or the pip window creeping back into default.json) widens what a
+// compromised page could reach, so both lists are pinned here. Document
+// posture: index.html (shared by both windows) pins the no-referrer policy.
 
 // (node:path resolution rather than `new URL(relative, import.meta.url)`:
 // the test environment's URL implementation does not resolve relative
@@ -73,6 +70,37 @@ describe('the main window capability (default.json)', () => {
 
   it('applies only to the main window', () => {
     expect(main.windows).toEqual(['main'])
+  })
+
+  it('grants exactly what the main window calls', () => {
+    expect([...main.permissions].sort()).toEqual(
+      [
+        'notification:allow-is-permission-granted',
+        'notification:allow-request-permission',
+        'notification:allow-notify',
+        'core:webview:allow-create-webview-window',
+        'core:window:allow-close',
+        // onCloseRequested ends in destroy(), as does a floating window that
+        // no longer answers.
+        'core:window:allow-destroy',
+        'core:window:allow-hide',
+        // The title bar's data-tauri-drag-region.
+        'core:window:allow-start-dragging',
+        'core:window:allow-start-resize-dragging',
+        'core:window:allow-minimize',
+        'core:window:allow-toggle-maximize',
+        'core:window:allow-is-maximized',
+        'core:window:allow-set-fullscreen',
+        'core:window:allow-is-fullscreen',
+        // Where the floating window may open.
+        'core:window:allow-current-monitor',
+        'core:window:allow-available-monitors',
+        'core:event:allow-emit',
+        'core:event:allow-listen',
+        'core:event:allow-unlisten',
+        'process:allow-restart',
+      ].sort(),
+    )
   })
 })
 
