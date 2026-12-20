@@ -32,8 +32,7 @@ commands plus two custom URI schemes to its WebView. The complete surface
   https with verified certificates only, no redirects (except GitHub's own
   for releases), no cookies, no referrer, the user agent of a common
   browser, time and size limits, and a fixed list of hosts. A proxy from
-  the environment is used for all of it, on Windows and macOS also one from
-  the system settings.
+  the environment or the system settings is used for all of it.
   - `gql_fetch` (Twitch) posts to `gql.twitch.tv` only, with Twitch's
     public web Client-ID pinned in the binary. `kick_fetch` (Kick) takes
     the name of a route and checked parameters, never an address, and
@@ -80,7 +79,7 @@ commands plus two custom URI schemes to its WebView. The complete surface
   flatpak-sandbox check only, and the handoff itself (`launch_player`)
   refuses to spawn until an `mpv` binary answers `--version`. That player
   runs on after kappastream is closed, so it is the one case where video
-  does not pass through the network module.
+  does not pass through the network module. It is given the same proxy.
 - **Embedded mpv engine** (`mpv_*`, when the `mpv-embed` Cargo feature is
   compiled in, the default on Linux and Windows; macOS builds contain no
   mpv code) — libmpv renders video into a native surface. The URL handed

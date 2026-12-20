@@ -9,7 +9,7 @@
 //!
 //! **Tunnels**, for streamlink: `CONNECT <host>:443`. The encryption stays
 //! between streamlink and the server; what is decided here is where it may
-//! connect to, and a proxy from the environment is used.
+//! connect to and through which proxy.
 //!
 //! Other programs on this computer can reach the port too, so nothing happens
 //! without a secret made up at every start, one for each side.
@@ -30,7 +30,7 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode, Uri};
 use hyper_util::client::legacy::connect::proxy::{SocksV5, Tunnel};
 use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::client::proxy::matcher::{Intercept, Matcher};
+use hyper_util::client::proxy::matcher::Intercept;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
@@ -38,7 +38,7 @@ use tokio::time::timeout;
 use tower_service::Service;
 use url::Url;
 
-use super::{client, hosts, media, playlist};
+use super::{client, hosts, media, playlist, proxy};
 
 /// Four tiles, the player and their overlapping segment requests stay far
 /// below this.
@@ -118,8 +118,9 @@ pub(crate) fn mpv_options() -> [(&'static str, String); 3] {
 /// Send everything streamlink fetches through the gateway. A proxy in
 /// streamlink's own configuration still wins over this.
 pub(crate) fn route_streamlink(cmd: &mut std::process::Command) {
-    if proxy_for("twitch.tv").is_some_and(|proxy| !is_dialable(&proxy)) {
+    if proxy::for_host("twitch.tv").is_some_and(|proxy| !is_dialable(&proxy)) {
         // Better a streamlink without a host list than one past the proxy.
+        proxy::pass_on(cmd);
         return;
     }
     let gateway = gateway();
@@ -348,15 +349,6 @@ fn tunnel_host(uri: &Uri) -> Option<String> {
     hosts::is_streamlink(&host).then_some(host)
 }
 
-fn https(host: &str) -> Option<Uri> {
-    format!("https://{host}:443").parse().ok()
-}
-
-/// The proxy the HTTP clients would take to this host.
-fn proxy_for(host: &str) -> Option<Intercept> {
-    Matcher::from_system().intercept(&https(host)?)
-}
-
 fn is_dialable(proxy: &Intercept) -> bool {
     matches!(
         proxy.uri().scheme_str(),
@@ -366,13 +358,18 @@ fn is_dialable(proxy: &Intercept) -> bool {
 
 /// Connect the way the HTTP clients do, through the configured proxy if any.
 async fn dial(host: &str) -> Result<TokioIo<TcpStream>, String> {
-    let target = https(host).ok_or("not a host")?;
+    let target: Uri = format!("https://{host}:443")
+        .parse()
+        .map_err(|_| "not a host")?;
     let mut direct = HttpConnector::new();
     direct.enforce_http(false);
     direct.set_connect_timeout(Some(client::CONNECT_TIMEOUT));
-    let Some(proxy) = proxy_for(host) else {
+    let Some(proxy) = proxy::for_host(host) else {
         return direct.call(target).await.map_err(|e| e.to_string());
     };
+    if !is_dialable(&proxy) {
+        return Err("no way through a proxy of this kind".to_string());
+    }
     let uri = proxy.uri().clone();
     let connecting = async {
         if uri.scheme_str() == Some("http") {
@@ -472,6 +469,75 @@ mod tests {
             let head = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n{auth}");
             assert_eq!(status_of(&head), status, "{head}");
         }
+    }
+
+    /// On a made-up KDE desktop whose proxy is a socket of this test.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn clients_and_tunnels_take_the_proxy_of_the_desktop() {
+        use std::io::Read;
+
+        let test = "net::gateway::tests::clients_and_tunnels_take_the_proxy_of_the_desktop";
+        let config = std::env::temp_dir().join(format!("kappastream-{}", secret()));
+        let env = [
+            ("KDE_FULL_SESSION", "true"),
+            ("XDG_CURRENT_DESKTOP", "KDE"),
+            ("XDG_CONFIG_HOME", config.to_str().unwrap()),
+        ];
+        if !crate::net::tests::in_own_env(test, &env) {
+            std::fs::remove_dir_all(config).unwrap();
+            return;
+        }
+
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let config = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
+        std::fs::create_dir(&config).unwrap();
+        let settings = format!(
+            "[Proxy Settings]\nProxyType=1\nhttpsProxy=http://127.0.0.1 {port}\nNoProxyFor=.live-video.net\n"
+        );
+        std::fs::write(config.join("kioslaverc"), settings).unwrap();
+        let Some(proxy) = proxy::for_host("gql.twitch.tv") else {
+            // This machine's GIO has no module that reads KDE's settings.
+            return;
+        };
+        assert_eq!(proxy.uri(), &*format!("http://127.0.0.1:{port}/"));
+        assert!(proxy::for_host("video.live-video.net").is_none());
+
+        // It writes down what it is asked for and hangs up.
+        let (tell, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut head = [0; 1024];
+                let read = stream.read(&mut head).unwrap_or(0);
+                let head = String::from_utf8_lossy(&head[..read]);
+                let _ = tell.send(head.lines().next().unwrap_or_default().to_string());
+            }
+        });
+        let asked = || asked.recv_timeout(Duration::from_secs(10)).unwrap();
+
+        let request = client::twitch().get("https://gql.twitch.tv/").send();
+        assert!(tauri::async_runtime::block_on(request).is_err());
+        assert_eq!(asked(), "CONNECT gql.twitch.tv:443 HTTP/1.1");
+
+        let target = "usher.ttvnw.net:443";
+        let auth = "Proxy-Authorization: Basic {tunnel}";
+        let head = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n{auth}");
+        assert_eq!(status_of(&head), "502");
+        assert_eq!(asked(), "CONNECT usher.ttvnw.net:443 HTTP/1.1");
+
+        let mut player = std::process::Command::new("true");
+        proxy::pass_on(&mut player);
+        let given = player.get_envs().find(|(name, _)| *name == "HTTPS_PROXY");
+        assert_eq!(
+            given.unwrap().1.unwrap(),
+            &*format!("http://127.0.0.1:{port}")
+        );
+
+        // One from the environment wins.
+        std::env::set_var("all_proxy", "http://127.0.0.2:1");
+        let proxy = proxy::for_host("gql.twitch.tv").unwrap();
+        assert_eq!(proxy.uri(), "http://127.0.0.2:1/");
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! |---|---|
 //! | [`hosts`] | which hosts may be reached, and by whom |
 //! | [`client`] | the HTTP clients and the rules they share |
-//! | [`proxy`] | what a proxy from outside must not do |
+//! | [`proxy`] | which proxy a connection takes |
 //! | [`twitch`], [`kick`], [`emotes`] | data |
 //! | [`images`] | every picture on the page |
 //! | [`media`] | video for the page |
@@ -15,7 +15,8 @@
 //! | [`updates`] | the update check and download |
 //!
 //! Two things are out of its hands: the external player, which has to keep
-//! running after the app is closed, and links opened in the browser.
+//! running after the app is closed and is only told the proxy, and links opened
+//! in the browser.
 
 mod client;
 pub mod emotes;
@@ -35,6 +36,7 @@ pub mod updates;
 pub(crate) use gateway::route_streamlink;
 #[cfg(mpv_engine)]
 pub(crate) use gateway::{mpv_options, video_url};
+pub(crate) use proxy::pass_on as pass_on_proxy;
 pub use proxy::prepare_env;
 
 /// Register the page's two schemes and the clean-up of its websockets.

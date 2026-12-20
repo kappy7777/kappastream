@@ -64,12 +64,11 @@ serde = { version = "1.0", features = ["derive"] }
 # root to deserialize `plugins.updater` (and other plugin config) at build time.
 serde_json = "1"
 log = "0.4"
-tokio = { version = "1", features = ["io-util", "net", "process", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "net", "process", "rt-multi-thread", "sync", "time"] }
 # Everything below up to tokio-tungstenite is for src/net, which owns all
 # network code. http2 is for Kick, which refuses HTTP/1.1 from anything that
 # presents itself as a browser, and for hosts that serve many small files; socks
-# is for a proxy of that kind, taken from the environment or (Windows, macOS) the
-# system settings.
+# is for a proxy of that kind.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2", "gzip", "socks", "system-proxy"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # The local gateway for mpv and streamlink: reqwest's own building blocks, used
@@ -137,8 +136,8 @@ gdkx11-sys = { version = "0.18", optional = true }
 # mpv-embed only: pin LC_NUMERIC back to "C" before creating the libmpv core
 # (see pin_c_numeric_locale in src/mpv/mod.rs).
 libc = { version = "0.2", optional = true }
-# Keeps the web view off any proxy (src/net/proxy.rs), and with mpv-embed builds
-# the surface below the page.
+# The proxy from the desktop's settings, which GIO knows (src/net/proxy.rs), and
+# with mpv-embed the surface below the page.
 webkit2gtk = { version = "2.0", features = ["v2_32"] }
 # The D-Bus client behind the sleep inhibitor (keep_awake.rs) and, with
 # mpv-embed, the MPRIS service that puts the native engine on the desktop's

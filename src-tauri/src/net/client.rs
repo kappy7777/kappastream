@@ -6,7 +6,7 @@
 //!   (the release check has a list of its own for GitHub's)
 //! - no cookies, no referrer, and one ordinary browser identity
 //! - connecting is bounded, so a dead route fails instead of hanging
-//! - a proxy set in the environment is used
+//! - a proxy is used where one is set, see [`super::proxy`]
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -14,7 +14,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use reqwest::{Client, ClientBuilder};
 
-use super::hosts;
+use super::{hosts, proxy};
 
 // An app-identifying User-Agent such as "Kappastream/<ver>" is a single-rule
 // block target: gql.twitch.tv is Twitch's unofficial internal endpoint, and one
@@ -36,7 +36,7 @@ const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) \
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn rules(builder: ClientBuilder) -> ClientBuilder {
-    builder
+    proxy::follow(builder)
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .referer(false)

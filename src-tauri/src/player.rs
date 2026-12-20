@@ -226,6 +226,7 @@ pub async fn launch_player(
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     crate::env_spawn::configure(cmd.as_std_mut(), None);
+    crate::net::pass_on_proxy(cmd.as_std_mut());
     // Detach so streamlink+mpv survive this app (no kill_on_drop). On Windows
     // this also suppresses the console window and isolates the child from the
     // parent's control signals; on Unix dropping the handle already reparents
