@@ -470,7 +470,7 @@ fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
             // stops script-directory autoloading — so they are switched off
             // too. Every scripting-subsystem name here is set tolerantly:
             // mpv registers load-scripts when any of lua, javascript or
-            // cplugins is compiled in and the other five only under lua,
+            // cplugins is compiled in and the others only under lua,
             // so a no-scripting libmpv (the flatpak bundles one: all three
             // off) has neither the scripts nor the options — and such a
             // build can neither autoload nor run a script in the first
@@ -484,6 +484,15 @@ fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
             let _ = init.set_property("load-stats-overlay", false);
             let _ = init.set_property("load-osd-console", false);
             let _ = init.set_property("load-console", false);
+            for builtin in [
+                "load-select",
+                "load-positioning",
+                "load-commands",
+                "load-context-menu",
+            ] {
+                let _ = init.set_property(builtin, false);
+            }
+            let _ = init.set_property("load-auto-profiles", "no");
             // The render signal runs on the GTK main thread (WebKitGTK's UI
             // thread, also where every sync invoke lands). mpv_render_context_
             // render() blocks until a frame's target display time unless this
