@@ -231,7 +231,10 @@ fn failed(quality: String, stdout: &str, stderr: &str, code: Option<i32>) -> Res
     let output = format!("{stderr} {stdout}").trim().to_string();
     let error = match code {
         _ if include_detail() && !output.is_empty() => output.chars().take(500).collect(),
-        Some(code) => format!("streamlink exited with code {code}"),
+        Some(code) => match reason(&output) {
+            Some(reason) => format!("streamlink exited with code {code} ({reason})"),
+            None => format!("streamlink exited with code {code}"),
+        },
         None => "streamlink exited unexpectedly".to_string(),
     };
     ResolveResponse {
@@ -242,6 +245,30 @@ fn failed(quality: String, stdout: &str, stderr: &str, code: Option<i32>) -> Res
         unavailable: is_unavailable(&output),
         error: Some(error),
     }
+}
+
+/// Why streamlink gave up, without the addresses and paths its output can hold.
+fn reason(output: &str) -> Option<String> {
+    if let Some(status) = http_status(output) {
+        return Some(format!("the server answered with HTTP {status}"));
+    }
+    if output.contains("Unable to open URL") {
+        return Some("no connection to the server".to_string());
+    }
+    let line = output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("error: "))?;
+    let is_plain = !line.contains(['/', '\\', '=']);
+    is_plain.then(|| line.trim_end_matches(':').chars().take(120).collect())
+}
+
+/// The status in Python's "403 Client Error: Forbidden for url: …".
+fn http_status(output: &str) -> Option<&str> {
+    let end = output
+        .find(" Client Error")
+        .or_else(|| output.find(" Server Error"))?;
+    let status = output.get(end.checked_sub(3)?..end)?;
+    status.bytes().all(|b| b.is_ascii_digit()).then_some(status)
 }
 
 /// Arguments every streamlink run takes.
@@ -957,6 +984,40 @@ mod tests {
             killed.error.as_deref(),
             Some("streamlink exited unexpectedly")
         );
+    }
+
+    #[test]
+    fn a_failure_names_its_reason_but_no_address() {
+        // What streamlink 8.6 prints, shortened.
+        let refused = "error: Error while querying Kick API: 403 Client Error: Forbidden for \
+            url: https://kick.com/api/v2/channels/somechannel/livestream";
+        let busy = "error: Unable to open URL: https://gql.twitch.tv/gql (503 Server Error: \
+            Service Unavailable for url: https://gql.twitch.tv/gql)";
+        let no_way = "error: Unable to open URL: https://gql.twitch.tv/gql (HTTPSConnectionPool(\
+            host='gql.twitch.tv', port=443): Max retries exceeded (Caused by ProxyError(\
+            'Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway'))))";
+        let not_json = "error: Unable to validate response text: ValidationError:\n  Unable to \
+            parse JSON: Expecting value: line 1 column 1 (char 0) ('<html></html>')";
+        for (output, expected) in [
+            (refused, Some("the server answered with HTTP 403")),
+            (busy, Some("the server answered with HTTP 503")),
+            (no_way, Some("no connection to the server")),
+            (
+                not_json,
+                Some("Unable to validate response text: ValidationError"),
+            ),
+            (
+                "error: Error: failed integrity check\n",
+                Some("Error: failed integrity check"),
+            ),
+            ("error: broken https://usher.example/a.m3u8?sig=1", None),
+            (r"error: cannot read C:\Users\me\streamlink", None),
+            ("error: token=abc", None),
+            ("é Client Error", None),
+            ("", None),
+        ] {
+            assert_eq!(reason(output).as_deref(), expected, "{output}");
+        }
     }
 
     #[test]
