@@ -318,9 +318,13 @@ describe('channel data: search on both platforms', () => {
 
   it('leaves Kick out while it is off or the query is too short', async () => {
     host.gql = () => twitchAnswer
-    await data.searchAllChannels('c')
+    host.kick = () => kickAnswer
+    expect((await data.searchAllChannels('ch')).failed).toEqual([])
     settings.kickEnabled = false
     await data.searchAllChannels('chan')
     expect(host.requests).toEqual([])
+    settings.kickEnabled = true
+    await data.searchAllChannels('cha')
+    expect(host.requests).toHaveLength(1)
   })
 })

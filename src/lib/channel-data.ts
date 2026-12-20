@@ -83,7 +83,7 @@ export async function fetchCategoryStreams(
 }
 
 // Kick answers shorter queries with an error.
-const KICK_SEARCH_MIN = 2
+const KICK_SEARCH_MIN = 3
 const KICK_SEARCH_MAX = 8
 
 export interface ChannelSearch {
