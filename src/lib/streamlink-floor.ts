@@ -10,9 +10,12 @@
 // against.
 
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { platformOf } from './channel-name'
 import { t } from './i18n/index.svelte'
 
 export const MIN_STREAMLINK_VERSION = '6.0.0'
+/** Kick arrived with 6.8 and its clip addresses with 7.2. Ubuntu 24.04 has 6.6. */
+export const MIN_STREAMLINK_VERSION_KICK = '7.2.0'
 
 let installed: string | null = null
 
@@ -28,9 +31,12 @@ export function compareVersion(a: string, b: string): number {
   return 0
 }
 
-export function belowStreamlinkFloor(version: string | null | undefined): boolean {
+export function belowStreamlinkFloor(
+  version: string | null | undefined,
+  floor: string = MIN_STREAMLINK_VERSION,
+): boolean {
   if (!version) return false
-  return compareVersion(version, MIN_STREAMLINK_VERSION) < 0
+  return compareVersion(version, floor) < 0
 }
 
 /** The installed streamlink's reported version, or null when unknown. */
@@ -53,9 +59,8 @@ export async function initStreamlinkVersion(): Promise<void> {
   }
 }
 
-/** The hint line for a resolve failure, or null when it does not apply. */
-export function streamlinkFloorHint(version: string | null | undefined): string | null {
-  return belowStreamlinkFloor(version)
-    ? t('player_streamlinkOld', { version: version!, min: MIN_STREAMLINK_VERSION })
-    : null
+/** The hint line when this channel, VOD or clip failed to resolve, or null when it does not apply. */
+export function streamlinkFloorHint(version: string | null | undefined, key: string): string | null {
+  const min = platformOf(key) === 'kick' ? MIN_STREAMLINK_VERSION_KICK : MIN_STREAMLINK_VERSION
+  return belowStreamlinkFloor(version, min) ? t('player_streamlinkOld', { version: version!, min }) : null
 }

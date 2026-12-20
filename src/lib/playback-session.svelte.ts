@@ -75,7 +75,7 @@ export async function resolveLiveStream(channel: string, q: string, lowLatency: 
     const base = raw.error ?? 'unknown resolve error'
     // An old streamlink explains most resolve failures; an unavailable
     // stream has its own (accurate) message, so it stays undecorated.
-    const hint = unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion())
+    const hint = unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion(), channel)
     return {
       ok: false,
       offline: false,

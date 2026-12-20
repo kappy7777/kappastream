@@ -2462,7 +2462,7 @@
         }
       }
       const base = raw.error ?? 'failed to load video'
-      const hint = raw.offline || raw.unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion())
+      const hint = raw.offline || raw.unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion(), videoId)
       failLookup(hint ? `${base}\n${hint}` : base)
       return true
     }
@@ -2613,7 +2613,7 @@
     if (token !== loadToken) return
     if (!raw.ok || !raw.url) {
       const base = raw.error ?? 'failed to load clip'
-      const hint = raw.offline || raw.unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion())
+      const hint = raw.offline || raw.unavailable ? null : streamlinkFloorHint(installedStreamlinkVersion(), clip.slug)
       failLookup(hint ? `${base}\n${hint}` : base)
       return
     }
