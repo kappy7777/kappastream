@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use serde::Serialize;
 
 use crate::resolve::{
-    clip_target, is_quality_valid, live_target, select_binary_path, streamlink_bin,
+    base_args, clip_target, is_quality_valid, live_target, select_binary_path, streamlink_bin,
     streamlink_missing_message, vod_target,
 };
 
@@ -219,7 +219,7 @@ pub async fn launch_player(
     } else if low {
         cmd.arg("--twitch-low-latency");
     }
-    cmd.args(target.base_args())
+    cmd.args(base_args().await)
         .arg(&target.url)
         .arg(&q)
         .stdin(Stdio::null())

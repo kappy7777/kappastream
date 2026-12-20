@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::Serialize;
+use tokio::sync::OnceCell;
 
 use crate::net::{hosts, kick};
 
@@ -243,6 +244,27 @@ fn failed(quality: String, stdout: &str, stderr: &str, code: Option<i32>) -> Res
     }
 }
 
+/// Arguments every streamlink run takes.
+pub(crate) async fn base_args() -> Vec<String> {
+    base_args_for(streamlink_version().await.ok().flatten().as_deref())
+}
+
+fn base_args_for(version: Option<&str>) -> Vec<String> {
+    let mut args = vec![
+        "--loglevel=error".to_string(),
+        // It would ask a host that is not needed for anything here.
+        "--auto-version-check=no".to_string(),
+    ];
+    // Since 6.0 streamlink starts a local Chromium when Twitch or Kick refuse
+    // it, and that browser connects wherever it wants. Older versions have
+    // neither the browser nor the option, and exit on one they do not know.
+    let major = version.and_then(|v| v.split('.').next()?.parse::<u32>().ok());
+    if major.is_none_or(|major| major >= 6) {
+        args.push("--webbrowser=no".to_string());
+    }
+    args
+}
+
 /// What streamlink is pointed at.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Target {
@@ -257,21 +279,6 @@ impl Target {
 
     fn kick(url: String) -> Self {
         Self { url, kick: true }
-    }
-
-    /// Arguments every streamlink run on this target takes.
-    pub(crate) fn base_args(&self) -> Vec<String> {
-        let mut args = vec![
-            "--loglevel=error".to_string(),
-            // It would ask a host that is not needed for anything here.
-            "--auto-version-check=no".to_string(),
-        ];
-        if self.kick {
-            // The plugin would otherwise start a local Chromium when Kick
-            // answers with a challenge page.
-            args.push("--webbrowser=no".to_string());
-        }
-        args
     }
 
     fn live_host_ok(&self) -> fn(&str) -> bool {
@@ -333,7 +340,7 @@ async fn run_streamlink(
     quality: &str,
     low_latency: bool,
 ) -> Result<String, StreamlinkError> {
-    let mut args = target.base_args();
+    let mut args = base_args().await;
     // Twitch low-latency mode: requests the short-segment LL-HLS playlist so
     // the player can chase the live edge (~5-8s vs the usual 15-30s). Paired
     // with hls.js lowLatencyMode + liveSyncDurationCount in the frontend.
@@ -441,24 +448,18 @@ pub(crate) fn parse_streamlink_version(stdout: &str) -> Option<String> {
     Some(core)
 }
 
-/// Whether streamlink is installed and discoverable, plus the compile-time
-/// platform so the welcome screen can show the right install command.
-///
-/// Reuses `streamlink_bin` — the SAME binary discovery every resolve uses (env
-/// override → macOS absolute candidates → bare PATH fallback) — so a "present"
-/// result here guarantees the subsequent `resolve_stream` will spawn it too.
-/// Probed with `streamlink --version` under the SAME env whitelist a real
-/// resolve uses (`env_spawn::configure` + `hide_console`), so AppImage PATH
-/// handling and Windows console-suppression match exactly. On any non-NotFound
-/// spawn error we assume present (don't nag on a weird-but-working install).
-/// NOT gated behind the `updater` Cargo feature — AUR builds compile the
-/// updater out but AUR users still update via pacman and still get the welcome
-/// screen on first install.
-#[tauri::command]
-pub async fn streamlink_status() -> StreamlinkStatus {
-    let bin = streamlink_bin();
-    let platform = std::env::consts::OS.to_string();
-    let mut cmd = tokio::process::Command::new(&bin);
+/// What the installed streamlink says its version is, `None` if that makes no
+/// sense, an error if it does not start. Asked once, at the start of the app,
+/// with `streamlink --version` under the SAME env whitelist a real resolve uses
+/// (`env_spawn::configure` + `hide_console`), so AppImage PATH handling and
+/// Windows console-suppression match exactly.
+async fn streamlink_version() -> std::io::Result<Option<String>> {
+    static VERSION: OnceCell<Option<String>> = OnceCell::const_new();
+    VERSION.get_or_try_init(probe_streamlink).await.cloned()
+}
+
+async fn probe_streamlink() -> std::io::Result<Option<String>> {
+    let mut cmd = tokio::process::Command::new(streamlink_bin());
     cmd.arg("--version")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -468,34 +469,38 @@ pub async fn streamlink_status() -> StreamlinkStatus {
     // No-op on Unix; suppresses the flash of a console window for the probe on
     // Windows (same as every other streamlink spawn).
     crate::env_spawn::hide_console(cmd.as_std_mut());
-    match cmd.spawn() {
-        Ok(child) => {
-            // --version exits immediately; a bound keeps a wedged install
-            // from hanging the probe. Reap + read via wait_with_output so
-            // the version line is captured and the child is never orphaned.
-            let version =
-                match tokio::time::timeout(RESOLVE_TIMEOUT, child.wait_with_output()).await {
-                    Ok(Ok(output)) if output.status.success() => {
-                        parse_streamlink_version(&String::from_utf8_lossy(&output.stdout))
-                    }
-                    _ => None,
-                };
-            StreamlinkStatus {
-                present: true,
-                platform,
-                version,
+    let child = cmd.spawn()?;
+    // --version exits immediately; a bound keeps a wedged install from hanging
+    // the probe. Reap + read via wait_with_output so the version line is
+    // captured and the child is never orphaned.
+    Ok(
+        match tokio::time::timeout(RESOLVE_TIMEOUT, child.wait_with_output()).await {
+            Ok(Ok(output)) if output.status.success() => {
+                parse_streamlink_version(&String::from_utf8_lossy(&output.stdout))
             }
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => StreamlinkStatus {
-            present: false,
-            platform,
-            version: None,
+            _ => None,
         },
-        Err(_) => StreamlinkStatus {
-            present: true,
-            platform,
-            version: None,
-        },
+    )
+}
+
+/// Whether streamlink is installed and discoverable, plus the compile-time
+/// platform so the welcome screen can show the right install command.
+///
+/// Reuses `streamlink_bin` — the SAME binary discovery every resolve uses (env
+/// override → macOS absolute candidates → bare PATH fallback) — so a "present"
+/// result here guarantees the subsequent `resolve_stream` will spawn it too.
+/// On any non-NotFound spawn error we assume present (don't nag on a
+/// weird-but-working install).
+/// NOT gated behind the `updater` Cargo feature — AUR builds compile the
+/// updater out but AUR users still update via pacman and still get the welcome
+/// screen on first install.
+#[tauri::command]
+pub async fn streamlink_status() -> StreamlinkStatus {
+    let found = streamlink_version().await;
+    StreamlinkStatus {
+        present: !matches!(&found, Err(e) if e.kind() == std::io::ErrorKind::NotFound),
+        platform: std::env::consts::OS.to_string(),
+        version: found.ok().flatten(),
     }
 }
 
@@ -660,7 +665,7 @@ pub async fn stream_qualities(
     };
 
     let bin = streamlink_bin();
-    let mut args = target.base_args();
+    let mut args = base_args().await;
     if low_latency.unwrap_or(false) && !target.kick {
         args.push("--twitch-low-latency".into());
     }
@@ -685,7 +690,7 @@ pub async fn vod_qualities(video_id: String) -> Result<Vec<String>, String> {
         return Ok(Vec::new());
     };
     let bin = streamlink_bin();
-    let mut args = target.base_args();
+    let mut args = base_args().await;
     args.push("--json".into());
     args.push(target.url);
     match spawn_streamlink(&bin, args).await {
@@ -1296,17 +1301,27 @@ mod tests {
         assert!(!is_clip_slug_valid(&"a".repeat(101)));
     }
 
+    #[test]
+    fn streamlink_starts_no_browser_of_its_own() {
+        let off = "--webbrowser=no".to_string();
+        for version in [Some("6.0.0"), Some("8.6.3"), Some("10.1"), None] {
+            assert!(base_args_for(version).contains(&off), "{version:?}");
+        }
+        // These exit on an option they do not know.
+        for version in [Some("5.1.2"), Some("5.5.1")] {
+            assert!(!base_args_for(version).contains(&off), "{version:?}");
+        }
+    }
+
     const KICK_VIDEO: &str = "kick:7/01a28a1d-9fd8-79a0-a72c-17f505eb1dba";
 
     #[test]
     fn targets_follow_the_platform_of_the_id() {
         let live = live_target("somechannel").unwrap();
         assert_eq!(live.url, "https://twitch.tv/somechannel");
-        assert!(!live.base_args().contains(&"--webbrowser=no".to_string()));
 
         let live = live_target("kick:some-channel").unwrap();
         assert_eq!(live.url, "https://kick.com/some-channel");
-        assert!(live.base_args().contains(&"--webbrowser=no".to_string()));
 
         assert_eq!(
             clip_target("QuietBraveLlama-pT4vXR2bWHn7fKqz").unwrap().url,
