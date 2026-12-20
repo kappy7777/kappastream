@@ -37,7 +37,7 @@ enum Picture {
     Thumbnail(u64),
     /// A past broadcast's preview; the token is part of its address.
     Video {
-        uuid: String,
+        id: String,
         frame: u64,
         token: String,
     },
@@ -67,14 +67,14 @@ impl Picture {
             }
             "video" => {
                 let mut parts = name.split('/');
-                let (uuid, frame, token) = (parts.next()?, parts.next()?, parts.next()?);
+                let (id, frame, token) = (parts.next()?, parts.next()?, parts.next()?);
                 let valid = parts.next().is_none()
-                    && super::kick::is_uuid(uuid)
+                    && super::kick::is_uuid(id)
                     && frame.bytes().all(|b| b.is_ascii_digit())
                     && is_token(token);
                 valid.then_some(())?;
                 Some(Self::Video {
-                    uuid: uuid.to_string(),
+                    id: id.to_string(),
                     frame: frame.parse().ok()?,
                     token: token.to_string(),
                 })
@@ -90,8 +90,8 @@ impl Picture {
             Self::Thumbnail(id) => {
                 format!("https://web.kick.com/api/v1/channels/{id}/thumbnail.jpeg?height=360")
             }
-            Self::Video { uuid, frame, token } => format!(
-                "https://web.kick.com/api/v1/videos/{uuid}/thumbnails/{frame}.jpeg?cwt={token}"
+            Self::Video { id, frame, token } => format!(
+                "https://web.kick.com/api/v1/videos/{id}/thumbnails/{frame}.jpeg?cwt={token}"
             ),
             Self::Badge(file) => format!("https://ext.cdn.kick.com/chat/badges/{file}"),
         }
@@ -375,17 +375,17 @@ mod tests {
 
     #[test]
     fn a_video_preview_keeps_its_token() {
-        let uuid = "01a28a35-7568-7db0-93c8-944913ed3198";
+        let id = "01a28a35-7568-7db0-93c8-944913ed3198";
         assert_eq!(
             address(&format!(
-                "ksimg://localhost/kick/video/{uuid}/11805000/0oRD-_x"
+                "ksimg://localhost/kick/video/{id}/11805000/0oRD-_x"
             )),
             Some(format!(
-                "https://web.kick.com/api/v1/videos/{uuid}/thumbnails/11805000.jpeg?cwt=0oRD-_x"
+                "https://web.kick.com/api/v1/videos/{id}/thumbnails/11805000.jpeg?cwt=0oRD-_x"
             ))
         );
         for rest in ["", "/1", "/1/", "/1/a&b", "/1/a/b", "/x/a", "//a"] {
-            let uri = format!("ksimg://localhost/kick/video/{uuid}{rest}");
+            let uri = format!("ksimg://localhost/kick/video/{id}{rest}");
             assert_eq!(address(&uri), None, "{uri}");
         }
     }

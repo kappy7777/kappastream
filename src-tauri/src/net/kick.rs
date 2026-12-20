@@ -65,17 +65,17 @@ pub(crate) fn is_kick_key(key: &str) -> bool {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct VideoRef<'a> {
     pub channel_id: u64,
-    pub uuid: &'a str,
+    pub id: &'a str,
 }
 
 /// `kick:<channel id>/<uuid>` → its parts.
 pub(crate) fn video_ref(key: &str) -> Option<VideoRef<'_>> {
-    let (channel, uuid) = key.strip_prefix(KEY_PREFIX)?.split_once('/')?;
-    if !is_uuid(uuid) || !channel.bytes().all(|b| b.is_ascii_digit()) {
+    let (channel, id) = key.strip_prefix(KEY_PREFIX)?.split_once('/')?;
+    if !is_uuid(id) || !channel.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let channel_id = channel.parse().ok().filter(|&id| id > 0)?;
-    Some(VideoRef { channel_id, uuid })
+    Some(VideoRef { channel_id, id })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -130,7 +130,7 @@ pub enum KickRequest {
     /// One past broadcast, including its playlist address.
     Video {
         channel_id: u64,
-        uuid: String,
+        id: String,
     },
     Clips {
         slug: String,
@@ -194,10 +194,10 @@ impl KickRequest {
             Self::Videos { channel_id } => {
                 url_with(format!("{WEB}/api/v1/channels/{channel_id}/videos"), &[])
             }
-            Self::Video { channel_id, uuid } => {
-                is_uuid(uuid).then_some(())?;
+            Self::Video { channel_id, id } => {
+                is_uuid(id).then_some(())?;
                 url_with(
-                    format!("{WEB}/api/v1/channels/{channel_id}/videos/{uuid}"),
+                    format!("{WEB}/api/v1/channels/{channel_id}/videos/{id}"),
                     &[],
                 )
             }
@@ -348,7 +348,7 @@ async fn lookup(request: KickRequest) -> Result<serde_json::Value, String> {
 pub(crate) async fn video_master(video: &VideoRef<'_>) -> Result<url::Url, String> {
     let body = lookup(KickRequest::Video {
         channel_id: video.channel_id,
-        uuid: video.uuid.to_string(),
+        id: video.id.to_string(),
     })
     .await?;
     body["data"]["recording_url"]
@@ -461,7 +461,7 @@ mod tests {
     fn video_keys_split_into_channel_id_and_uuid() {
         let key = format!("kick:62924790/{UUID}");
         let video = video_ref(&key).unwrap();
-        assert_eq!((video.channel_id, video.uuid), (62_924_790, UUID));
+        assert_eq!((video.channel_id, video.id), (62_924_790, UUID));
         for bad in [
             "2612345678".to_string(),
             format!("kick:/{UUID}"),
@@ -521,6 +521,10 @@ mod tests {
                 "https://web.kick.com/api/v1/livestreams?limit=100&sort=viewer_count_desc&after=eyJvIjoxMDB9%3D",
             ),
             (
+                r#"{"route":"video","channelId":7,"id":"01a28a35-7568-7db0-93c8-944913ed3198"}"#,
+                "https://web.kick.com/api/v1/channels/7/videos/01a28a35-7568-7db0-93c8-944913ed3198",
+            ),
+            (
                 r#"{"route":"search","query":" a&b=c "}"#,
                 "https://kick.com/api/search?searched_word=a%26b%3Dc",
             ),
@@ -542,7 +546,7 @@ mod tests {
         for request in [
             r#"{"route":"channel","slug":"../../x"}"#,
             r#"{"route":"chatroom","slug":"A"}"#,
-            r#"{"route":"video","channelId":1,"uuid":"x"}"#,
+            r#"{"route":"video","channelId":1,"id":"x"}"#,
             r#"{"route":"clip","id":"clip_a/b"}"#,
             r#"{"route":"search","query":"   "}"#,
             r#"{"route":"messages","channelId":1,"startTime":0}"#,

@@ -34,7 +34,7 @@ type KickRequest =
   | { route: 'channel'; slug: string }
   | { route: 'chatroom'; slug: string }
   | { route: 'videos'; channelId: number }
-  | { route: 'video'; channelId: number; uuid: string }
+  | { route: 'video'; channelId: number; id: string }
   | { route: 'clips'; slug: string; sort: 'view' | 'date'; period: 'all' | 'week'; cursor?: string }
   | { route: 'clip'; id: string }
   | { route: 'livestreams'; limit: number; categoryId?: number; after?: string }
@@ -650,16 +650,16 @@ export const HISTORY_WINDOW_S = 5
 const videoStarts = new Map<string, Promise<number>>()
 
 /** Start (unix seconds) of the broadcast behind a VOD key. */
-function videoStart(channelId: number, uuid: string): Promise<number> {
-  const known = videoStarts.get(uuid)
+function videoStart(channelId: number, id: string): Promise<number> {
+  const known = videoStarts.get(id)
   if (known) return known
-  const start = kickRequest<{ data?: RawVideo | null }>({ route: 'video', channelId, uuid }).then((body) => {
+  const start = kickRequest<{ data?: RawVideo | null }>({ route: 'video', channelId, id }).then((body) => {
     const ms = Date.parse(body.data?.start_time ?? '')
     if (!Number.isFinite(ms)) throw new Error('kick: video without a start time')
     return Math.floor(ms / 1000)
   })
-  videoStarts.set(uuid, start)
-  start.catch(() => videoStarts.delete(uuid))
+  videoStarts.set(id, start)
+  start.catch(() => videoStarts.delete(id))
   return start
 }
 
