@@ -51,9 +51,12 @@ commands plus two custom URI schemes to its WebView. The complete surface
     It listens on a random port and answers only requests that carry a
     secret made up at each start. The embedded mpv (and on Linux the
     page's player, for clips) gets its video there, and `streamlink` uses
-    it as its proxy, limited to the hosts it needs. mpv itself does not
-    verify certificates by default, so the encrypted connection ends in
-    kappastream, which does.
+    it as its proxy, limited to the hosts it needs. Older versions of mpv
+    do not verify certificates by default, so the encrypted connection ends
+    in kappastream, which does. mpv is also configured to have no other way
+    out: whatever address a manipulated playlist may name, it can only
+    ask this server for it, which refuses. (On Windows, hosts in a
+    `NO_PROXY` variable of the user's own are the exception.)
   - `update_check` and `update_install` — one GET of the project's
     `latest.json` on GitHub and, after a click, the download, whose
     minisign signature is verified before anything is installed. The

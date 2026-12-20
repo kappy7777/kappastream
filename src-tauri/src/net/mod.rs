@@ -32,26 +32,31 @@ pub mod updates;
 
 pub(crate) use gateway::route_streamlink;
 #[cfg(mpv_engine)]
-pub(crate) use gateway::video_url;
+pub(crate) use gateway::{mpv_options, video_url};
 
-/// Keep a proxy set in the environment away from our own gateway: the libraries
-/// behind mpv and `<video>` would look for 127.0.0.1 on the proxy's machine.
-/// Has to run before there is a second thread.
+/// Settle which hosts go past a proxy from the environment. Has to run before
+/// there is a second thread.
+///
+/// Our own gateway does, or what plays a `<video>` would look for 127.0.0.1 on
+/// the proxy's machine. mpv must not find any: its proxy is the gateway, and an
+/// exception would be a way around it. FFmpeg only reads the lower-case name,
+/// everything else here reads both, so the list moves to the upper-case one.
 pub fn prepare_env() {
     const PROXIES: [&str; 3] = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"];
     let is_set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    if !PROXIES
+    let mut hosts = ["no_proxy", "NO_PROXY"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok());
+    if PROXIES
         .iter()
         .any(|name| is_set(name) || is_set(&name.to_lowercase()))
     {
-        return;
+        hosts = Some(without_proxy(hosts.as_deref().unwrap_or_default()));
     }
-    let current = ["no_proxy", "NO_PROXY"]
-        .iter()
-        .find_map(|name| std::env::var(name).ok());
-    let extended = without_proxy(current.as_deref().unwrap_or_default());
-    std::env::set_var("no_proxy", &extended);
-    std::env::set_var("NO_PROXY", &extended);
+    std::env::remove_var("no_proxy");
+    if let Some(hosts) = hosts {
+        std::env::set_var("NO_PROXY", hosts);
+    }
 }
 
 fn without_proxy(current: &str) -> String {
@@ -97,6 +102,39 @@ mod tests {
         assert_eq!(without_proxy(""), "127.0.0.1");
         assert_eq!(without_proxy("localhost, .lan"), "localhost,.lan,127.0.0.1");
         assert_eq!(without_proxy("127.0.0.1,.lan"), "127.0.0.1,.lan");
+    }
+
+    /// All tests share one environment, so this one runs itself again to look
+    /// at its own.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_child_programs_find_the_exceptions_where_mpv_looks() {
+        use std::process::Command;
+
+        const LEFT: &str = "KAPPASTREAM_TEST_LEFT";
+        if let Ok(left) = std::env::var(LEFT) {
+            prepare_env();
+            assert_eq!(std::env::var_os("no_proxy"), None);
+            assert_eq!(std::env::var("NO_PROXY").unwrap(), left);
+            let mut child = Command::new("true");
+            crate::env_spawn::configure(&mut child, None);
+            let given = child.get_envs().find(|(name, _)| *name == "no_proxy");
+            assert_eq!(given.unwrap().1.unwrap(), left.as_str());
+            return;
+        }
+        for (proxy, left) in [("", ".lan"), ("http://127.0.0.1:9", ".lan,127.0.0.1")] {
+            let run = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "net::tests::only_child_programs_find_the_exceptions_where_mpv_looks",
+                ])
+                .env_clear()
+                .envs([(LEFT, left), ("https_proxy", proxy), ("no_proxy", ".lan")])
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success() && said.contains("1 passed"), "{said}");
+        }
     }
 
     fn sources(dir: &Path, found: &mut Vec<(PathBuf, String)>) {

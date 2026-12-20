@@ -3,8 +3,9 @@
 //!
 //! **Video**, for mpv and for a plain `<video>`: `GET /<secret>/<host>/<path>`
 //! is fetched by this app and passed on as it arrives. mpv never opens a
-//! connection to the outside, so it depends neither on its own certificate
-//! check (off by default) nor on which TLS library it was built with.
+//! connection to the outside ([`mpv_options`] holds it to that), so it depends
+//! neither on its own certificate check (off by default in older versions) nor
+//! on which TLS library it was built with.
 //!
 //! **Tunnels**, for streamlink: `CONNECT <host>:443`. The encryption stays
 //! between streamlink and the server; what is decided here is where it may
@@ -80,8 +81,8 @@ fn gateway() -> &'static Arc<Gateway> {
     })
 }
 
-/// Where a page finds the gateway, for its content policy.
-#[cfg(target_os = "linux")]
+/// Where a page finds the gateway, for its content policy, and mpv its proxy.
+#[cfg(any(mpv_engine, target_os = "linux"))]
 pub(super) fn origin() -> String {
     format!("http://127.0.0.1:{}", gateway().port)
 }
@@ -90,6 +91,28 @@ pub(super) fn origin() -> String {
 #[cfg(any(mpv_engine, target_os = "linux"))]
 pub(crate) fn video_url(url: &Url) -> String {
     gateway().prefix() + &url[url::Position::BeforeHost..]
+}
+
+/// Keep mpv on the gateway, whatever it is told to open. An answer is video by
+/// name only: it can as well be a list of links, and mpv would follow those
+/// without asking here. A host in `no_proxy` would still be open to it, hence
+/// [`super::prepare_env`]; on Windows FFmpeg has its own copy of the
+/// environment and keeps to the exceptions the user has set.
+#[cfg(mpv_engine)]
+pub(crate) fn mpv_options() -> [(&'static str, String); 3] {
+    [
+        // Takes every http request, so one to another host is refused here.
+        ("http-proxy", origin()),
+        // Leaves out mpv's own readers of link lists, which accept any
+        // protocol there is. FFmpeg reads HLS and MP4.
+        ("demuxer", "lavf".into()),
+        // FFmpeg in turn opens http alone: tcp is what carries it, crypto what
+        // decrypts an encrypted segment.
+        (
+            "demuxer-lavf-o",
+            "protocol_whitelist=[http,tcp,crypto]".into(),
+        ),
+    ]
 }
 
 /// Send everything streamlink fetches through the gateway. A proxy in
@@ -209,9 +232,11 @@ impl Gateway {
     /// The address behind a request, `None` for anything that did not come
     /// from [`video_url`].
     fn video_target(&self, uri: &Uri, headers: &HeaderMap) -> Option<Url> {
-        // A site that points its own name at 127.0.0.1 sends that name.
+        // A site that points its own name at 127.0.0.1 sends that name. The one
+        // in front of the path is there when mpv asks its proxy, which is us.
         let own = format!("127.0.0.1:{}", self.port);
-        if uri.authority().is_some() || headers.get(header::HOST)?.as_bytes() != own.as_bytes() {
+        let asked = uri.authority().map_or(own.as_str(), |name| name.as_str());
+        if asked != own || headers.get(header::HOST)?.as_bytes() != own.as_bytes() {
             return None;
         }
         let path = uri.path_and_query()?.as_str().strip_prefix('/')?;
@@ -417,6 +442,8 @@ mod tests {
                 "http://evil.example/{video}/video-edge.ttvnw.net/a.ts",
                 host,
             ),
+            // What mpv sends its proxy for a link to another host.
+            ("http://evil.example/a.ts", "Host: evil.example"),
         ] {
             let head = format!("GET {path} HTTP/1.1\r\n{host}");
             assert_eq!(status_of(&head), "403", "{head}");
@@ -460,7 +487,110 @@ mod tests {
             header::HOST,
             uri.authority().unwrap().as_str().parse().unwrap(),
         );
-        assert_eq!(gateway.video_target(&path, &headers), Some(url));
+        for form in [path, uri] {
+            assert_eq!(gateway.video_target(&form, &headers).as_ref(), Some(&url));
+        }
+    }
+
+    /// Serves the `lists` as `/0.m3u8`, `/1.m3u8` and so on and refuses all
+    /// else, as the gateway does.
+    #[cfg(all(mpv_engine, target_os = "linux"))]
+    fn serve(lists: Vec<String>) -> String {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut head = [0; 2048];
+                let read = stream.read(&mut head).unwrap_or(0);
+                let head = String::from_utf8_lossy(&head[..read]);
+                let asked = |i: usize| head.contains(&format!("/{i}.m3u8 HTTP"));
+                let list = (0..lists.len()).find(|&i| asked(i)).map(|i| &lists[i]);
+                let (status, body) = list.map_or((403, ""), |list| (200, list));
+                let length = body.len();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} -\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+                );
+            }
+        });
+        origin
+    }
+
+    /// Have a real mpv open all of them.
+    #[cfg(all(mpv_engine, target_os = "linux"))]
+    fn open_lists(origin: &str, count: usize, options: &[(&str, String)]) {
+        use libmpv2::{events::Event, Mpv};
+
+        let mpv = Mpv::with_initializer(|init| {
+            init.set_property("vo", "null")?;
+            init.set_property("ao", "null")?;
+            // As the engine has it. The hook would ask yt-dlp about each link.
+            let _ = init.set_property("ytdl", false);
+            for (name, value) in options {
+                init.set_property(name, value.as_str())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        for i in 0..count {
+            let address = format!("{origin}/{i}.m3u8");
+            mpv.command("loadfile", &[&address, "replace"]).unwrap();
+            let start = std::time::Instant::now();
+            let mut ended = false;
+            while !ended || !mpv.get_property::<bool>("idle-active").unwrap_or(false) {
+                assert!(start.elapsed() < Duration::from_secs(30), "list {i}");
+                let event = mpv.wait_event(0.05);
+                ended |= matches!(event, Some(Ok(Event::EndFile(_)) | Err(_)));
+            }
+        }
+    }
+
+    #[cfg(all(mpv_engine, target_os = "linux"))]
+    #[test]
+    fn a_list_of_links_leads_mpv_nowhere() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        // A second loopback address, which no proxy exception is likely to name.
+        let outside = std::net::TcpListener::bind("127.0.0.2:0").unwrap();
+        let there = outside.local_addr().unwrap();
+        static CONTACTS: AtomicUsize = AtomicUsize::new(0);
+        std::thread::spawn(move || {
+            for _ in outside.incoming() {
+                CONTACTS.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let contacts = || {
+            std::thread::sleep(Duration::from_millis(100));
+            CONTACTS.load(Ordering::SeqCst)
+        };
+
+        let mut lists = Vec::new();
+        for protocol in [
+            "http",
+            "https",
+            "httpproxy",
+            "tcp",
+            "rtmp",
+            "rtsp",
+            "gopher",
+        ] {
+            let link = format!("{protocol}://{there}/1.ts");
+            lists.push(format!("#EXTM3U\n{link}\n"));
+            lists.push(format!(
+                "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n{link}\n#EXT-X-ENDLIST\n"
+            ));
+        }
+        let count = lists.len();
+        let origin = serve(lists);
+        let mut options = mpv_options();
+        options[0].1 = origin.clone();
+        open_lists(&origin, count, &options);
+        assert_eq!(contacts(), 0);
+        // The proxy alone is not enough, which also shows that a contact is seen.
+        open_lists(&origin, count, &options[..1]);
+        assert!(contacts() > 0);
     }
 
     #[test]

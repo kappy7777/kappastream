@@ -405,6 +405,14 @@ fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
             // ends; the frontend learns 'ended' from the state event.
             init.set_property("keep-open", "no")?;
             init.set_property("audio-client-name", "kappastream")?;
+            // The local gateway is mpv's only way to the network.
+            for (name, value) in crate::net::mpv_options() {
+                init.set_property(name, value)?;
+            }
+            // Since 0.42 mpv can fetch through libcurl instead of FFmpeg, and
+            // libcurl finds the hosts that go past a proxy under either name
+            // (net::prepare_env).
+            let _ = init.set_property("curl-enabled", false);
             // Under flatpak the audio output is pinned: pipewire whenever
             // the sandbox exposes its socket, pulse otherwise — and the
             // socket is OPT-IN (a `flatpak override --filesystem=xdg-run/

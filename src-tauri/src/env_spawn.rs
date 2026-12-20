@@ -119,16 +119,21 @@ pub(crate) fn filter_appimage_path(value: &str, appdir: Option<&str>) -> Option<
 /// IPC and the running browser's own env is what matters).
 ///
 /// In a native build (e.g. the AUR package) there is no such pollution,
-/// so we inherit the parent env wholesale.
+/// so we inherit the parent env wholesale. `path_override` is only meaningful
+/// for AppImage (whose runtime strips PATH); the inherited PATH already
+/// contains /usr/bin etc.
 pub fn configure(cmd: &mut Command, path_override: Option<&str>) {
-    if !in_appimage() {
-        // Native: inherit the parent env untouched. `path_override` is
-        // only meaningful for AppImage (whose runtime strips PATH); the
-        // inherited PATH already contains /usr/bin etc., so it's ignored.
-        let _ = path_override;
-        return;
+    if in_appimage() {
+        scrub(cmd, path_override);
     }
+    // The app has moved the hosts that go past a proxy to the upper-case name
+    // (net::prepare_env). Firefox, for one, only reads the lower-case one.
+    if let Some(hosts) = std::env::var_os("NO_PROXY") {
+        cmd.env("no_proxy", hosts);
+    }
+}
 
+fn scrub(cmd: &mut Command, path_override: Option<&str>) {
     cmd.env_clear();
     for &k in SAFE_ENV_VARS {
         let v = if k == "PATH" {

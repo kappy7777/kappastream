@@ -1,5 +1,7 @@
 //! HLS playlists for a player that must not leave the gateway: every address in
-//! one is turned into a gateway address.
+//! one is turned into a gateway address. This is what lets a playlist play, not
+//! what holds the player back: an address written so that only the player sees
+//! it is refused by `gateway::mpv_options`.
 
 use url::{Position, Url};
 
@@ -16,11 +18,15 @@ pub(super) fn is_type(content_type: &[u8]) -> bool {
 /// `source` is where the playlist came from, `prefix` what goes before a host.
 pub(super) fn reroute(playlist: &str, source: &Url, prefix: &str) -> String {
     let mut out = String::with_capacity(playlist.len() + playlist.len() / 4);
-    for line in playlist.lines() {
+    // FFmpeg ends a line at each of these.
+    for line in playlist.split(['\n', '\r', '\0']).map(str::trim) {
+        if line.is_empty() {
+            continue;
+        }
         if line.starts_with('#') {
             reroute_tag(line, source, prefix, &mut out);
         } else {
-            out.push_str(&reroute_address(line.trim(), source, prefix));
+            out.push_str(&reroute_address(line, source, prefix));
         }
         out.push('\n');
     }
@@ -81,6 +87,21 @@ mod tests {
         assert_eq!(
             rerouted("#EXTM3U\r\n#EXTINF:2.0,live\r\nhttps://b.ttvnw.net/s/1.ts?sig=a:b\r\n"),
             "#EXTM3U\n#EXTINF:2.0,live\nhttp://127.0.0.1:1/s/b.ttvnw.net/s/1.ts?sig=a:b\n"
+        );
+    }
+
+    #[test]
+    fn lines_end_where_the_player_ends_them() {
+        for end in ["\n", "\r", "\r\n", "\0", "\n\n "] {
+            assert_eq!(
+                rerouted(&format!("#x{end}https://b.ttvnw.net/1.ts")),
+                "#x\nhttp://127.0.0.1:1/s/b.ttvnw.net/1.ts\n",
+                "{end:?}"
+            );
+        }
+        assert_eq!(
+            rerouted(r#" #EXT-X-KEY:URI="https://b.ttvnw.net/k""#),
+            "#EXT-X-KEY:URI=\"http://127.0.0.1:1/s/b.ttvnw.net/k\"\n"
         );
     }
 
