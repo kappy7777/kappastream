@@ -141,25 +141,37 @@ async fn read_manifest() -> Result<Release, String> {
     })
 }
 
+/// Any window can call a command of the app, while the permissions of a plugin
+/// are given per window. Updates are for the main one.
+fn may_update(window: &str) -> Result<(), String> {
+    if window == "main" {
+        Ok(())
+    } else {
+        Err("not for this window".to_string())
+    }
+}
+
 /// The newest release, if there is something to say about it. No judgement
 /// whether it is newer: the page compares the versions.
 #[tauri::command]
-pub async fn update_check(app: tauri::AppHandle) -> Result<Option<Release>, String> {
+pub async fn update_check(webview: tauri::Webview) -> Result<Option<Release>, String> {
+    may_update(webview.label())?;
     if crate::env_spawn::in_flatpak() {
         return read_manifest().await.map(Some);
     }
     #[cfg(feature = "updater")]
-    return plugin::check(&app).await;
+    return plugin::check(&webview).await;
     #[cfg(not(feature = "updater"))]
-    {
-        let _ = app;
-        Ok(None)
-    }
+    Ok(None)
 }
 
 /// Download, verify and install what `update_check` found.
 #[tauri::command]
-pub async fn update_install(on_progress: Channel<Progress>) -> Result<(), String> {
+pub async fn update_install(
+    webview: tauri::Webview,
+    on_progress: Channel<Progress>,
+) -> Result<(), String> {
+    may_update(webview.label())?;
     #[cfg(feature = "updater")]
     return plugin::install(on_progress).await;
     #[cfg(not(feature = "updater"))]
@@ -184,7 +196,7 @@ mod plugin {
         FOUND.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) async fn check(app: &tauri::AppHandle) -> Result<Option<Release>, String> {
+    pub(super) async fn check(app: &tauri::Webview) -> Result<Option<Release>, String> {
         let updater = app
             .updater_builder()
             .timeout(CHECK_TIMEOUT)
@@ -225,7 +237,13 @@ mod plugin {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_latest_json, parse_version, LATEST_JSON_URL};
+    use super::{may_update, parse_latest_json, parse_version, LATEST_JSON_URL};
+
+    #[test]
+    fn only_the_main_window_updates_the_app() {
+        assert!(may_update("main").is_ok());
+        assert!(may_update("pip").is_err());
+    }
 
     #[test]
     fn latest_json_url_matches_the_updater_endpoint() {
