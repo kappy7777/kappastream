@@ -169,6 +169,7 @@ localStorage.setItem('twitch-favorites-v1', JSON.stringify([{ name: 'chan2', add
 
 const App = (await import('../App.svelte')).default
 const { settings } = await import('./settings.svelte.ts')
+const { vodPositions } = await import('./vod-positions.svelte.ts')
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -233,5 +234,50 @@ describe('VOD quality menu', () => {
     expect(document.querySelector('.player-overlay--error')).toBeNull()
     // THE PROBE PIN: the menu's variant list was probed per-VOD.
     expect(calls.vodQualities).toEqual(['v1'])
+  }, 20000)
+
+  it('continues at the watched position when the chosen rung turns out unoffered', async () => {
+    localStorage.setItem('app-last-seen-version-v1', '99.0.0')
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    view = mount(App, { target })
+    await sleep(150)
+    q('.fav').click()
+    await sleep(300)
+    emitManifestParsed()
+    await sleep(50)
+    let card: HTMLButtonElement | null = null
+    for (let i = 0; i < 40 && !card; i++) {
+      card = document.querySelector<HTMLButtonElement>('.cc-card')
+      if (!card) await sleep(50)
+    }
+    card?.click()
+    await sleep(150)
+    emitManifestParsed()
+    await sleep(250)
+    expect(calls.resolveVod).toEqual(['best'])
+
+    // Ten minutes in. The last checkpoint is older, as it is between two saves.
+    const video = q('video') as HTMLVideoElement
+    Object.defineProperty(video, 'seekable', {
+      configurable: true,
+      get: () => ({ length: 1, start: () => 0, end: () => 3600 }),
+    })
+    vodPositions.save('v1', 300, 3600)
+    video.currentTime = 600
+
+    q('.menu-wrap button').click()
+    await sleep(50)
+    const item = [...document.querySelectorAll<HTMLElement>('.menu-item')].find((el) =>
+      el.textContent?.includes('720p'),
+    )
+    if (!item) throw new Error('720p60 is not in the menu')
+    item.click()
+    await sleep(150)
+    emitManifestParsed()
+    await sleep(250)
+
+    expect(calls.resolveVod).toEqual(['best', '720p60', 'best'])
+    expect((q('video') as HTMLVideoElement).currentTime).toBe(600)
   }, 20000)
 })

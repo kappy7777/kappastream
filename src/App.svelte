@@ -2456,7 +2456,7 @@
         if (q !== 'best') {
           quality = 'best'
           toast(t('toast_qualityFallback', { q, source: t('pc_sourceQuality') }))
-          return await loadVod(videoId, 'best')
+          return await loadVod(videoId, 'best', startAt)
         }
       }
       const base = raw.error ?? 'failed to load video'

@@ -224,6 +224,25 @@ fn include_detail() -> bool {
     cfg!(debug_assertions)
 }
 
+/// The answer for a streamlink that failed. `unavailable` tells the page that
+/// only the quality was missing, and it tries again with "best".
+fn failed(quality: String, stdout: &str, stderr: &str, code: Option<i32>) -> ResolveResponse {
+    let output = format!("{stderr} {stdout}").trim().to_string();
+    let error = match code {
+        _ if include_detail() && !output.is_empty() => output.chars().take(500).collect(),
+        Some(code) => format!("streamlink exited with code {code}"),
+        None => "streamlink exited unexpectedly".to_string(),
+    };
+    ResolveResponse {
+        ok: false,
+        url: None,
+        quality: Some(quality),
+        offline: false,
+        unavailable: is_unavailable(&output),
+        error: Some(error),
+    }
+}
+
 /// What streamlink is pointed at.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Target {
@@ -583,27 +602,7 @@ pub async fn resolve_stream(
                     error: None,
                 })
             } else {
-                let combined_err = format!("{} {}", stderr, stdout).trim().to_string();
-                let unavailable = is_unavailable(&combined_err);
-                let detail_text = if include_detail() {
-                    if combined_err.is_empty() {
-                        format!("streamlink exited {:?}", code)
-                    } else {
-                        combined_err.chars().take(500).collect()
-                    }
-                } else if code.is_some() {
-                    format!("streamlink exited with code {:?}", code)
-                } else {
-                    "streamlink exited unexpectedly".to_string()
-                };
-                Ok(ResolveResponse {
-                    ok: false,
-                    url: None,
-                    quality: Some(q),
-                    offline: false,
-                    unavailable,
-                    error: Some(detail_text),
-                })
+                Ok(failed(q, &stdout, &stderr, code))
             }
         }
     }
@@ -820,26 +819,7 @@ pub async fn resolve_vod(
                     ),
                 });
             }
-            let detail_text = if include_detail() {
-                let combined_err = format!("{} {}", stderr, stdout).trim().to_string();
-                if combined_err.is_empty() {
-                    format!("streamlink exited {:?}", code)
-                } else {
-                    combined_err.chars().take(500).collect()
-                }
-            } else if code.is_some() {
-                format!("streamlink exited with code {:?}", code)
-            } else {
-                "streamlink exited unexpectedly".to_string()
-            };
-            Ok(ResolveResponse {
-                ok: false,
-                url: None,
-                quality: Some(q),
-                offline: false,
-                unavailable: false,
-                error: Some(detail_text),
-            })
+            Ok(failed(q, &stdout, &stderr, code))
         }
     }
 }
@@ -944,34 +924,34 @@ pub async fn resolve_clip(
             stdout,
             stderr,
             code,
-        }) => {
-            let detail_text = if include_detail() {
-                let combined_err = format!("{} {}", stderr, stdout).trim().to_string();
-                if combined_err.is_empty() {
-                    format!("streamlink exited {:?}", code)
-                } else {
-                    combined_err.chars().take(500).collect()
-                }
-            } else if code.is_some() {
-                format!("streamlink exited with code {:?}", code)
-            } else {
-                "streamlink exited unexpectedly".to_string()
-            };
-            Ok(ResolveResponse {
-                ok: false,
-                url: None,
-                quality: Some(q),
-                offline: false,
-                unavailable: false,
-                error: Some(detail_text),
-            })
-        }
+        }) => Ok(failed(q, &stdout, &stderr, code)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_quality_is_told_from_other_failures() {
+        // What streamlink 8.6 prints for a past broadcast without this rung.
+        let missing = "error: The specified stream(s) '936p60' could not be found.\n       \
+            Available streams: audio_only, 160p30 (worst), 1080p60 (best)\n";
+        assert!(failed("936p60".into(), missing, "", Some(1)).unavailable);
+        assert!(failed("936p60".into(), "", missing, Some(1)).unavailable);
+
+        let other = failed("best".into(), "", "", Some(1));
+        assert!(!other.unavailable);
+        assert_eq!(
+            other.error.as_deref(),
+            Some("streamlink exited with code 1")
+        );
+        let killed = failed("best".into(), "", "", None);
+        assert_eq!(
+            killed.error.as_deref(),
+            Some("streamlink exited unexpectedly")
+        );
+    }
 
     #[test]
     fn available_qualities_from_typical_listing() {
