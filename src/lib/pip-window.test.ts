@@ -77,4 +77,23 @@ describe('the floating window', () => {
     await open('#pip')
     expect(document.documentElement.style.zoom).toBeFalsy()
   })
+
+  it('takes 16:9 after a drag, also one that rested and went on', async () => {
+    await open('#pip')
+    win.asked = []
+    vi.useFakeTimers()
+
+    win.resized!({ payload: { width: 640, height: 500 } })
+    vi.advanceTimersByTime(300)
+    expect(win.asked).toEqual([{ width: 640, height: 360 }])
+    win.resized!({ payload: { width: 640, height: 360 } })
+
+    win.resized!({ payload: { width: 800, height: 600 } })
+    vi.advanceTimersByTime(1000)
+    expect(win.asked.slice(1)).toEqual([{ width: 800, height: 450 }])
+
+    win.resized!({ payload: { width: 800, height: 450 } })
+    vi.advanceTimersByTime(5000)
+    expect(win.asked).toHaveLength(2)
+  })
 })

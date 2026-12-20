@@ -83,11 +83,13 @@
   const unlisteners: Array<() => void> = []
   // Aspect-lock (16:9) snap state. Wayland compositors drive the resize drag
   // themselves, so the window can't be locked mid-drag; instead we snap to
-  // exact 16:9 shortly after the drag settles (and on first open). The
-  // `suppressSnapUntil` window ignores the resize our own setSize produces so
-  // we don't feedback-loop.
+  // exact 16:9 shortly after the drag settles (and on first open). A drag that
+  // rests for a moment is snapped and then goes on, so a resize soon after a
+  // snap waits its turn instead of being ignored.
+  const SNAP_DELAY_MS = 250
+  const SNAP_PAUSE_MS = 500
   let snapTimer: ReturnType<typeof setTimeout> | null = null
-  let suppressSnapUntil = 0
+  let nextSnapAt = 0
 
   // Window-rect persistence: the last settled geometry is written to the
   // shared localStorage key on every resize/move WHILE THE WINDOW IS ALIVE
@@ -730,21 +732,20 @@
       const uResize = await win.onResized(({ payload }) => {
         const width = payload.width
         const height = payload.height
-        // Persist first — the suppress check below must not skip this: the
-        // suppressed events are the snap's own setSize results, which are
-        // exactly the final settled size worth saving.
         onRectResized(width, height)
-        if (Date.now() < suppressSnapUntil) return
         if (snapTimer) clearTimeout(snapTimer)
-        snapTimer = setTimeout(() => {
-          snapTimer = null
-          const targetH = Math.round((width * 9) / 16)
-          if (Math.abs(height - targetH) <= 1) return
-          suppressSnapUntil = Date.now() + 500
-          void win.setSize(new PhysicalSize(width, targetH)).catch(() => {
-            /* ignore */
-          })
-        }, 250)
+        snapTimer = setTimeout(
+          () => {
+            snapTimer = null
+            const targetH = Math.round((width * 9) / 16)
+            if (Math.abs(height - targetH) <= 1) return
+            nextSnapAt = Date.now() + SNAP_PAUSE_MS
+            void win.setSize(new PhysicalSize(width, targetH)).catch(() => {
+              /* ignore */
+            })
+          },
+          Math.max(SNAP_DELAY_MS, nextSnapAt - Date.now()),
+        )
       })
       unlisteners.push(uResize)
     } catch {
