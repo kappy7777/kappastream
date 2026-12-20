@@ -350,7 +350,7 @@ describe('bar layer stylesheet', () => {
       fill.replace('var(--glass-panel)', 'var(--bg-panel)').replace('var(--glass-app)', 'var(--bg-app)')
     const cover = (host: string): string | undefined =>
       new RegExp(
-        `\\[data-glass-cover\\] ${host.replace(/[().]/g, '\\$&')}\\.edge-host::after \\{\\s*background: ([^;]+);`,
+        `\\[data-glass-cover\\] ${host.replace(/[\\().]/g, '\\$&')}\\.edge-host::after \\{\\s*background: ([^;]+);`,
       ).exec(css)?.[1]
     expect(cover('.bar')).toBe(opaque(layer('title')))
     expect(cover('.sidebar')).toBe(opaque(layer('side')))
