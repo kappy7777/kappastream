@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Kick channels, as a beta.** Switch them on under Settings →
+  General, and Kick works next to Twitch: favorites with live status
+  and go-live alerts, browsing, search, live streams, past broadcasts,
+  clips, and chat with emotes and badges. Multi-view can mix channels
+  from both. It is as anonymous and read-only as the Twitch side, and
+  while it is off, nothing is sent to Kick. It needs streamlink 7.2 or
+  newer; Ubuntu 24.04 and Debian 12 ship an older one.
+
 - **The mpv engine runs on Windows.** Turn it on under Settings →
   Playback. It works in the single view and in multi-view, with the
   same controls as before. mpv comes with the installer, which grows
@@ -17,11 +25,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **All network traffic goes through one Rust module.** It connects
+  only to a fixed list of hosts, over HTTPS with verified certificates,
+  and sends no cookies and no referrer. streamlink is held to the hosts
+  it needs. A proxy set in the environment applies to everything, video
+  included.
+
 - **mpv decodes in hardware by default.** The decoder setting now
   starts at `auto-safe`, on Linux too. A decoder you picked yourself
   stays.
 
 - **Synthwave Grid no longer draws a sunset under the favorites.**
+
+### Fixed
+
+- **Channel search works again.** Twitch stopped answering the way the
+  app searched for viewers without an account, so every search failed.
+
+- **The mpv engine checks certificates.** mpv before 0.42 accepts any
+  by default, so someone between you and Twitch could have seen or
+  swapped the video. kappastream now fetches it itself, with the check,
+  and passes it on. The Flatpak brings mpv 0.42 and was not affected.
+
+- **A short network outage no longer ends the stream.** The hls.js
+  player gave up after three seconds without a connection. It now keeps
+  trying for about half a minute.
+
+- **Past broadcasts keep their place.** Opening one could overwrite its
+  saved position with that of the video before it.
+
+- **Past broadcasts play without the chosen quality.** If one lacked
+  it, opening it ended in an error. The best quality is used instead,
+  as for live streams.
+
+- **Chat replay follows the video with the mpv engine.** It could stand
+  still after switching to another past broadcast.
+
+- **Channel pictures no longer pile up on disk.** On Linux the web view
+  kept them in its cache, with the names of watched channels in their
+  addresses, and the covers for the media controls stayed there too.
+  What earlier versions left behind is deleted.
+
+- **A hung Picture-in-Picture window can be closed.** It stayed on top
+  of everything for good.
+
+- **Multi-view's play button shows pause while a stream plays.**
 
 ## [1.3.1] - 2026-12-14
 

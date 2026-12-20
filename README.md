@@ -21,7 +21,7 @@ Just the stream and the chat.
 
 ## ℹ️ About
 
-kappastream is a desktop app for watching Twitch without an account. Open a channel and you get the stream and its real chat, with no sign-in, feed, or recommendations in between.
+kappastream is a desktop app for watching Twitch without an account. Open a channel and you get the stream and its real chat, with no sign-in, feed, or recommendations in between. Kick channels can be switched on as a beta.
 
 Streams are resolved on your own machine with [streamlink](https://streamlink.github.io/) and play through `hls.js`, or on Linux and Windows through an experimental embedded mpv engine. Chat is read anonymously over Twitch IRC. You can watch up to four streams at once and merge their chats into one, keep favorites with live status and go-live alerts, and choose from 99 themes, 36 of them animated.
 
@@ -64,7 +64,8 @@ There is no kappastream server, account system, or telemetry. Favorites, setting
 | 📍 **Pinned chat messages** | Show the channel's pinned message above chat. Off by default; while off, no pinned-message request is made. |
 | ⭐ **Favorites** | Save channels locally, drag to reorder them, and see live status, viewer count, game, and stream title at a glance. |
 | 👥 **Stream Together** | Channels in a Stream Together session show stacked co-streamer avatars, a member count, and combined viewership in the sidebar; one click opens the whole session in the multi-stream grid. |
-| 🔍 **Channel discovery** | Search for live channels and browse top streams and categories, all anonymously via Twitch GQL. Selecting a result joins the channel. |
+| 🟢 **Kick (beta)** | Switch it on under Settings → General to follow, browse, search and watch Kick channels next to Twitch, with chat, past broadcasts, clips and mixed multi-view. Off by default; while off, nothing is sent to Kick. Needs streamlink 7.2 or newer. Highlights, chapters and seek previews are not available for Kick. |
+| 🔍 **Channel discovery** | Search for live channels and browse top streams and categories, all anonymously. Selecting a result joins the channel. |
 | 🔔 **Notifications** | Opt in per channel for go-live notifications and receive desktop alerts for chat mentions. |
 | 🖼️ **Picture-in-Picture** | A borderless floating player that maintains a 16:9 aspect ratio and remembers its position. |
 | 📽️ **mpv handoff** | Open the current stream in a standalone `mpv` player through streamlink. |
@@ -198,9 +199,9 @@ brew install mpv
 
 ## 🔌 streamlink
 
-kappastream uses [streamlink](https://streamlink.github.io/) as a local helper to resolve Twitch streams.
+kappastream uses [streamlink](https://streamlink.github.io/) as a local helper to resolve streams.
 
-**streamlink 6.0.0 or newer is required.** Older installs fail to resolve today's Twitch streams; when a resolve fails and the installed streamlink is older, kappastream appends an update hint to the error message.
+**streamlink 6.0.0 or newer is required, and 7.2.0 or newer for Kick.** Older installs fail to resolve today's streams; when a resolve fails and the installed streamlink is older, kappastream appends an update hint to the error message. Debian 12 ships 5.2 (its backports have 7.3) and Ubuntu 24.04 ships 6.6; the Flatpak brings its own.
 
 The `.deb` and `.rpm` packages install it as a dependency, and the Windows installer bundles a portable copy. AppImage and macOS users must install it separately:
 
@@ -226,7 +227,7 @@ streamlink reads its own configuration file, just as it does on the command line
 
 kappastream has no server, account system, analytics, telemetry, advertising SDK, cloud sync, or crash-reporting service.
 
-Your favorites, settings, notification preferences, cached status, and other application state are stored locally. Nothing is uploaded to a kappastream service because no such service exists.
+Your favorites, settings, notification preferences, and other application state are stored locally. Nothing is uploaded to a kappastream service because no such service exists.
 
 ### Network access
 
@@ -235,20 +236,21 @@ The application contacts only the services required for playback, chat, metadata
 | Component or service | Purpose |
 |---|---|
 | **Twitch IRC** — `irc-ws.chat.twitch.tv` | Read anonymous chat messages |
-| **streamlink** — local process | Resolve the selected Twitch stream |
-| **Twitch video infrastructure** — `twitch.tv`, `ttvnw.net`, `*.cloudfront.net` | Deliver live video, and VOD/clip media (CloudFront) |
-| **Twitch static CDN** — `static-cdn.jtvnw.net` | Load native emotes and chat badges |
+| **streamlink** — local process | Resolve the selected stream |
+| **Twitch video infrastructure** — `twitch.tv`, `ttvnw.net`, `ttv-clips.net`, `*.cloudfront.net` | Deliver live video, and VOD/clip media (CloudFront) |
+| **Twitch static CDN** — `static-cdn.jtvnw.net` | Load avatars, previews, native emotes and chat badges |
 | **Twitch GQL** — `gql.twitch.tv` | Source for favorites live status, viewer count, title, game, avatar, and Twitch user-ID lookup |
 | **7TV, BTTV and FFZ** | Load third-party emotes |
+| **Kick** — `kick.com` and its subdomains, `*.live-video.net` | Everything on the Kick side: status, search, chat, pictures and video. Contacted only while Kick is switched on |
 | **GitHub Releases** — `github.com/kappy7777/kappastream/releases` | On startup, check whether a newer kappastream release is available and, if so, offer to download, verify (minisign signature), and install it (AppImage / .deb / .rpm / Windows / macOS). The Flatpak makes the same check, notify-only; AUR installs never make this request. |
 
 These third-party services can see normal request info like your IP address — never your Twitch account, an OAuth token, or your profile.
 
 The update check is a single anonymous HTTPS GET to the project's own GitHub Releases (your IP is visible to GitHub as with any release download; no account or token is sent). It runs once on startup and can be turned off in **Settings → "Check for updates"**. AUR packages are built without the updater, so the check never runs there regardless of that setting.
 
-**Data sources.** Favorites load through one batched, anonymous Twitch request per refresh. If that request fails, the app holds each channel's last known status and retries with backoff — there is no second data source.
+**Data sources.** Favorites load through one batched, anonymous Twitch request per refresh. If that request fails, the app holds each channel's last known status and retries with backoff — there is no second data source. Kick offers no such request, so each Kick favorite is looked up once and then followed through Kick's live events.
 
-**VODs and clips.** Past broadcasts and clips are served from Twitch's CloudFront CDN. Because CloudFront sends no CORS headers, past-broadcast HLS is fetched through a small in-app proxy (the `ksvod` URI scheme) and handed to the player; clips play directly. The proxy contacts only allowlisted Twitch media hosts (the twitch.tv, ttvnw.net and ttv-clips.net families, and CloudFront distribution hostnames) and serves every response as inert data.
+**Network rules.** Every request goes through one Rust module. It connects only to a fixed list of hosts, over HTTPS with verified certificates, and sends no cookies and no referrer; the page itself cannot reach the network. The embedded mpv engine gets its video from a small server on `127.0.0.1` that answers nobody but kappastream, and streamlink reaches only the hosts it needs. A proxy set in the environment (`HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`) applies to all of it, on Windows and macOS also the one from the system settings. Two things are outside of this: the standalone mpv player, which keeps running after kappastream is closed, and links opened in your browser. [SECURITY.md](SECURITY.md) has the details.
 
 kappastream does not use Twitch Helix or Kraken and cannot authenticate as you.
 
@@ -271,6 +273,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 - **streamlink is required.** Playback cannot be resolved without the local helper binary.
 - **Read-only by design.** Sending chat messages, following, subscribing, redeeming channel points, and other authenticated Twitch features are intentionally outside the project's scope.
+- **Kick support is a beta.** It uses the interfaces of Kick's own website, which are undocumented and can change at any time.
 
 ## 🔨 Build from source
 
@@ -417,6 +420,6 @@ Anyone distributing a modified version must provide the corresponding source und
 
 ## 📣 Disclaimer
 
-kappastream is not affiliated with, endorsed by, or connected to Twitch Interactive, Inc.
+kappastream is not affiliated with, endorsed by, or connected to Twitch Interactive, Inc. or Kick.
 
-“Twitch” and related names and marks are the property of their respective owners. This project does not authenticate with Twitch, use Twitch Helix or Kraken, or contain Twitch credentials.
+“Twitch”, “Kick” and related names and marks are the property of their respective owners. This project does not authenticate with Twitch or Kick, use Twitch Helix or Kraken, or contain Twitch credentials.
