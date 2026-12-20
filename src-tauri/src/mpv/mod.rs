@@ -82,6 +82,7 @@
 //     the core either, because mpv's window thread sends it messages.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -218,6 +219,10 @@ struct Engine {
     /// (playback-session's attachMpv), and the fire-and-forget volume
     /// writes are last-wins by design.
     core_gate: Arc<AsyncMutex<()>>,
+    /// Set by a load until the core starts on the new file. The position it
+    /// reports in between is the old file's, and the page would take it for
+    /// the new one's.
+    switching: Arc<AtomicBool>,
 }
 
 /// A cheaply-cloned handle to an engine's surface, copied out under the
@@ -231,6 +236,7 @@ struct Engine {
 #[derive(Clone)]
 struct EngineHandle {
     surface: Arc<dyn VideoSurface>,
+    switching: Arc<AtomicBool>,
 }
 
 fn engine_handle(id: u32) -> Result<EngineHandle, String> {
@@ -240,6 +246,7 @@ fn engine_handle(id: u32) -> Result<EngineHandle, String> {
 fn engine_handle_opt(id: u32) -> Option<EngineHandle> {
     lock_or_recover(engines()).get(&id).map(|e| EngineHandle {
         surface: Arc::clone(&e.surface),
+        switching: Arc::clone(&e.switching),
     })
 }
 
@@ -536,12 +543,14 @@ fn build_engine(app: &AppHandle, id: u32) -> Result<Engine, String> {
     #[cfg(target_os = "windows")]
     let surface: Arc<dyn VideoSurface> = Arc::new(surface);
 
-    spawn_event_thread(app.clone(), mpv, id);
+    let switching = Arc::new(AtomicBool::new(false));
+    spawn_event_thread(app.clone(), mpv, id, Arc::clone(&switching));
 
     Ok(Engine {
         mpv,
         surface,
         core_gate: Arc::new(AsyncMutex::new(())),
+        switching,
     })
 }
 
@@ -627,7 +636,7 @@ fn video_display_aspect(mpv: &Mpv) -> Option<f64> {
     }
 }
 
-fn spawn_event_thread(app: AppHandle, mpv: &'static Mpv, id: u32) {
+fn spawn_event_thread(app: AppHandle, mpv: &'static Mpv, id: u32, switching: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         let mut throttle = TimeThrottle::new(TIME_EMIT_INTERVAL);
         let mut duration = 0f64;
@@ -638,6 +647,9 @@ fn spawn_event_thread(app: AppHandle, mpv: &'static Mpv, id: u32) {
         // and the PlaybackRestart force-flush (`duration` is passed in so
         // the closure does not borrow the loop's mutable local).
         let emit_time = |position: f64, duration: f64| {
+            if switching.load(Ordering::SeqCst) {
+                return;
+            }
             let _ = app.emit(
                 "mpv://time",
                 TimePayload {
@@ -733,6 +745,14 @@ fn spawn_event_thread(app: AppHandle, mpv: &'static Mpv, id: u32) {
                         }
                     }
                 }
+                Ok(Event::StartFile) => {
+                    // Nothing of the file before may be reported for this one:
+                    // neither a position that was held back nor the length,
+                    // which mpv://time carries until the new one is known.
+                    throttle = TimeThrottle::new(TIME_EMIT_INTERVAL);
+                    duration = 0.0;
+                    switching.store(false, Ordering::SeqCst);
+                }
                 Ok(Event::FileLoaded) => {
                     // `start` is a load-time option: whatever position was
                     // requested for THIS file must not leak into the next.
@@ -742,12 +762,6 @@ fn spawn_event_thread(app: AppHandle, mpv: &'static Mpv, id: u32) {
                 Ok(Event::EndFile(_)) => {
                     // Normal ends surface via eof-reached/idle-active; an
                     // ERRORED end-file arrives as the Err arm below.
-                    // The ended file's duration must not leak into the next
-                    // one: mpv://time payloads keep carrying `duration` until
-                    // the next file reports its own, so a stale value would
-                    // have the frontend size the next VOD's scrub bar with
-                    // the previous VOD's length.
-                    duration = 0.0;
                     state_dirty = true;
                 }
                 Ok(Event::VideoReconfig) => {
@@ -975,9 +989,8 @@ pub async fn mpv_load(
     // All libmpv, no registry state: runs on the async runtime thread (off
     // the GTK main/render thread), FIFO per engine.
     let hwdec = mpv_hwdec_value(&hwdec, cfg!(target_os = "windows")).to_string();
-    if let Some(engine) = engine_handle_opt(id) {
-        engine.surface.prepare();
-    }
+    let engine = engine_handle(id)?;
+    engine.surface.prepare();
     with_core(id, move |mpv| {
         mpv.set_property("hwdec", hwdec.as_str())
             .map_err(|err| format!("set hwdec: {err}"))?;
@@ -1003,6 +1016,7 @@ pub async fn mpv_load(
         };
         mpv.set_property("start", start_prop)
             .map_err(|err| format!("set start: {err}"))?;
+        engine.switching.store(true, Ordering::SeqCst);
         mpv.command("loadfile", &[media_url.as_str(), "replace"])
             .map_err(|err| format!("loadfile: {err}"))?;
         // NOTE: the surface is NOT revealed here — the event thread shows it

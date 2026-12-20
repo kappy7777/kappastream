@@ -280,6 +280,8 @@ export class MpvBackend implements VideoBackend {
   private vol = 1
   private mut = false
   private asp = Number.NaN
+  /** A load call is under way: what the engine reports is the file before. */
+  private switching = false
   private readonly unlisteners: Array<() => void> = []
   private readonly subs = new Map<VideoBackendEvent, Set<() => void>>()
   private disposed = false
@@ -361,6 +363,7 @@ export class MpvBackend implements VideoBackend {
   }
 
   private onTime(t: MpvTimeEvent): void {
+    if (this.switching) return
     this.curTime = t.position
     if (Number.isFinite(t.duration) && t.duration > 0 && t.duration !== this.dur) {
       this.dur = t.duration
@@ -449,9 +452,11 @@ export class MpvBackend implements VideoBackend {
   async load(url: string, opts: MpvLoadOptions): Promise<{ ok: true } | { ok: false; error: string }> {
     // A new file invalidates the previous one's mirrors. Until the engine
     // reports the new time/duration, consumers must not read stream A's
-    // values against stream B — most importantly the VOD resume save, which
-    // would otherwise write A's position into B's entry during the gap
-    // between the loadfile and the first mpv://time event.
+    // values against stream B: the resume save would write A's position into
+    // B's entry, and B's chat replay would fetch the messages of that moment
+    // and wait there. Reports that are still on their way are dropped here,
+    // and the engine sends none of A once the load call has returned.
+    this.switching = true
     this.curTime = opts.startAt && opts.startAt > 0.5 ? opts.startAt : 0
     this.dur = Number.NaN
     this.emit('durationchange')
@@ -470,6 +475,8 @@ export class MpvBackend implements VideoBackend {
       return { ok: true }
     } catch (err) {
       return { ok: false, error: invokeErrorMessage(err) }
+    } finally {
+      this.switching = false
     }
   }
 

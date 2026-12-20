@@ -340,6 +340,35 @@ describe('MpvBackend', () => {
     await b.dispose()
   })
 
+  it('a report of the previous file that arrives during a load changes nothing', async () => {
+    const b = new MpvBackend()
+    dispatch('mpv://time', { id: 0, position: 1500, duration: 7200 })
+    let answer = (): void => {}
+    invokeMock.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)))
+    const onTime = vi.fn()
+    b.on('timeupdate', onTime)
+    const loading = b.load('https://cdn.example/y.m3u8', { kind: 'vod', hwdec: 'no', startAt: 42 })
+    dispatch('mpv://time', { id: 0, position: 1500.25, duration: 7200 })
+    expect(b.currentTime).toBe(42)
+    expect(Number.isNaN(b.duration)).toBe(true)
+    expect(onTime).not.toHaveBeenCalled()
+    answer()
+    await loading
+    dispatch('mpv://time', { id: 0, position: 42.5, duration: 3600 })
+    expect(b.currentTime).toBe(42.5)
+    expect(b.duration).toBe(3600)
+    await b.dispose()
+  })
+
+  it('a failed load does not leave the clock standing', async () => {
+    const b = new MpvBackend()
+    invokeMock.mockRejectedValueOnce('mpv engine unavailable')
+    await b.load('https://cdn.example/y.m3u8', { kind: 'live', hwdec: 'no' })
+    dispatch('mpv://time', { id: 0, position: 3, duration: 0 })
+    expect(b.currentTime).toBe(3)
+    await b.dispose()
+  })
+
   it('load failure carries the invoke error message', async () => {
     const b = new MpvBackend()
     invokeMock.mockRejectedValueOnce('mpv engine unavailable')
