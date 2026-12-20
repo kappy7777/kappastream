@@ -127,6 +127,7 @@ import {
   type CustomThemeId,
 } from './custom-themes.svelte'
 import { appliedFrameArt, appliedMotion } from './applied-motion.svelte'
+import { isPipWindow } from './pip-window'
 import { STORAGE_KEYS, type StorageKey, type StorageKeyArg } from './storage-keys'
 import {
   applyGlassOpacity,
@@ -769,10 +770,13 @@ class SettingsStore {
 
   constructor() {
     if (this.volume > 0) this.lastNonZeroVolume = this.volume
+    safeRemove(STORAGE_KEYS.legacyTheater)
+    // The floating window reads settings as well, but it is laid out in the
+    // pixels of its window: scaled up, its controls would be below the edge.
+    if (isPipWindow()) return
     this.applyTheme(this.theme)
     this.applyUiScale(this.uiScale)
     this.applyLook(this.themePreset ?? this.sharedLook)
-    safeRemove(STORAGE_KEYS.legacyTheater)
   }
 
   /**

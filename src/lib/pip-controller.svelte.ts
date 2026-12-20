@@ -4,6 +4,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { availableMonitors, currentMonitor } from '@tauri-apps/api/window'
 import { settings } from './settings.svelte.ts'
 import { STORAGE_KEYS } from './storage-keys'
+import { PIP_HASH } from './pip-window'
 import { clampRectToMonitor, readSavedPipRect, rectCentreOnAnyMonitor, writeSavedPipRect } from './pip-rect'
 
 // Picture-in-Picture for this app is implemented as a SECOND, borderless,
@@ -226,7 +227,7 @@ class PipController {
     this.overridingMainMute = true
     if (this.videoEl) this.videoEl.muted = true
 
-    const url = window.location.href.split('#')[0] + '#pip'
+    const url = window.location.href.split('#')[0] + PIP_HASH
     // The stored rect is in RAW PHYSICAL pixels (the floating window relays
     // resize-event values verbatim — see PipWindow). Clamp and position it
     // HERE, in the main window: it is already mapped and its monitor queries
