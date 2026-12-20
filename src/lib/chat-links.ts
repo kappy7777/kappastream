@@ -61,14 +61,6 @@ export function splitSiteLinks(text: string, kick = false): TextLinkChunk[] {
   return out
 }
 
-/**
- * The clip slug for a Twitch clip URL, or null for anything else. Both
- * canonical shapes are recognized:
- *   https://clips.twitch.tv/<slug>
- *   https://(www|m).twitch.tv/<channel>/clip/<slug>
- * The slug is validated (isValidClipSlug) so a malformed path can never reach
- * the player or the resolve_clip command.
- */
 // decodeURIComponent throws URIError on malformed percent sequences
 // ("%zz"), and the WHATWG URL parser deliberately keeps such sequences
 // verbatim in the pathname — so a path segment with one must be REJECTED,
@@ -82,6 +74,14 @@ function safeDecode(segment: string): string | null {
   }
 }
 
+/**
+ * The clip slug for a Twitch clip URL, or null for anything else. Both
+ * canonical shapes are recognized:
+ *   https://clips.twitch.tv/<slug>
+ *   https://(www|m).twitch.tv/<channel>/clip/<slug>
+ * The slug is validated (isValidClipSlug) so a malformed path can never reach
+ * the player or the resolve_clip command.
+ */
 export function parseTwitchClipUrl(url: string): string | null {
   let u: URL
   try {

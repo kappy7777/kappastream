@@ -64,7 +64,7 @@ interface StreamInfo {
    * half of the PiP position handoff. Absent or <= 0.5 = play from the
    * start; live streams never carry one. */
   startAt?: number
-  /** The VOD's numeric id — lets the floating window fetch its own scrub-bar
+  /** The VOD's id, which lets the floating window fetch its own scrub-bar
    * extras (chapters, muted segments, storyboard previews). Live streams and
    * clips never carry one. */
   vodId?: string
@@ -101,9 +101,10 @@ class PipController {
   /**
    * The floating window's quality-menu request (ks://pip-quality). App wires
    * this: only the main window knows the per-channel quality preference
-   * and the unavailable→best fallback ladder, so the floating window asks instead of resolving itself.
-   * `position` is the floating window's VOD playhead (absent for live) so
-   * the re-resolved stream continues where it is.
+   * and the unavailable→best fallback ladder, so the floating window asks
+   * instead of resolving itself. `position` is the floating window's VOD
+   * playhead (absent for live) so the re-resolved stream continues where it
+   * is.
    */
   onQualityRequest: ((quality: string, position: number | undefined) => void) | null = null
 

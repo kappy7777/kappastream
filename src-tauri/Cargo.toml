@@ -40,8 +40,9 @@ updater = ["dep:tauri-plugin-updater"]
 # installer carries the DLL (tauri.windows.conf.json). On macOS the
 # feature's deps are target-gated away and the module is cfg'd out (see
 # lib.rs): a plain `cargo build` there compiles and links nothing mpv and
-# needs nothing installed. On Linux the only libmpv-free builds are `--no-default-features` invocations that don't
-# re-add the feature (the AUR PKGBUILDs re-add it explicitly).
+# needs nothing installed. On Linux the only libmpv-free builds are
+# `--no-default-features` invocations that don't re-add the feature (the AUR
+# PKGBUILDs re-add it explicitly).
 mpv-embed = [
   "dep:libmpv2",
   "dep:libloading",

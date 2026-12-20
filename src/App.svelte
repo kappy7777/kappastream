@@ -345,7 +345,7 @@
 
   // VOD / clip playback mode. 'live' is the default (coupled chat + live
   // stream). 'vod' / 'clip' swap the player source to a past broadcast (HLS via
-  // resolve_vod) or a clip (direct MP4 via GQL videoQualities) and STOP live
+  // resolve_vod) or a clip (MP4 or HLS via resolve_clip) and STOP live
   // chat — a VOD/clip has no live chat. `playerActive` reuses the player
   // subtree (which otherwise renders only while a channel is joined) so the
   // <video> + controls exist in VOD/clip mode too. Restored to 'live' on any
@@ -2020,7 +2020,7 @@
       await loadVod(playback.id, newQuality, pos > 1 ? Math.floor(pos) : undefined)
       return
     }
-    // Clip quality is fixed (best available from videoQualities).
+    // Clips always play in the best quality.
     if (playback.kind === 'clip') return
     if (channelJoined) settings.setQualityFor(channelJoined, newQuality)
     if (!channelJoined) {
@@ -2041,8 +2041,8 @@
   // preference follow the floating window's choice.
   async function switchPipQuality(q: string, position?: number): Promise<void> {
     if (!pipController.isOpen || q === quality) return
-    // Clip quality is fixed (best available from videoQualities) — the
-    // floating menu is never offered there; a stray request is a no-op too.
+    // Clips always play in the best quality — the floating menu is never
+    // offered there; a stray request is a no-op too.
     if (playback.kind === 'clip') return
     quality = q
     if (playback.kind === 'vod') {
@@ -2467,9 +2467,9 @@
       return true
     }
     playerStatus = 'loading'
-    // Native engine, with the resume position as mpv's `start` load option. A fresh
-    // load without an explicit startAt resumes from the saved checkpoint,
-    // mirroring the HTML path's vodCtl.restore.
+    // Native engine, with the resume position as mpv's `start` load option. A
+    // fresh load without an explicit startAt resumes from the saved
+    // checkpoint, mirroring the HTML path's vodCtl.restore.
     const mpv = mpvSelected ? mpvBackend : null
     if (mpv) {
       const resume = startAt ?? vodPositions.get(videoId)?.position ?? 0
@@ -3142,11 +3142,12 @@
   })
 
   // A twitch.tv or kick.com link clicked in chat or in the pinned-message
-  // banner. CLIP links play IN-APP through the same player path ChannelContent clips use
-  // (playClip; back-to-live restores the current channel afterwards); every
-  // other page opens through the existing robust opener. Other sites' URLs are
-  // never interactive in the first place (chat-links.ts), so this
-  // handler only ever receives an open_url_robust-compatible URL.
+  // banner. CLIP links play IN-APP through the same player path ChannelContent
+  // clips use (playClip; back-to-live restores the current channel
+  // afterwards); every other page opens through the existing robust opener.
+  // Other sites' URLs are never interactive in the first place
+  // (chat-links.ts), so this handler only ever receives an
+  // open_url_robust-compatible URL.
   function openChatLink(url: string): void {
     if (channelJoined) {
       const slug = parseClipUrl(url)

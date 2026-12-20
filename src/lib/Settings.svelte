@@ -63,11 +63,12 @@
   // ---- Experimental native video engine (Linux and Windows builds) ----
   // Both probes ALWAYS resolve: with the engine compiled in, a failure
   // carries the Rust-side reason; everywhere else (macOS, or a
-  // --no-default-features build) the Rust stub answers "not supported on this platform" for both. An unsupported build
-  // renders a DISABLED row with the reason — only a live engine shows the
-  // working toggle. A persisted mpvEngine=true copied from another machine
-  // stays INERT there: the engine selection requires mpvAvailable and falls
-  // back to hls.js (video-backend.ts).
+  // --no-default-features build) the Rust stub answers "not supported on this
+  // platform" for both. An unsupported build renders a DISABLED row with the
+  // reason — only a live engine shows the working toggle. A persisted
+  // mpvEngine=true copied from another machine stays INERT there: the engine
+  // selection requires mpvAvailable and falls back to hls.js
+  // (video-backend.ts).
   let mpvAvailable = $state(false)
   let mpvUnavailableReason = $state('')
   // Compile-time target OS (the same authoritative `target_os` command App

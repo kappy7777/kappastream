@@ -163,8 +163,6 @@ export function fallPlate(
   ])
 }
 
-/** The quiet mark of a theme's rows: a hairline under each, a soft glow at the
- *  end of live ones, a wash over the active one. */
 /** The lower edge of a live card: its middle, half its length, its y, its scale. */
 export interface RowEdge {
   cx: number
@@ -174,6 +172,8 @@ export interface RowEdge {
   active: boolean
 }
 
+/** The quiet mark of a theme's rows: a hairline under each, a soft glow at the
+ *  end of live ones, a wash over the active one. */
 export function markRows(
   l: ThemeLayout,
   colors: { line: string; wash: string },

@@ -7,9 +7,9 @@
 // alpha-transparent and the page carves "aperture" holes where video should
 // show, so the HTML controls, banners and overlays paint over the video as
 // ordinary DOM — the SAME markup on both engines; the engine draws no
-// on-screen controller of its own. Multi-view tiles run the SAME engine (one mpv core per tile, ids
-// 1..=4) under the same hole scheme. The PiP window stays on hls.js (out of
-// scope by design).
+// on-screen controller of its own. Multi-view tiles run the SAME engine (one
+// mpv core per tile, ids 1..=4) under the same hole scheme. The PiP window
+// stays on hls.js (out of scope by design).
 //
 // (History: the first design drew the video ABOVE the opaque
 // page with an input-transparent window. The later desktop-through approach
@@ -946,8 +946,8 @@ fn mpv_hwdec_value(setting: &str, windows: bool) -> &'static str {
 }
 
 /// Load a media URL on the engine `id` (0 = single player, 1..=4 = tiles)
-/// and show the surface. The URL is the STREAMLINK-RESOLVED one, passed
-/// THROUGH directly — mpv is not a browser, so no ksvod proxy, no CORS.
+/// and show the surface. The URL is the one streamlink resolved; mpv plays it
+/// from the local gateway (net/gateway.rs).
 /// `start_at` (VOD resume) becomes mpv's `start` load option — written on
 /// every load ("none" without a resume) so a failed load can never leave a
 /// stale offset armed; FileLoaded clears it too. Volume/muted are applied at

@@ -711,11 +711,12 @@ fn looks_sub_only(detail: &str) -> bool {
     .any(|m| lower.contains(m))
 }
 
-/// Resolve a Twitch VOD (`https://twitch.tv/videos/<id>`) to a playable HLS
-/// playlist URL via streamlink. Validates the id is all-digits and the quality
-/// is on the allowlist, so unvalidated input never reaches a streamlink
-/// argument. Accepts CloudFront hosts (VOD media lives there). A sub-only VOD
-/// is reported as a clean, user-facing paywall message rather than a raw error.
+/// Resolve a past broadcast to a playable HLS playlist URL via streamlink.
+/// `vod_target` takes a Twitch video id or a Kick key and `is_quality_valid`
+/// checks the quality, so unvalidated input never reaches a streamlink
+/// argument. The answer must be on one of the platform's hosts for stored
+/// media. A sub-only VOD is reported as a clean, user-facing paywall message
+/// rather than a raw error.
 #[tauri::command]
 pub async fn resolve_vod(
     video_id: String,
@@ -824,12 +825,12 @@ pub async fn resolve_vod(
     }
 }
 
-/// Resolve a Twitch clip (`https://clips.twitch.tv/<slug>`) to a playable MP4
-/// URL via streamlink. Streamlink generates the signed CloudFront URL (with
-/// `sig` and `token` query params) — the raw `sourceURL` from GQL
-/// `videoQualities` lacks these and returns HTTP 401. Validates the slug and
-/// quality before reaching a streamlink argument. Accepts the same media-CDN
-/// host allowlist as `resolve_vod`.
+/// Resolve a clip to a playable URL via streamlink: an MP4 for Twitch, an HLS
+/// playlist or (for the oldest clips) an MP4 for Kick. For Twitch, streamlink
+/// generates the signed CloudFront URL (with `sig` and `token` query params);
+/// the raw `sourceURL` from GQL `videoQualities` lacks these and returns HTTP
+/// 401. Slug and quality are validated before they reach a streamlink
+/// argument, and the answer must be on the same hosts as in `resolve_vod`.
 #[tauri::command]
 pub async fn resolve_clip(
     slug: String,

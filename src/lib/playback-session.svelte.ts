@@ -8,9 +8,9 @@
 // MECHANISM lives here; POLICY stays at the call sites. The live path (which
 // URL, quality fallbacks, playerStatus transitions), the VOD path
 // (non-low-latency config, no generation coupling, resume callbacks) and the
-// clip path (plain MP4, no hls.js at all) are
-// genuinely different policies over this one shared mechanism. Do NOT fold
-// them into one mega-attach with mode flags.
+// clip path (a plain MP4 without hls.js, or HLS like a VOD) are genuinely
+// different policies over this one shared mechanism. Do NOT fold them into one
+// mega-attach with mode flags.
 //
 // Error strings are produced BY THE CALL SITE (formatError / staleError /
 // errorPrefix) so each surface keeps its exact historical strings.
