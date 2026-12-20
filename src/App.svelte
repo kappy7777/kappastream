@@ -2131,8 +2131,10 @@
       favoritesStore.kickToggled()
       if (on) return
       if (channelJoined && platformOf(channelJoined) === 'kick') {
-        pipController.closeWindow()
         disconnect()
+      } else if (playback.kind === 'clip' && platformOf(playback.slug) === 'kick') {
+        // Opened from a link in a Twitch chat, which stays the joined one.
+        backToLive()
       }
       for (const tile of [...tileStore.tiles]) {
         if (platformOf(tile.channel) === 'kick') tileStore.close(tile.id)

@@ -328,11 +328,6 @@ class PipController {
     })
   }
 
-  /** Close the floating window if it is open. */
-  closeWindow(): void {
-    if (this.isOpen) void this.close()
-  }
-
   private async close(): Promise<void> {
     if (!isTauri()) return
     // Ask the PiP window to close itself. It emits ks://pip-closed on its way
