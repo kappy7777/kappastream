@@ -67,7 +67,7 @@ fn shared(
 /// Twitch's data endpoint.
 pub(super) fn twitch() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
-    shared(&CLIENT, ClientBuilder::http1_only)
+    shared(&CLIENT, multiplexed)
 }
 
 /// Kick answers 403 to a browser User-Agent on HTTP/1.1, so this one

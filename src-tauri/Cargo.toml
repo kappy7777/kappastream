@@ -66,9 +66,8 @@ serde_json = "1"
 log = "0.4"
 tokio = { version = "1", features = ["io-util", "net", "process", "rt-multi-thread", "sync", "time"] }
 # Everything below up to tokio-tungstenite is for src/net, which owns all
-# network code. http2 is for Kick, which refuses HTTP/1.1 from anything that
-# presents itself as a browser, and for hosts that serve many small files; socks
-# is for a proxy of that kind.
+# network code. http2 is what a browser speaks (Kick refuses HTTP/1.1 from
+# anything that presents itself as one); socks is for a proxy of that kind.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2", "gzip", "socks", "system-proxy"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # The local gateway for mpv and streamlink: reqwest's own building blocks, used
