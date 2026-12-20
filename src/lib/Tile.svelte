@@ -147,6 +147,10 @@
    *  opens only then, mirroring the Rust-side surface reveal (see
    *  App.svelte's nativePresented). */
   let nativePresented = $state(false)
+  /** What the play button shows. It follows the events of whichever engine
+   *  plays the tile. A load and a failure reset it, because an element that
+   *  loses its source stops without an event. */
+  let playing = $state(false)
   /** The last rect pushed to mpv_set_rect for this tile's engine (visual
    *  px) — the aperture hole rides the exact same geometry. */
   let nativeTileRect = $state<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -173,6 +177,10 @@
     const b = mpvBackend
     if (!b) return
     const un = [
+      b.on('play', onPlay),
+      b.on('pause', () => {
+        playing = false
+      }),
       b.on('playing', () => {
         nativePresented = true
         tileStore.setStatus(tile.id, 'playing')
@@ -190,6 +198,7 @@
         playback.teardown(videoEl)
         nativeActive = false
         nativePresented = false
+        playing = false
         tileStore.setStatus(tile.id, 'offline')
       }),
     ]
@@ -307,6 +316,7 @@
   }
 
   function failTile(error: string): void {
+    playing = false
     tileStore.setStatus(tile.id, 'error', error)
     clearRetry()
     const delay = nextTileRetryDelayMs(retryAttempt)
@@ -326,6 +336,7 @@
   async function load(q: string): Promise<void> {
     const gen = playback.nextGeneration()
     tileStore.setStatus(tile.id, 'loading')
+    playing = false
     playback.clearStallRecover()
     playback.userPaused = false
     const resolved = await resolveLiveStream(tile.channel, q, settings.lowLatency)
@@ -430,16 +441,21 @@
     tileStore.close(tile.id)
   }
 
-  // ---- video event handlers (live stall recovery) ----
+  // ---- video event handlers (play button, live stall recovery) ----
+  function onPlay(): void {
+    playing = true
+  }
   function onWaiting(): void {
     if (videoEl) playback.scheduleStallRecover(videoEl)
   }
   function onPlaying(): void {
+    playing = true
     playback.clearStallRecover()
     playback.userPaused = false
   }
   // A tile is always live, hence the literal true.
   function onPause(): void {
+    playing = false
     if (shouldRecoverStallAfterPause(true, playback.userPaused) && videoEl) playback.scheduleStallRecover(videoEl)
   }
   // A live tile that runs to the end of its playlist went offline — same
@@ -800,6 +816,7 @@
       class="mv-video"
       muted
       playsinline
+      onplay={onPlay}
       onwaiting={onWaiting}
       onplaying={onPlaying}
       onpause={onPause}
@@ -858,10 +875,22 @@
     <!-- The auto-hiding gradient bar OVER the video — same markup on both
          engines (it paints over the native surface's aperture hole). -->
     <div class="mv-tile-controls">
-      <button type="button" class="mv-ctrl" onclick={togglePlay} aria-label={t('pc_play')} use:tooltip={t('pc_play')}>
-        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
-          ><path d="M8 5v14l11-7z" fill="currentColor" /></svg
-        >
+      <button
+        type="button"
+        class="mv-ctrl"
+        onclick={togglePlay}
+        aria-label={playing ? t('pc_pause') : t('pc_play')}
+        use:tooltip={playing ? t('pc_pause') : t('pc_play')}
+      >
+        {#if playing}
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
+            ><path d="M6 5h4v14H6zm8 0h4v14h-4z" fill="currentColor" /></svg
+          >
+        {:else}
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
+            ><path d="M8 5v14l11-7z" fill="currentColor" /></svg
+          >
+        {/if}
       </button>
       <button
         type="button"

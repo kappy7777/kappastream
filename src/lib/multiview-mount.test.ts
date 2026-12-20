@@ -9,10 +9,13 @@
 // or surfaces as an uncaught `effect_update_depth_exceeded`.
 import { describe, it, vi, expect, afterEach } from 'vitest'
 import { mount, unmount } from 'svelte'
+import Hls from 'hls.js'
+import { PlaybackSession, type AttachHlsOptions } from './playback-session.svelte.ts'
 import { tileStore } from './tile-store.svelte'
 import { nextVolume } from './volume'
 import { settings } from './settings.svelte.ts'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 
 vi.mock('@tauri-apps/api/core', () => ({
   // Shaped like a successful resolve_stream/mpv_load result — callers that
@@ -202,6 +205,62 @@ describe('MultiView mount (effect-loop regression)', () => {
     tileStore.addOrReplace('chan1', 'best', 1)
     await sleep(60)
     expect(document.querySelector<HTMLVideoElement>('.mv-video')?.autoplay).toBe(false)
+  })
+
+  it('a tile’s play button shows what it does, on both engines', async () => {
+    const label = () => document.querySelector('.mv-tile-controls .mv-ctrl')?.getAttribute('aria-label')
+    let attached: AttachHlsOptions | null = null
+    const spies = [
+      vi.spyOn(Hls, 'isSupported').mockReturnValue(true),
+      vi.spyOn(PlaybackSession.prototype, 'attachHls').mockImplementation((options) => {
+        attached = options
+        return Promise.resolve({ ok: true })
+      }),
+    ]
+    mountView(false)
+    tileStore.addOrReplace('chan1', 'best', 1)
+    await sleep(60)
+    expect(label()).toBe('Play')
+    for (const [event, shows] of [
+      ['play', 'Pause'],
+      ['pause', 'Play'],
+      // Play was already pressed while there was nothing to play, so the
+      // element was no longer paused when the stream came.
+      ['playing', 'Pause'],
+    ] as const) {
+      document.querySelector('.mv-video')!.dispatchEvent(new Event(event))
+      await sleep(0)
+      expect(label()).toBe(shows)
+    }
+    // The player that gives up takes the source away, which sends no event.
+    attached!.onFatalAfterStart!('gone')
+    await sleep(0)
+    expect(label()).toBe('Play')
+    for (const spy of spies) spy.mockRestore()
+    void unmount(view!)
+    tileStore.exitAll()
+
+    settings.setMpvEngine(true)
+    vi.mocked(listen).mockClear()
+    mountView(true)
+    tileStore.addOrReplace('chan1', 'best', 1)
+    await sleep(150)
+    const report = (state: string) => {
+      for (const [name, handler] of vi.mocked(listen).mock.calls)
+        if (name === 'mpv://state') handler({ event: name, id: 0, payload: { id: 1, state } })
+    }
+    for (const [state, shows] of [
+      ['playing', 'Pause'],
+      ['paused', 'Play'],
+      ['playing', 'Pause'],
+      ['ended', 'Play'],
+      ['playing', 'Pause'],
+      ['error', 'Play'],
+    ] as const) {
+      report(state)
+      await sleep(0)
+      expect(label()).toBe(shows)
+    }
   })
 
   // The mpv id allocator must react to tiles added AFTER mount (the store
