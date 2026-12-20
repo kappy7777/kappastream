@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Channel search works again.** Twitch stopped answering the way the
   app searched for viewers without an account, so every search failed.
 
+- **Fullscreen covers the taskbar on Windows.** From a maximized window,
+  only the taskbar turned black and the player stayed as it was. (#159)
+
 - **The mpv engine checks certificates.** mpv before 0.42 accepts any
   by default, so someone between you and Twitch could have seen or
   swapped the video. kappastream now fetches it itself, with the check,
