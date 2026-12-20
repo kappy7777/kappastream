@@ -525,6 +525,16 @@ describe('PlaybackSession stall recovery', () => {
     expect(video.currentTime).toBe(598.5) // the seek still happened before the resume attempt
   })
 
+  it('a start overtaken by a pause or another source is no refusal', async () => {
+    const video = makeVideo()
+    vi.mocked(video.play).mockRejectedValue(new DOMException('interrupted by a new load request', 'AbortError'))
+    const onPlayBlocked = vi.fn()
+    new PlaybackSession().scheduleStallRecover(video, { onPlayBlocked })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(vi.mocked(video.play)).toHaveBeenCalled()
+    expect(onPlayBlocked).not.toHaveBeenCalled()
+  })
+
   it('a recovery whose play() RESOLVES does not fire onPlayBlocked', async () => {
     const video = makeVideo()
     const session = new PlaybackSession()

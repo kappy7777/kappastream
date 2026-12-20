@@ -131,9 +131,9 @@ export interface AttachHlsOptions {
 /** Options for scheduleStallRecover — mirrors the attach API's callback names. */
 export interface StallRecoverOptions {
   /**
-   * Fires when the recovery play() is REJECTED. App and Tile pass nothing
+   * Fires when the recovery play() is REFUSED. App and Tile pass nothing
    * (their visible control bar lets the user just press play); PiP routes it
-   * to its tap-for-sound prompt, like every other rejected play there.
+   * to its tap-for-sound prompt, like every other refused play there.
    */
   onPlayBlocked?: () => void
 }
@@ -399,7 +399,7 @@ export class PlaybackSession {
    * Only ever forward, for the reason given at ForwardHls: with nothing ahead
    * it waits and looks again every second.
    * Cleared by clearStallRecover() on `playing`, by teardown, and by a
-   * fatal error (the recovery target is gone). A rejected resume play() is
+   * fatal error (the recovery target is gone). A refused resume play() is
    * swallowed unless onPlayBlocked surfaces it — surfaces with a visible
    * control bar don't need it, but a surface whose whole autoplay story is a
    * gesture prompt (PiP) must not go silently dead.
@@ -429,8 +429,10 @@ export class PlaybackSession {
       } else {
         this.scheduleStallRecover(video, opts)
       }
-      void video.play().catch(() => {
-        opts?.onPlayBlocked?.()
+      void video.play().catch((error: unknown) => {
+        // A pause or another source overtakes a start that still waits for
+        // data. Nothing was refused then.
+        if ((error as Error | undefined)?.name !== 'AbortError') opts?.onPlayBlocked?.()
       })
     }, STALL_RECOVER_GRACE_MS)
   }
