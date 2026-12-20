@@ -72,7 +72,9 @@ commands plus two custom URI schemes to its WebView. The complete surface
   streamlink as a direct argv element, never through a shell. Every URL
   streamlink returns is itself re-validated (https-only, no userinfo,
   default port, allowlisted Twitch and Kick media hosts) before the
-  frontend ever sees it. The same validation gates the probe commands
+  frontend ever sees it. Newer versions of streamlink start a local
+  Chromium when Twitch or Kick refuse them; the app switches that off. The
+  same validation gates the probe commands
   `stream_qualities` / `vod_qualities` (streamlink `--json` quality
   listings for an already-named channel or VOD) and `streamlink_status`
   (a read-only binary-presence probe); `external_player_supported` is a
