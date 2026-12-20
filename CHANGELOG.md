@@ -74,6 +74,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Multi-view's play button shows pause while a stream plays.**
 
+- **Picture-in-Picture always snaps to 16:9.** If you paused while
+  dragging its edge, it could keep an odd shape.
+
+- **A failed stream says why.** The message only named streamlink's
+  exit code; it now adds the reason, such as the server's answer.
+
 ## [1.3.1] - 2026-12-14
 
 ### Fixed
