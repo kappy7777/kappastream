@@ -151,7 +151,7 @@ zbus = { version = "5", features = ["tokio"] }
 # windows-sys version is one the tree already resolves.
 [target.'cfg(target_os = "windows")'.dependencies]
 libmpv2 = { version = "7", optional = true }
-windows-sys = { version = "0.61", optional = true, features = [
+windows-sys = { version = "0.101", optional = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_System_LibraryLoader",
