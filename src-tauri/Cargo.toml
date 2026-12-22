@@ -77,7 +77,7 @@ hyper-util = { version = "0.1", features = ["client-legacy", "client-proxy", "cl
 http-body-util = "0.1"
 tower-service = "0.3"
 bytes = "1"
-base64 = "0.22"
+base64 = "0.23"
 getrandom = "0.4"
 # Chat sockets. The TLS connection and the HTTP upgrade are reqwest's, so only
 # the framing comes from here.
