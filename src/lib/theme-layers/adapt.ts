@@ -199,6 +199,7 @@ function artLayout(l: ThemeLayout, native: boolean, paused: boolean): ArtLayout 
     W: l.w,
     H: l.h,
     play: paused ? 'paused' : 'live',
+    playing: l.playing,
     native,
     title: { ...title, gaps: [gap(0), gap(1)] },
     chat: l.chat,

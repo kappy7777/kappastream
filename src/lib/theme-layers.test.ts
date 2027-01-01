@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { readArt } from './theme-layers/adapt'
 import { boxIn, crop, reachOf, type Reach } from './theme-layers/crop'
 import { MARKER_RISE } from './theme-layers/adapt'
-import { keepOff } from './theme-layers/art/current'
+import { outside } from './theme-layers/art/current'
 import { chain, scene as contour } from './theme-layers/contour'
 import { scene as rain } from './theme-layers/rain'
 import { build, type LayerArt, type LayerScene, type Shape } from './theme-layers/kit'
@@ -614,64 +614,114 @@ describe('Abyss Current', () => {
       ]),
     )
 
-  it('keeps its streaks off the picture, between keyframes and round its corners too', async () => {
+  const small = layout({ video: { x: 400, y: 200, w: 320, h: 180 } })
+
+  /** Every piece of a streak: its name, its length and its keyframes. */
+  const piecesOf = (art: LayerArt): { name: string; long: number; kf: number[][] }[] => {
+    const frames = framesOf(art.css)
+    const list: { name: string; long: number; kf: number[][] }[] = []
+    walk(art.free ?? [], (s) => {
+      const name = /animation:([\w-]+)/.exec(s.style ?? '')?.[1] ?? ''
+      const kf = frames.get(name)
+      if (kf?.length) list.push({ name, kf, long: Number(/width:([\d.]+)px/.exec(s.kids?.[0]?.style ?? '')?.[1]) })
+    })
+    return list
+  }
+  /** Points along a piece at moments of its round, between keyframes too. */
+  function* along({ long, kf }: { long: number; kf: number[][] }): Generator<[number, number]> {
+    for (let i = 0; i + 1 < kf.length; i++) {
+      const [, x0, y0, a0, k0] = kf[i]
+      const [, x1, y1, a1, k1] = kf[i + 1]
+      for (let t = 0; t <= 1; t += 0.25) {
+        const x = x0 + (x1 - x0) * t
+        const y = y0 + (y1 - y0) * t
+        const r = ((a0 + (a1 - a0) * t) * Math.PI) / 180
+        const len = long * (k0 + (k1 - k0) * t)
+        if (len < 1) continue
+        for (const d of [0, 0.5, 1]) yield [x + Math.cos(r) * len * d, y + Math.sin(r) * len * d]
+      }
+    }
+  }
+
+  it('keeps its streaks on the lines, tails and bends included', async () => {
     const scene = await layerScene('current')!()
-    const small = layout({ video: { x: 400, y: 200, w: 320, h: 180 } })
     for (const l of [layout(), iconRail, idle, small]) {
-      for (const native of [false, true]) {
-        const art = scene.draw(l, native)
-        const frames = framesOf(art.css)
-        const v = l.video
-        let streaks = 0
-        walk(art.free ?? [], (s) => {
-          const name = /animation:([\w-]+)/.exec(s.style ?? '')?.[1]
-          const kf = name ? frames.get(name) : undefined
-          if (!kf?.length) return
-          streaks++
-          // The streak trails its point by its length, scaled as the frames say.
-          const long = -Number(/left:(-?[\d.]+)px/.exec(s.kids?.[0]?.style ?? '')?.[1])
-          let deepest = -Infinity
-          for (let i = 0; i + 1 < kf.length; i++) {
-            const [, x0, y0, a0, k0] = kf[i]
-            const [, x1, y1, a1, k1] = kf[i + 1]
-            for (let t = 0; t <= 1; t += 0.02) {
-              const x = x0 + (x1 - x0) * t
-              const y = y0 + (y1 - y0) * t
-              const r = ((a0 + (a1 - a0) * t) * Math.PI) / 180
-              const len = long * (k0 + (k1 - k0) * t)
-              for (let d = 0; d <= len; d += 2) {
-                const px = x - Math.cos(r) * d
-                const py = y - Math.sin(r) * d
-                deepest = Math.max(deepest, Math.min(px - v.x, v.x + v.w - px, py - v.y, v.y + v.h - py))
-              }
-            }
-          }
-          expect(deepest, `${name} ${native ? 'native' : 'page'}`).toBeLessThanOrEqual(0)
-        })
-        expect(streaks).toBeGreaterThan(0)
+      const art = scene.draw(l, true)
+      const lines: number[][][] = []
+      walk(art.back!({ x: 0, y: 0, w: l.w, h: l.h }), (s) => {
+        for (const d of (s.attrs?.d ?? '').split('M').filter(Boolean))
+          lines.push(d.split('L').map((q) => q.trim().split(/[ ,]/).map(Number)))
+      })
+      expect(lines.length).toBe(16)
+      // The lines' steps by where they are, for they are many.
+      const near = new Map<number, number[][]>()
+      for (const line of lines)
+        for (let i = 1; i < line.length; i++) {
+          const step = [...line[i - 1], ...line[i]]
+          const cells = [step[0], step[2]].map((x) => Math.floor(x / 10))
+          for (let c = Math.min(...cells) - 1; c <= Math.max(...cells) + 1; c++)
+            near.set(c, [...(near.get(c) ?? []), step])
+        }
+      const away = (x: number, y: number): number => {
+        let best = Infinity
+        for (const [ax, ay, bx, by] of near.get(Math.floor(x / 10)) ?? []) {
+          const q = (bx - ax) ** 2 + (by - ay) ** 2 || 1
+          const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / q))
+          best = Math.min(best, Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y))
+        }
+        return best
+      }
+      const pieces = piecesOf(art)
+      expect(pieces.length).toBeGreaterThan(8)
+      expect(pieces.length).toBeLessThan(50)
+      for (const name of new Set(pieces.map((q) => q.name))) {
+        let worst = 0
+        for (const [x, y] of along(pieces.find((q) => q.name === name)!)) worst = Math.max(worst, away(x, y))
+        expect(worst, name).toBeLessThan(1.5)
       }
     }
   })
 
-  it('takes a way that would cut a corner of the picture round it instead', () => {
+  it('keeps its streaks off the picture', async () => {
+    const scene = await layerScene('current')!()
+    for (const l of [layout(), iconRail, small]) {
+      for (const native of [false, true]) {
+        const v = l.video
+        for (const piece of piecesOf(scene.draw(l, native))) {
+          let deepest = -Infinity
+          for (const [x, y] of along(piece))
+            deepest = Math.max(deepest, Math.min(x - v.x, v.x + v.w - x, y - v.y, v.y + v.h - y))
+          expect(deepest, `${piece.name} ${native ? 'native' : 'page'}`).toBeLessThanOrEqual(0)
+        }
+      }
+    }
+  })
+
+  it('cuts a way where it goes behind the picture', () => {
     const v = { x: 100, y: 100, w: 200, h: 100 }
-    const way = keepOff(
+    const runs = outside(
       [
         [40, 150],
-        [100, 150],
-        [110, 100],
-        [150, 80],
+        [90, 150],
+        [110, 150],
+        [290, 150],
+        [310, 150],
+        [350, 150],
       ],
       v,
     )
-    const within = ([x, y]: number[]): boolean => x > 95 && x < 305 && y > 95 && y < 205
-    expect(way.filter(within)).toEqual([])
-    expect(way).toContainEqual([95, 95])
-    // The short way round: along the left edge and the top, not the far sides.
-    expect(Math.max(...way.map(([x]) => x))).toBe(150)
-    for (let i = 1; i < way.length; i++) {
-      expect(Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1])).toBeLessThanOrEqual(70)
-    }
+    expect(runs).toEqual([
+      [
+        [40, 150],
+        [90, 150],
+        [98, 150],
+      ],
+      [
+        [302, 150],
+        [310, 150],
+        [350, 150],
+      ],
+    ])
   })
 })
 

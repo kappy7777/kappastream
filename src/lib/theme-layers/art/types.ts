@@ -28,6 +28,8 @@ export interface ArtLayout {
   W: number
   H: number
   play: 'live' | 'paused'
+  /** Whether there is a picture; without one `stage.v` is only its place. */
+  playing: boolean
   /** The video lies under the page and shares its frames with it. */
   native: boolean
   title: Box & { gaps: [number, number][] }
