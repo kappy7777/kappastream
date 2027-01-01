@@ -41,6 +41,18 @@ export interface VersionNotes {
 }
 
 export const RELEASE_NOTES: Record<string, VersionNotes> = {
+  '1.4.1': {
+    added: ['🎨 Pick your tray icon: purple, white or black, at the bottom of Settings → Appearance.'],
+    changed: ['🌸 Orchid Bloom leaves the corners of the video free.'],
+    fixed: [
+      '📏 Favorites sit in the middle of their row, in every theme.',
+      "✨ The active favorite's highlight ends exactly on the theme's line, and moves with the wave in Coral Tide.",
+      '🪄 Lines and highlight stay in place when favorites change order.',
+      "🌊 Abyss Current's streaks follow its lines, tails included.",
+      '☄️ Tails of light stay on the video frame at its corners in Dusk Gliders, Nebula Drift and New Year.',
+      '🛡️ Dependencies updated past new security advisories, mainly for the media controls on Linux.',
+    ],
+  },
   '1.4.0': {
     added: [
       '🟢 Kick channels, as a beta: favorites, browsing, search, live streams, past broadcasts, clips and chat next to Twitch, also mixed in multi-view. Switch them on under Settings → General; needs streamlink 7.2 or newer.',

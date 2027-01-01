@@ -5,6 +5,42 @@ All notable changes to **kappastream** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - Unreleased
+
+### Added
+
+- **Pick your tray icon.** White and black join the purple one, which
+  stays the default. The choice is at the bottom of Settings →
+  Appearance. Thanks to zelect0r for the idea. (#169)
+
+### Changed
+
+- **Orchid Bloom leaves the corners of the video free.** The large
+  blossoms behind them are gone.
+
+### Fixed
+
+- **Favorites sit in the middle of their row.** Their text was slightly
+  too low in every theme. In most animated themes the lines between the
+  favorites were also too high, by up to five pixels.
+
+- **The active favorite's highlight ends on the theme's line.** Where
+  that line is raised or curved, as in Nebula Drift and Bloodmoon
+  Eclipse, a strip stayed open. In Coral Tide the highlight now moves
+  with the wave.
+
+- **Lines and highlight stay in place when favorites change order.** In
+  animated themes they could be off for about half a second.
+
+- **Abyss Current's streaks follow its lines,** tails included.
+
+- **Tails of light stay on the video frame at its corners** in Dusk
+  Gliders, Nebula Drift and New Year.
+
+- **Dependencies updated past new security advisories.** On Linux,
+  another program on the same computer could cut off kappastream's
+  media controls or make it use up memory.
+
 ## [1.4.0] - 2026-12-20
 
 ### Added
