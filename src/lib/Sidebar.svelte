@@ -1029,7 +1029,11 @@
     color: var(--accent);
   }
 
+  /* Letters sit low in their line boxes, so the box in the middle of the row
+     has more room over its text than under it. */
   .fav-body {
+    position: relative;
+    top: -1px;
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
