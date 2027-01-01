@@ -190,6 +190,7 @@ pub fn run() {
             player::launch_player,
             player::external_player_supported,
             platform::target_os,
+            tray::set_tray_icon,
             opener::open_url_robust,
             opener::open_release_page,
             net::twitch::gql_fetch,

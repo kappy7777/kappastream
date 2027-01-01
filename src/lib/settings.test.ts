@@ -570,6 +570,19 @@ describe('theme extras settings', () => {
     expect(S.settings.keepAwake).toBe(true)
   })
 
+  it('the tray icon is white until another one is chosen', async () => {
+    expect(S.settings.trayIcon).toBe('white')
+    S.settings.setTrayIcon('black')
+    await reload()
+    expect(S.settings.trayIcon).toBe('black')
+    S.settings.setTrayIcon('purple')
+    await reload()
+    expect(S.settings.trayIcon).toBe('purple')
+    localStorage.setItem('app-tray-icon-v1', 'garbage')
+    await reload()
+    expect(S.settings.trayIcon).toBe('white')
+  })
+
   it('keeps the channel out of the media controls unless turned on', async () => {
     expect(S.settings.mediaChannel).toBe(false)
     S.settings.toggleMediaChannel()

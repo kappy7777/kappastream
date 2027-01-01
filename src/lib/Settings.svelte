@@ -11,6 +11,8 @@
     MAX_MUTED_USERS,
     MPV_HWDEC_DEFAULT,
     type MpvHwdec,
+    TRAY_ICONS,
+    type TrayIcon,
     type ThemeGroup,
     type ThemeId,
     type ThemeMeta,
@@ -30,7 +32,7 @@
   import { favoritesStore, type FavoriteStatus } from './favorites.svelte'
   import { dialogFocus } from './dialog-focus'
   import { sleepTimer, formatSleepRemaining, SLEEP_PRESETS } from './sleep-timer.svelte'
-  import { t, getLocale, setLocale, LOCALES } from './i18n/index.svelte'
+  import { t, getLocale, setLocale, LOCALES, type TKey } from './i18n/index.svelte'
   import {
     listCustomThemes,
     importAndStoreThemeJson,
@@ -97,6 +99,12 @@
         /* leave empty — the safe pair stays offered */
       })
   })
+
+  const TRAY_ICON_LABELS: Record<TrayIcon, TKey> = {
+    white: 'settings_trayIconWhite',
+    black: 'settings_trayIconBlack',
+    purple: 'settings_trayIconPurple',
+  }
 
   // ---- Settings window -------------------------------------------------------
   // A centered About-sized modal with a section sidebar — every setting is
@@ -1375,6 +1383,23 @@
               settings.closeToTray,
               () => settings.toggleCloseToTray(),
             )}
+            {#if platformOs === 'linux'}
+              <div class="hwdec-row">
+                <span class="toggle-label" id="tray-icon-label">{t('settings_trayIcon')}</span>
+                <div class="lang-grid" role="radiogroup" aria-labelledby="tray-icon-label">
+                  {#each TRAY_ICONS as icon (icon)}
+                    <button
+                      type="button"
+                      class="lang-btn"
+                      class:lang-btn--active={settings.trayIcon === icon}
+                      role="radio"
+                      aria-checked={settings.trayIcon === icon}
+                      onclick={() => settings.setTrayIcon(icon)}>{t(TRAY_ICON_LABELS[icon])}</button
+                    >
+                  {/each}
+                </div>
+              </div>
+            {/if}
             {@render toggleRow(
               'check-updates-label',
               t('settings_checkUpdates'),
@@ -1892,8 +1917,8 @@
     gap: 4px;
   }
 
-  /* Native-engine hwdec picker (shown only while the experimental mpv engine
-     toggle is on and available): label above a wrapped pill radiogroup. */
+  /* A setting with a few short choices (tray icon, hwdec): label above a
+     wrapped pill radiogroup. */
   .hwdec-row {
     display: flex;
     flex-direction: column;

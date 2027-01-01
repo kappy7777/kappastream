@@ -418,6 +418,11 @@ export function isMpvHwdec(v: string | null): v is MpvHwdec {
   return v !== null && (MPV_HWDEC_VALUES as readonly string[]).includes(v)
 }
 
+/** The icon in the system tray, Linux only; the names are the host's. */
+export type TrayIcon = 'white' | 'black' | 'purple'
+export const TRAY_ICONS: readonly TrayIcon[] = ['white', 'black', 'purple']
+const TRAY_ICON_DEFAULT: TrayIcon = 'white'
+
 export const UI_SCALE_MIN = 0.5
 export const UI_SCALE_MAX = 4
 export const UI_SCALE_STEP = 0.05
@@ -521,6 +526,11 @@ function readMpvEngine(): boolean {
 function readMpvHwdec(): MpvHwdec {
   const v = safeRead(STORAGE_KEYS.mpvHwdec)
   return isMpvHwdec(v) ? v : MPV_HWDEC_DEFAULT
+}
+
+function readTrayIcon(): TrayIcon {
+  const v = safeRead(STORAGE_KEYS.trayIcon)
+  return TRAY_ICONS.find((icon) => icon === v) ?? TRAY_ICON_DEFAULT
 }
 
 function readCloseToTray(): boolean {
@@ -734,6 +744,7 @@ class SettingsStore {
   mpvEngine: boolean = $state(readMpvEngine())
   mpvHwdec: MpvHwdec = $state(readMpvHwdec())
   closeToTray: boolean = $state(readCloseToTray())
+  trayIcon: TrayIcon = $state(readTrayIcon())
   /** Whether the system's media controls name the channel. */
   mediaChannel: boolean = $state(readMediaChannel())
   checkUpdates: boolean = $state(readCheckUpdates())
@@ -1052,6 +1063,11 @@ class SettingsStore {
 
   toggleCloseToTray(): void {
     this.setCloseToTray(!this.closeToTray)
+  }
+
+  setTrayIcon(v: TrayIcon): void {
+    this.trayIcon = v
+    safeWrite(STORAGE_KEYS.trayIcon, v)
   }
 
   toggleMediaChannel(): void {

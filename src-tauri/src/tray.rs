@@ -6,6 +6,28 @@ use tauri::{AppHandle, Manager, Runtime};
 use std::ffi::OsStr;
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
+#[cfg(target_os = "linux")]
+use std::sync::{Mutex, PoisonError};
+
+#[cfg(target_os = "linux")]
+const WHITE_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray.png");
+#[cfg(target_os = "linux")]
+const BLACK_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray-black.png");
+
+/// The icons the Linux tray can show, under the names the page stores.
+/// `Purple` is the app icon.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrayIconStyle {
+    White,
+    Black,
+    Purple,
+}
+
+/// What the tray shows now. Starts out like the setting's default: the
+/// stored choice is only known once the page has loaded.
+#[cfg(target_os = "linux")]
+static SHOWN: Mutex<TrayIconStyle> = Mutex::new(TrayIconStyle::White);
 
 const TRAY_ID: &str = "main-tray";
 const MENU_SHOW: &str = "show";
@@ -71,11 +93,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .on_menu_event(on_menu_event)
         .on_tray_icon_event(on_tray_icon_event);
 
-    // Linux: use the custom monochrome tray icon.
     #[cfg(target_os = "linux")]
     {
-        const TRAY_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray.png");
-        builder = builder.icon(TRAY_ICON);
+        builder = builder.icon(WHITE_ICON);
     }
 
     // Other platforms: keep the default Tauri window icon.
@@ -102,6 +122,32 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
+    Ok(())
+}
+
+/// Change the icon of the Linux tray. The other platforms always show the
+/// app icon.
+#[tauri::command]
+pub fn set_tray_icon(app: AppHandle, style: TrayIconStyle) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        // Every change writes a new PNG and makes the desktop reload it, so
+        // the page repeating the current choice must not cause one.
+        if *shown == style {
+            return Ok(());
+        }
+        let tray = app.tray_by_id(TRAY_ID).ok_or("no tray icon")?;
+        let icon = match style {
+            TrayIconStyle::White => Some(WHITE_ICON),
+            TrayIconStyle::Black => Some(BLACK_ICON),
+            TrayIconStyle::Purple => app.default_window_icon().cloned(),
+        };
+        tray.set_icon(icon).map_err(|err| err.to_string())?;
+        *shown = style;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, style);
     Ok(())
 }
 
@@ -153,6 +199,33 @@ mod tests {
     use super::*;
     use std::ffi::OsStr;
     use std::path::Path;
+
+    #[test]
+    fn white_and_black_icons_have_no_color() {
+        for icon in [WHITE_ICON, BLACK_ICON] {
+            assert!(icon
+                .rgba()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| p[3] != 0)
+                .all(|p| p[0] == p[1] && p[1] == p[2]));
+        }
+    }
+
+    #[test]
+    fn icon_styles_go_by_the_names_the_page_stores() {
+        for (name, style) in [
+            ("white", TrayIconStyle::White),
+            ("black", TrayIconStyle::Black),
+            ("purple", TrayIconStyle::Purple),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<TrayIconStyle>(name.into()).unwrap(),
+                style
+            );
+        }
+    }
 
     #[test]
     fn tray_cache_dir_needs_flatpak_id_and_absolute_cache_home() {

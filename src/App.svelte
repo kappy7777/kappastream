@@ -314,6 +314,9 @@
   $effect(() => {
     if (isTauri()) void invoke('set_keep_awake', { on: settings.keepAwake }).catch(() => {})
   })
+  $effect(() => {
+    if (isTauri()) void invoke('set_tray_icon', { style: settings.trayIcon }).catch(() => {})
+  })
   // Last position seen on a timeupdate, whichever backend reported it — the
   // engine-flip effect below uses it to carry a VOD position across the swap.
   let lastVideoPosition = 0
