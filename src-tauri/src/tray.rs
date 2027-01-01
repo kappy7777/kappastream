@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 #[cfg(target_os = "linux")]
-const WHITE_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray.png");
+const WHITE_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray-white.png");
 #[cfg(target_os = "linux")]
 const BLACK_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray-black.png");
 
