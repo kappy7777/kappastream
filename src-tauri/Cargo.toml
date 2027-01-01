@@ -77,7 +77,7 @@ hyper-util = { version = "0.1", features = ["client-legacy", "client-proxy", "cl
 http-body-util = "0.1"
 tower-service = "0.3"
 bytes = "1"
-base64 = "0.22"
+base64 = "0.23"
 getrandom = "0.4"
 # Chat sockets. The TLS connection and the HTTP upgrade are reqwest's, so only
 # the framing comes from here.
@@ -147,11 +147,10 @@ webkit2gtk = { version = "2.0", features = ["v2_32"] }
 zbus = { version = "5", features = ["tokio"] }
 
 # The same engine on Windows: mpv draws into a child window of ours
-# (src/mpv/win32.rs), so it takes the window calls instead of GTK and GL. The
-# windows-sys version is one the tree already resolves.
+# (src/mpv/win32.rs), so it takes the window calls instead of GTK and GL.
 [target.'cfg(target_os = "windows")'.dependencies]
 libmpv2 = { version = "7", optional = true }
-windows-sys = { version = "0.61", optional = true, features = [
+windows-sys = { version = "0.101", optional = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_System_LibraryLoader",
