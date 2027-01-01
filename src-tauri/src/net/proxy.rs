@@ -30,7 +30,10 @@ pub(super) fn for_host(host: &str) -> Option<Intercept> {
     #[cfg(target_os = "linux")]
     if !desktop::is_overruled() {
         let proxy = desktop::proxy(host)?;
-        return Matcher::builder().all(proxy).build().intercept(&target);
+        return Matcher::builder()
+            .all(proxy)
+            .build_lossy()
+            .intercept(&target);
     }
     Matcher::from_system().intercept(&target)
 }
@@ -151,7 +154,7 @@ mod desktop {
     }
 
     fn takes_proxy(host: &str, proxy: &str, exceptions: &str) -> bool {
-        let matcher = Matcher::builder().all(proxy).no(exceptions).build();
+        let matcher = Matcher::builder().all(proxy).no(exceptions).build_lossy();
         let target = format!("https://{host}").parse::<Uri>();
         target.is_ok_and(|target| matcher.intercept(&target).is_some())
     }
