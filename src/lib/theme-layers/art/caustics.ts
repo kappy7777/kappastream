@@ -1,6 +1,9 @@
 import type { ArtOut, ArtTheme, Edge } from './types'
-import { rowsOf, f1, path, circ } from './kit'
+import { rowsOf, f1, path, circ, raised } from './kit'
+const seam = raised((_, q) => 3.4 * q.k)
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   css: `:root[data-layers=caustics] .theme-backdrop::before{display:none!important}`,
   draw(L) {
@@ -34,7 +37,7 @@ export const theme: ArtTheme = {
     o.back = ''
     if (L.side) {
       o.side = ''
-      o.rows = rowsOf(L, { line: A, wash: 'rgb(46 230 208/.14)', run, live: thread })
+      o.rows = rowsOf(L, { line: A, wash: 'rgb(46 230 208/.14)', run, seam, live: thread })
     }
     return o
   },

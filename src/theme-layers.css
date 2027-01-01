@@ -346,3 +346,18 @@
 :root[data-layers] .fav-marker > i {
   display: none;
 }
+
+/* Where a theme's line under the rows is raised or curved, the field runs from
+   the line above to the row's own (fieldOf, lib/theme-layers/art/kit.ts). Its
+   box starts MARKER_RISE above the row to have room for that. */
+:root[data-layers] .fav-marker {
+  top: -12px;
+  clip-path: var(--fav-field, inset(12px 0 0));
+}
+
+:root[data-layers] .sidebar .fav--active:hover {
+  background: transparent;
+}
+:root[data-layers] .fav--active:hover > .fav-marker {
+  background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+}

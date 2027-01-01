@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { readArt } from './theme-layers/adapt'
 import { boxIn, crop, reachOf, type Reach } from './theme-layers/crop'
+import { MARKER_RISE } from './theme-layers/adapt'
 import { keepOff } from './theme-layers/art/current'
 import { chain, scene as contour } from './theme-layers/contour'
 import { scene as rain } from './theme-layers/rain'
@@ -544,6 +545,59 @@ describe('measureLayout', () => {
     expect(side(true)).toMatchObject({ end: 180, inner: 600, tail: 420, foot: FOOT })
     sidebar(12, true)
     expect(side(true)).toMatchObject({ icons: true, inner: 720 + FOOT_ICONS, tail: FOOT_ICONS, foot: FOOT_ICONS })
+  })
+})
+
+describe('the active row’s field', () => {
+  const at = (active: number, over = layout()): ThemeLayout => ({
+    ...over,
+    side: { ...over.side!, rows: over.side!.rows.map((r, i) => ({ ...r, active: i === active })) },
+  })
+  /** The outline in the row's own px: along the top, then back along the bottom. */
+  const fieldOf = (art: LayerArt): number[][] =>
+    [...(art.field ?? '').matchAll(/(-?[\d.]+)px (-?[\d.]+)px/g)].map((m) => [Number(m[1]), Number(m[2]) - MARKER_RISE])
+
+  const RAISED = ['bloom', 'caustics', 'chladni', 'coast', 'current', 'drift', 'eclipse', 'plasma', 'sheen']
+  const OWN = ['equalizer', 'fireworks', 'gliders', 'lanterns', 'petals']
+
+  for (const name of [...RAISED, ...OWN]) {
+    it(`${name}: runs from the line above to its own`, async () => {
+      const scene = await layerScene(name as ThemeMotion)!()
+      for (const l of [at(1), at(0, iconRail)]) {
+        const { w, rows } = l.side!
+        const active = rows.find((r) => r.active)!
+        const field = fieldOf(scene.draw(l))
+        const back = field.findIndex(([x], i) => i > 0 && x === field[i - 1][0])
+        const top = field.slice(0, back)
+        const bottom = field.slice(back)
+        for (const edge of [top, bottom]) {
+          expect(Math.min(...edge.map(([x]) => x))).toBe(0)
+          expect(Math.max(...edge.map(([x]) => x))).toBe(w)
+        }
+        // The first row has no line above it.
+        const first = active === rows[0]
+        for (const [, y] of top) expect(first ? y === 0 : y >= -MARKER_RISE && y <= 1).toBe(true)
+        for (const [, y] of bottom) expect(y > active.h - 13 && y <= active.h + 1).toBe(true)
+      }
+    })
+  }
+
+  it('is straight where the row is offline', async () => {
+    for (const name of RAISED) {
+      const scene = await layerScene(name as ThemeMotion)!()
+      const ys = new Set(fieldOf(scene.draw(at(3))).map(([, y]) => y))
+      expect([...ys], name).toEqual([0, 45])
+    }
+  })
+
+  it('is left to the row without an active channel, and where the lines are its edges', async () => {
+    expect((await layerScene('drift')!()).draw(at(-1)).field).toBeUndefined()
+    expect((await layerScene('night')!()).draw(at(1)).field).toBeUndefined()
+  })
+
+  it('has the room above the row that the stylesheet gives the marker', () => {
+    expect(css).toContain(`top: -${MARKER_RISE}px;`)
+    expect(css).toContain(`clip-path: var(--fav-field, inset(${MARKER_RISE}px 0 0));`)
   })
 })
 

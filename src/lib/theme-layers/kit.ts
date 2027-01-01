@@ -21,6 +21,9 @@ export interface LayerArt {
   /** What `rows` draws in the foot, in the same space; it stays at the bottom
    *  of the sidebar, behind the list. */
   foot?: Shape[]
+  /** What the active row's marker is cut to, where the theme's lines are not
+   *  the rows' own edges: a clip-path in the marker's px (theme-layers.css). */
+  field?: string
   chat?: Shape[]
   status?: Shape[]
   /** Drawn once per rect around the video, in the stage's own px. */

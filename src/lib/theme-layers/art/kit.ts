@@ -1,5 +1,5 @@
 import type { Box } from '../layout'
-import type { ArtLayout, Dot, Edge, Rng, Stop, Tile } from './types'
+import type { ArtLayout, Dot, Edge, Rng, Seam, Stop, Tile } from './types'
 
 // drawing kit: a theme gets the measured layout and returns one markup string per place
 const rng =
@@ -110,37 +110,79 @@ const breathe = (body: string, T: number, dl = 0, run = 'running', st = ''): str
 // What a live card wears along its lower edge: `live` gets the edge's middle, half its length and the edge's y
 // and returns still art and two sets that breathe out of step. The other cards have a hairline; the active one
 // a wash and a stronger mark.
-const edgesOf = (L: ArtLayout): Edge[] => {
+const allEdges = (L: ArtLayout): Edge[] => {
   const side = L.side
   if (!side) return []
-  return side.rows
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.live)
-    .map(({ r, i }) => {
-      const pad = side.icons ? 5 : 10
-      return {
-        cx: side.w / 2,
-        m: side.w / 2 - pad,
-        y: r.y + r.h - 1,
-        k: side.icons ? 0.7 : 1,
-        act: r.active,
-        // strength of what is drawn
-        o: (q) => f1(Math.min(1, q * (r.active ? 1.25 : 0.85)) * 100) / 100,
-        R: rng(311 + i * 17),
-        i,
-      }
-    })
+  return side.rows.map((r, i) => {
+    const pad = side.icons ? 5 : 10
+    return {
+      cx: side.w / 2,
+      m: side.w / 2 - pad,
+      y: r.y + r.h - 1,
+      k: side.icons ? 0.7 : 1,
+      act: r.active,
+      live: r.live,
+      // strength of what is drawn
+      o: (q) => f1(Math.min(1, q * (r.active ? 1.25 : 0.85)) * 100) / 100,
+      R: rng(311 + i * 17),
+      i,
+    }
+  })
 }
+const edgesOf = (L: ArtLayout): Edge[] => allEdges(L).filter((q) => q.live)
+/** A seam that runs `up` px above the edge of a live row, from -1 to 1 along
+ *  it, and along the edge of any other. */
+const raised =
+  (up: (t: number, q: Edge) => number): Seam =>
+  (q) =>
+  (x) =>
+    q.live ? q.y - up(Math.max(-1, Math.min(1, (x - q.cx) / q.m)), q) : q.y + 1
+/** The height of a curve of quadratic pieces, each [x, y] three times, at x. */
+const curveAt =
+  (pieces: number[][][]) =>
+  (x: number): number => {
+    const [a, c, b] = pieces.find((p) => x <= p[2][0]) ?? pieces[pieces.length - 1]
+    let lo = 0,
+      hi = 1
+    for (let n = 0; n < 14; n++) {
+      const s = (lo + hi) / 2
+      if ((1 - s) ** 2 * a[0] + 2 * s * (1 - s) * c[0] + s * s * b[0] < x) lo = s
+      else hi = s
+    }
+    return (1 - lo) ** 2 * a[1] + 2 * lo * (1 - lo) * c[1] + lo * lo * b[1]
+  }
+/** The outline of the active row's field, from the seam of the row above it to
+ *  its own; its points run along the top and back along the bottom. */
+const fieldOf = (L: ArtLayout, seam?: Seam): { top: number; points: number[][] } | null => {
+  const at = L.side?.rows.findIndex((r) => r.active) ?? -1
+  if (!L.side || !seam || at < 0) return null
+  const { w, rows } = L.side,
+    row = rows[at],
+    edges = allEdges(L),
+    along = (y: (x: number) => number): number[][] => {
+      const list: number[][] = []
+      for (let x = 0; x < w; x += 4) list.push([x, y(x)])
+      list.push([w, y(w)])
+      // A straight stretch needs its ends only.
+      return list
+        .map(([x, v]) => [f1(x), f1(v)])
+        .filter(([, v], i, all) => !(i && i < all.length - 1 && all[i - 1][1] === v && all[i + 1][1] === v))
+    },
+    points = [...along(at > 0 ? seam(edges[at - 1]) : () => row.y), ...along(seam(edges[at])).reverse()]
+  return { top: row.y, points }
+}
+const outline = (points: number[][]): string => `M${points.map((p) => p.join(' ')).join('L')}z`
 interface RowStyle {
   line: string
   wash: string
   run?: string
   /** Still, two sets that breathe out of step, and what they refer to. */
   live?: (q: Edge) => string[]
+  seam?: Seam
   T?: number[]
   flow?: { w: number; T: number; draw: (q: Edge, w: number) => string }
 }
-const rowsOf = (L: ArtLayout, { line: c, wash, run = 'running', live, T = [9, 13], flow }: RowStyle): string => {
+const rowsOf = (L: ArtLayout, { line: c, wash, run = 'running', live, seam, T = [9, 13], flow }: RowStyle): string => {
   if (!L.side) return ''
   const { w, rows, inner, icons } = L.side
   let b = '',
@@ -149,9 +191,21 @@ const rowsOf = (L: ArtLayout, { line: c, wash, run = 'running', live, T = [9, 13
   rows.forEach((r) => {
     if (!r.live || !live)
       b += rect(icons ? 8 : 10, r.y + r.h - 1, w - (icons ? 16 : 20), 0.8, c, `opacity="${r.live ? 0.5 : 0.15}"`)
-    if (r.active)
+    if (r.active && !seam)
       e += `<i style="left:0;top:${f1(r.y)}px;width:${w}px;height:${f1(r.h)}px;background:linear-gradient(270deg,${wash},transparent 65%);animation:kk-bre 11s ease-in-out infinite ${run};will-change:opacity"></i>`
   })
+  const field = fieldOf(L, seam)
+  if (field) {
+    const ys = field.points.map((p) => p[1]),
+      y = Math.floor(Math.min(...ys)),
+      h = Math.ceil(Math.max(...ys)) - y
+    e += `<i style="left:0;top:${y}px;width:${w}px;height:${h}px;animation:kk-bre 11s ease-in-out infinite ${run};will-change:opacity">${svg(
+      w,
+      h,
+      path(outline(field.points.map(([x, v]) => [x, f1(v - y)])), 'url(#rowwash)'),
+      `<linearGradient id="rowwash"><stop offset=".35" stop-color="${wash}" stop-opacity="0"/><stop offset="1" stop-color="${wash}"/></linearGradient>`,
+    )}</i>`
+  }
   let defs = ''
   if (live)
     edgesOf(L).forEach((q) => {
@@ -316,6 +370,10 @@ export {
   breathe,
   rowsOf,
   edgesOf,
+  raised,
+  curveAt,
+  fieldOf,
+  outline,
   pictures,
   px,
   fbm,

@@ -1,7 +1,24 @@
-import type { ArtOut, ArtTheme, Rng } from './types'
+import type { ArtOut, ArtTheme, Edge, Rng } from './types'
 import { rng, f1, svg, box, lg, rep, rect, circ, path, line, strips, tile, scatter, plate } from './kit'
 import type { Box } from '../layout'
+/** The bunting under a row: how far it hangs between two of its `n` pins. */
+const SAG = 1.3
+const pins = (w: number, icons: boolean): { x: number; n: number; each: number } => {
+  const x = icons ? 6 : 10,
+    n = icons ? 3 : 13
+  return { x, n, each: (w - 2 * x) / n }
+}
+const seam = (q: Edge): ((x: number) => number) => {
+  const { x: from, n, each } = pins(q.cx * 2, q.k < 1)
+  return (x) => {
+    const t = (x - from) / each,
+      s = t > 0 && t < n ? t % 1 : 0
+    return q.live ? q.y - 1 + 4 * s * (1 - s) * SAG : q.y + 1
+  }
+}
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   foot: true,
   css: `@keyframes ny-burst{0%,8%{transform:scale(.04);opacity:0}12%{opacity:1}34%{transform:scale(1);opacity:.95}58%{transform:scale(1.1) translateY(4px);opacity:0}100%{transform:scale(1.1);opacity:0}}@keyframes ny-rocket{0%{transform:translateY(0);opacity:0}2%{opacity:1}10%{transform:translateY(calc(var(--d)*-1));opacity:1}11%,100%{transform:translateY(calc(var(--d)*-1));opacity:0}}@keyframes ny-a{0%,100%{opacity:1}50%{opacity:.35}}@keyframes ny-b{0%,100%{opacity:.35}50%{opacity:1}}@keyframes ny-sp{0%,100%{transform:scale(.8) rotate(0);opacity:.75}50%{transform:scale(1.1) rotate(40deg);opacity:1}}@keyframes ny-rf{0%,8%{opacity:0}20%{opacity:.6}50%,100%{opacity:0}}`,
@@ -140,10 +157,9 @@ export const theme: ArtTheme = {
         e = ''
       rows.forEach((r, i) => {
         const y = r.y + r.h
-        let d = `M${icons ? 6 : 10} ${y - 2}`
-        const n = icons ? 3 : 13,
-          q = (w - (icons ? 12 : 20)) / n
-        for (let k = 0; k < n; k++) d += `q${f1(q / 2)} ${r.live ? 2.6 : 1.2} ${f1(q)} 0`
+        const { x, n, each: q } = pins(w, icons)
+        let d = `M${x} ${y - 2}`
+        for (let k = 0; k < n; k++) d += `q${f1(q / 2)} ${r.live ? 2 * SAG : 1.2} ${f1(q)} 0`
         b += path(
           d,
           'none',
@@ -151,9 +167,7 @@ export const theme: ArtTheme = {
         )
         if (r.live)
           b += rep(n, (k) =>
-            k % 2
-              ? path(`M${f1((icons ? 6 : 10) + k * q)} ${y - 2}l2.500 4 2.500-4z`, CS[(k + i) % 6], 'opacity=".9"')
-              : '',
+            k % 2 ? path(`M${f1(x + k * q)} ${y - 2}l2.500 4 2.500-4z`, CS[(k + i) % 6], 'opacity=".9"') : '',
           )
         if (r.live) e += burst(w - 13, r.y + 15, icons ? 10 : 13, i * 2, 9, -i * 4 - 1, 31)
         if (r.active) {

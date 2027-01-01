@@ -1,5 +1,5 @@
 import type { ArtOut, ArtTheme, Edge } from './types'
-import { rng, f1, svg, rect, circ, path, tile, scatter, drift, vid, rowsOf } from './kit'
+import { rng, f1, svg, rect, circ, path, tile, scatter, drift, vid, rowsOf, raised } from './kit'
 import type { Box } from '../layout'
 
 /** The longest streak, in px: it trails behind the point that follows the way. */
@@ -140,7 +140,10 @@ export function keepOff(points: number[][], v: Box): number[][] {
   return out
 }
 
+const seam = raised((_, q) => 3.5 * q.k)
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   css: '',
   draw(L) {
@@ -284,6 +287,7 @@ export const theme: ArtTheme = {
         wash: 'rgb(34 211 238/.16)',
         run,
         live: lanes,
+        seam,
         flow: { w: 120, T: 9, draw: specks },
       })
     }

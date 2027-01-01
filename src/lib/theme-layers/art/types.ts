@@ -63,6 +63,9 @@ export interface ArtTheme {
   /** Whether it draws a picture under the favorites, which then stays at the
    *  foot of the sidebar behind the list, however long the list is. */
   foot?: boolean
+  /** Where the line under a row runs: its lower edge at a given x. What marks
+   *  the active row ends there instead of at the row's own straight edge. */
+  seam?: Seam
   draw: (L: ArtLayout) => ArtOut
 }
 
@@ -80,6 +83,7 @@ export interface Tile {
 export type Stop = readonly (number | string)[]
 
 /** The lower edge of a live card. */
+export type Seam = (q: Edge) => (x: number) => number
 export interface Edge {
   cx: number
   /** Half its length. */
@@ -87,6 +91,7 @@ export interface Edge {
   y: number
   k: number
   act: boolean
+  live: boolean
   /** Strength of what is drawn: more on the active card. */
   o: (q: number) => number
   R: Rng

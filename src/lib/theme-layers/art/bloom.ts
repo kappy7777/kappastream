@@ -1,7 +1,10 @@
 import type { ArtOut, ArtTheme, Edge } from './types'
-import { f1, rep, circ, path, strips, tile, scatter, plate, rowsOf } from './kit'
+import { f1, rep, circ, path, strips, tile, scatter, plate, rowsOf, raised } from './kit'
 import type { Box } from '../layout'
+const seam = raised((_, q) => 2.4 * q.k)
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   css: `@keyframes ob-o{0%,100%{transform:rotate(var(--a)) scale(.86)}50%{transform:rotate(var(--b)) scale(1.06)}}`,
   draw(L) {
@@ -95,7 +98,7 @@ export const theme: ArtTheme = {
           -3,
         ) +
         fan(w + 8, h * 0.3, icons ? 60 : 120, -70, 3, 26, 0.2, 31, -12)
-      o.rows = rowsOf(L, { line: A, wash: 'rgb(255 92 200/.18)', run, live: spray })
+      o.rows = rowsOf(L, { line: A, wash: 'rgb(255 92 200/.18)', run, seam, live: spray })
     }
     if (L.chat) {
       const { w, h } = L.chat

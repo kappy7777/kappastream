@@ -1,10 +1,13 @@
 import type { ArtOut, ArtTheme, Edge } from './types'
-import { rng, vid, rowsOf, f1 } from './kit'
+import { rng, vid, rowsOf, f1, raised } from './kit'
 import type { Box } from '../layout'
 // The figures go on where they were when the art is drawn anew.
 let elapsed = 0
 
+const seam = raised((_, q) => 3 * q.k)
+
 export const theme: ArtTheme = {
+  seam,
   keep: false,
   css: '',
   draw(L) {
@@ -92,7 +95,7 @@ export const theme: ArtTheme = {
       }
     const jobs = [{ id: 'w', w: W, h: H, st, nx, ny, F, sk, zone, seed: 7, f: new Float32Array(nx * ny) }]
     o.back = '' + `<canvas data-ch="w" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px"></canvas>`
-    if (L.side) o.rows = rowsOf(L, { line: A, wash: 'rgb(240 207 138/.12)', run, live: figure, T: [15, 15] })
+    if (L.side) o.rows = rowsOf(L, { line: A, wash: 'rgb(240 207 138/.12)', run, seam, live: figure, T: [15, 15] })
     // one clock for all bars: eight seconds at rest, six on the way; nothing is drawn while at rest
     o.after = (root) => {
       const K = 1.5,

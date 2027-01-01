@@ -1,7 +1,10 @@
 import type { ArtOut, ArtTheme, Edge } from './types'
-import { f1, circ, tile, scatter, plate, vid, rowsOf, px, dvid, cross, liveAt, path } from './kit'
+import { f1, circ, tile, scatter, plate, vid, rowsOf, px, dvid, cross, liveAt, path, raised } from './kit'
 import type { Box } from '../layout'
+const seam = raised((_, q) => 3.4 * q.k)
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   css: '',
   draw(L) {
@@ -36,7 +39,7 @@ export const theme: ArtTheme = {
           g = Math.sin(q * 0.8 + p * 0 + 1)
         return [70 + 90 * e, 190 + 50 * e, 24 + 70 * e, Math.round(150 * e * (0.55 + 0.45 * Math.max(0, g)))]
       })
-    const seam = (q: Edge) => {
+    const discharge = (q: Edge) => {
       const run2 = (ph: number, n: number, amp: number) => {
         let up = '',
           dn = ''
@@ -75,7 +78,7 @@ export const theme: ArtTheme = {
     o.title = p(L.title, 0.8)
     if (L.side) {
       o.side = p(L.side, 0.6)
-      o.rows = rowsOf(L, { line: A, wash: 'rgb(163 230 53/.14)', run, live: seam })
+      o.rows = rowsOf(L, { line: A, wash: 'rgb(163 230 53/.14)', run, seam, live: discharge })
     }
     if (L.chat) o.chat = p(L.chat, 0.5)
     if (L.status) o.status = p(L.status, 0.6)

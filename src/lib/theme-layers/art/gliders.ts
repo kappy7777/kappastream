@@ -1,6 +1,18 @@
-import type { ArtOut, ArtTheme } from './types'
-import { f1, svg, rep, path, strips, tile, scatter, plate } from './kit'
+import type { ArtOut, ArtTheme, Edge } from './types'
+import { f1, svg, rep, path, strips, tile, scatter, plate, curveAt } from './kit'
+/** The way of a row's plane: straight, and climbing to its end on the active
+ *  row, where it is a curve towards `c`. */
+const flight = (w: number, edge: number, icons: boolean, live: boolean): { a: number[]; c: number[]; b: number[] } => {
+  const y = edge - 3
+  return { a: [icons ? 6 : 12, y], c: [w * 0.6, y + 1], b: [w - (live ? 20 : 10), y - 9] }
+}
+const seam = (q: Edge): ((x: number) => number) => {
+  const { a, c, b } = flight(q.cx * 2, q.y + 1, q.k < 1, q.live)
+  return q.act ? curveAt([[a, c, b]]) : () => a[1]
+}
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   foot: true,
   css: `@keyframes dg-x{from{transform:translateX(0)}to{transform:translateX(var(--x))}}@keyframes dg-bob{0%,100%{transform:translateY(-3px) rotate(-3deg)}50%{transform:translateY(4px) rotate(3deg)}}@keyframes dg-up{0%{transform:translate(0,0) rotate(-74deg)}30%{transform:translate(16px,calc(var(--d)*-.3)) rotate(-92deg)}55%{transform:translate(-10px,calc(var(--d)*-.55)) rotate(-80deg)}80%{transform:translate(12px,calc(var(--d)*-.8)) rotate(-98deg)}100%{transform:translate(0,calc(var(--d)*-1)) rotate(-80deg)}}@keyframes dg-down{0%{transform:translate(0,calc(var(--d)*-1)) rotate(76deg)}30%{transform:translate(-14px,calc(var(--d)*-.7)) rotate(96deg)}60%{transform:translate(12px,calc(var(--d)*-.4)) rotate(78deg)}100%{transform:translate(0,0) rotate(92deg)}}@keyframes dg-turn{to{transform:rotate(360deg)}}@keyframes dg-cl{0%,100%{transform:translateX(-14px)}50%{transform:translateX(16px)}}`,
@@ -87,21 +99,20 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r, i) => {
-        const y = r.y + r.h - 3,
-          x0 = icons ? 6 : 12,
-          x1 = w - (r.live ? 20 : 10)
-        b += route(
-          `M${x0} ${f1(y)}${r.active ? `Q${f1(w * 0.6)} ${f1(y + 1)} ${f1(x1)} ${f1(y - 9)}` : `H${x1}`}`,
-          r.live ? 0.75 : 0.28,
-        )
+        const way = flight(w, r.y + r.h, icons, r.live),
+          y = way.a[1],
+          at = (p: number[]) => `${f1(p[0])} ${f1(p[1])}`
+        b += route(`M${at(way.a)}${r.active ? `Q${at(way.c)} ${at(way.b)}` : `H${way.b[0]}`}`, r.live ? 0.75 : 0.28)
         if (r.live) {
           const s = icons ? 0.4 : 0.5
           e += `<i style="left:${f1(w - 12)}px;top:${f1(r.active ? y - 12 : y - 5)}px;width:0;height:0;transform:rotate(${r.active ? -24 : -6}deg)"><i style="left:0;top:0;width:0;height:0;animation:dg-bob ${7 + i}s ease-in-out infinite ${run};will-change:transform"><i style="left:${-20 * s}px;top:${-14 * s}px;width:${40 * s}px;height:${28 * s}px">${pl(s, r.active ? 1 : 0)}</i></i></i>`
         }
-        if (r.active)
-          b +=
-            path(`M${w} ${r.y}L${w - 60} ${r.y + r.h}H${w}z`, A, 'opacity=".14"') +
-            path(`M${w} ${r.y + r.h * 0.3}L${w - 34} ${r.y + r.h}H${w}z`, A, 'opacity=".16"')
+        if (r.active) {
+          const end = curveAt([[way.a, way.c, way.b]]),
+            beam = (from: number, wide: number) =>
+              `M${w} ${f1(from)}L${w - wide} ${f1(end(w - wide))}L${w} ${f1(end(w))}z`
+          b += path(beam(r.y, 60), A, 'opacity=".14"') + path(beam(r.y + r.h * 0.3, 34), A, 'opacity=".16"')
+        }
       })
       if (tail > 46) {
         const gy = inner,

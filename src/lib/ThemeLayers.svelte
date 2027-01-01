@@ -130,6 +130,13 @@
   const slice = (r: Box, art: Shape[], w: number, h: number): Shape =>
     clipBox(r, [part('tl-hold', { x: -r.x, y: -r.y, w, h }, '', art)])
 
+  /** The active row's marker is inside the list, beside the rows' art. */
+  function cutMarker(rows: HTMLElement | undefined, field?: string): void {
+    const list = rows?.parentElement?.style
+    if (field) list?.setProperty('--fav-field', field)
+    else list?.removeProperty('--fav-field')
+  }
+
   function draw(): void {
     const s = untrack(() => current?.scene)
     const host = (p: LayerPart): HTMLElement | undefined => layerHosts().get(p)
@@ -140,6 +147,7 @@
       document.documentElement.removeAttribute('data-layers-own')
       for (const el of document.querySelectorAll<HTMLElement>('.theme-backdrop > i:first-child')) fill(el, [])
       for (const el of layerHosts().values()) fill(el, [])
+      cutMarker(host('rows'))
       fill(back, [])
       return
     }
@@ -170,6 +178,7 @@
     // A list that does not scroll must not start to because of its art.
     rows?.style.setProperty('--rows-h', l.side?.scrolls ? `${Math.floor(l.side.end)}px` : '100%')
     fill(rows, art.rows ?? [])
+    cutMarker(rows, art.field)
     fill(host('chat'), art.chat ?? [])
     fill(host('status'), art.status ?? [])
     const stage = l.stage

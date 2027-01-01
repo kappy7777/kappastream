@@ -5,7 +5,7 @@
 // and distances in keyframes are written out.
 
 import { crop, FIT, num, prop, reachOf, without, type Reach } from './crop'
-import { framesCss, KK_CSS, pictures, resetIds } from './art/kit'
+import { fieldOf, framesCss, KK_CSS, pictures, resetIds } from './art/kit'
 import type { ArtLayout, ArtTheme } from './art/types'
 import type { LayerArt, LayerScene, Shape } from './kit'
 import type { Box, ThemeLayout } from './layout'
@@ -214,6 +214,17 @@ function artLayout(l: ThemeLayout, native: boolean, paused: boolean): ArtLayout 
   }
 }
 
+/** How far the active row's marker reaches above its row (theme-layers.css). */
+export const MARKER_RISE = 12
+
+/** The active row's field as the marker's clip-path. */
+function markerCut(L: ArtLayout, theme: ArtTheme): string | undefined {
+  const field = fieldOf(L, theme.seam)
+  if (!field) return undefined
+  const px = (v: number): string => `${Math.round(v * 10) / 10}px`
+  return `polygon(${field.points.map(([x, y]) => `${px(x)} ${px(y - field.top + MARKER_RISE)}`).join(',')})`
+}
+
 export function adapt(theme: ArtTheme): LayerScene {
   return {
     keep: theme.keep,
@@ -251,6 +262,7 @@ export function adapt(theme: ArtTheme): LayerScene {
         side: bar(out.side, l.side),
         rows: side ? crop(rows, { x: 0, y: 0, w: side.w, h: list }, side.w, side.inner, reach) : [],
         foot: side?.foot ? crop(rows, { x: 0, y: list, w: side.w, h: side.foot }, side.w, side.inner, reach) : [],
+        field: markerCut(al, theme),
         chat: bar(out.chat, l.chat),
         status: bar(out.status, l.status),
         stage: (r: Box) => crop(stage, r, whole.w, whole.h, reach),

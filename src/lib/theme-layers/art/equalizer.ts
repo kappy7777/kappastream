@@ -1,6 +1,9 @@
-import type { ArtOut, ArtTheme } from './types'
-import { rng, f1, svg, part, box, lg, rep, rect, line, strips } from './kit'
+import type { ArtOut, ArtTheme, Edge } from './types'
+import { rng, f1, svg, part, box, lg, rep, rect, line, path, strips, fieldOf, outline } from './kit'
+const seam = (q: Edge) => () => q.y - 0.9
+
 export const theme: ArtTheme = {
+  seam,
   keep: false,
   css: `@keyframes pe-a{0%,100%{transform:scaleY(.42)}17%{transform:scaleY(.8)}36%{transform:scaleY(.5)}58%{transform:scaleY(.96)}79%{transform:scaleY(.6)}}
 @keyframes pe-b{0%,100%{transform:scaleY(.66)}22%{transform:scaleY(.4)}44%{transform:scaleY(.88)}63%{transform:scaleY(.52)}84%{transform:scaleY(.78)}}
@@ -119,14 +122,14 @@ export const theme: ArtTheme = {
             [1, C],
           ]),
         )
-      let b = '',
+      const field = fieldOf(L, seam)
+      let b = field ? path(outline(field.points), 'url(#pea)') : '',
         e = '',
         rank = 0
       const n = rows.filter((r) => r.live).length
       rows.forEach((r) => {
         const y = r.y + r.h - 4.5
         b += rect(8, y, w - 18, 2.4, '#a7a1c4', 'opacity=".07" rx="1.2"')
-        if (r.active) b += rect(0, r.y, w - 2, r.h, 'url(#pea)')
         if (r.live) {
           // Counted among the live ones, which need not come first in the list.
           const q = Math.max(0.08, Math.pow(1 - rank++ / n, 1.5))

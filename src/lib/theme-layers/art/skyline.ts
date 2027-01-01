@@ -163,7 +163,7 @@ export const theme: ArtTheme = {
           q = r.h - 13
         if (r.live && !r.active) b += tube(`M${w - 3.5} ${f1(yy)}V${f1(yy + q)}`, C, 1.6)
         if (r.active) {
-          const d = `M4 ${f1(r.y + 2)}H${w - 5}q2.500 0 2.500 2.500V${f1(y - 4)}q0 2.500-2.500 2.500H4`
+          const d = `M4 ${f1(r.y + 0.8)}H${w - 3.3}q2.500 0 2.500 2.500V${f1(y - 3.3)}q0 2.500-2.500 2.500H4`
           e = `<i style="left:0;top:0;width:${w}px;height:${inner}px;opacity:${lo}"><i style="inset:0;animation:ns-a 16s ease-in-out infinite;will-change:opacity">${svg(w, inner, tube(d, P, 1.5))}</i><i style="inset:0;animation:ns-b 16s ease-in-out infinite;will-change:opacity">${svg(w, inner, tube(d, C, 1.5))}</i></i>`
         }
       })

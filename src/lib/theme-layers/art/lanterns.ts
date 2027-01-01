@@ -1,6 +1,9 @@
 import type { ArtOut, ArtTheme } from './types'
-import { rng, f1, breathe, svg, box, lg, rep, circ, path, line, strips } from './kit'
+import { rng, f1, breathe, svg, lg, rep, circ, path, line, strips, raised, fieldOf, outline } from './kit'
+const seam = raised((t) => 6 - 4 * (1 - t * t))
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   css: `@keyframes il-rise{0%{transform:translate(0,0)}25%{transform:translate(10px,calc(var(--d)*-.25))}50%{transform:translate(-6px,calc(var(--d)*-.5))}75%{transform:translate(9px,calc(var(--d)*-.75))}100%{transform:translate(0,calc(var(--d)*-1))}}@keyframes il-glow{0%,100%{opacity:.7}50%{opacity:1}}@keyframes il-fl{0%,100%{transform:translateX(-14px)}50%{transform:translateX(16px)}}`,
   draw(L) {
@@ -91,15 +94,15 @@ export const theme: ArtTheme = {
             lamps[k % 2] += lamp
           }
         }
-        if (r.active)
-          e += box(
-            0,
-            r.y,
-            w,
-            r.h,
-            `background:linear-gradient(270deg,rgb(255 180 100/.16),transparent 60%);animation:il-glow 10s ease-in-out infinite ${run};will-change:opacity`,
-          )
       })
+      const field = fieldOf(L, seam)
+      if (field)
+        e = `<i style="inset:0;animation:il-glow 10s ease-in-out infinite ${run};will-change:opacity">${svg(
+          w,
+          inner,
+          path(outline(field.points), 'url(#ilw)'),
+          '<linearGradient id="ilw"><stop offset=".4" stop-color="#ffb464" stop-opacity="0"/><stop offset="1" stop-color="#ffb464" stop-opacity=".16"/></linearGradient>',
+        )}</i>`
       o.rows =
         svg(w, inner, b, defs) +
         lamps.map((t, i) => (t ? breathe(svg(w, inner, t), 9 + i * 4, -i * 5, run) : '')).join('') +

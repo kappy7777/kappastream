@@ -1,7 +1,21 @@
-import type { ArtOut, ArtTheme, Rng } from './types'
-import { rng, f1, svg, box, lg, rep, rect, path, strips, tile, scatter, plate } from './kit'
+import type { ArtOut, ArtTheme, Edge, Rng } from './types'
+import { rng, f1, svg, box, lg, rep, rect, path, strips, tile, scatter, plate, curveAt, fieldOf, outline } from './kit'
 import type { Box } from '../layout'
+/** The branch under a row: two curves, the second going on from the first. */
+const branch = (w: number, edge: number, icons: boolean, live: boolean): number[][][] => {
+  const y = edge - 2.5,
+    x = icons ? 3 : 4,
+    len = live || icons ? w - 9 : w * 0.72,
+    knee = [len * 0.7, y + 0.5]
+  return [
+    [[x, y + 3], [w * 0.3, y - 1], knee],
+    [knee, [2 * knee[0] - w * 0.3, 2 * knee[1] - y + 1], [len, y - (live ? 5 : 0)]],
+  ]
+}
+const seam = (q: Edge): ((x: number) => number) => curveAt(branch(q.cx * 2, q.y + 1, q.k < 1, q.live))
+
 export const theme: ArtTheme = {
+  seam,
   keep: true,
   foot: true,
   plates: 3,
@@ -125,25 +139,24 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r) => {
-        const y = r.y + r.h - 2.5,
-          x1 = w - 9
         if (r.active) {
-          b += rect(0, r.y, w, r.h, 'url(#ska)')
+          const field = fieldOf(L, seam)
+          if (field) b += path(outline(field.points), 'url(#ska)')
           e += box(
             w - 120,
             r.y,
             120,
-            r.h,
+            r.h - 6,
             'background:radial-gradient(ellipse at 90% 90%,rgb(255 158 194/.34),transparent 70%);animation:sk-glow 12s ease-in-out infinite ' +
               run +
               ';will-change:opacity',
           )
         }
-        const len = r.live ? x1 : icons ? x1 : w * 0.72
-        b += bough(
-          `M${tx} ${f1(y + 3)}Q${f1(w * 0.3)} ${f1(y - 1)} ${f1(len * 0.7)} ${f1(y + 0.5)}T${f1(len)} ${f1(y - (r.live ? 5 : 0))}`,
-          r.live ? 2.2 : 1.4,
-        )
+        const at = (p: number[]) => `${f1(p[0])} ${f1(p[1])}`,
+          way = branch(w, r.y + r.h, icons, r.live),
+          y = r.y + r.h - 2.5,
+          len = way[1][2][0]
+        b += bough(way.map(([p, c, q], i) => `${i ? '' : `M${at(p)}`}Q${at(c)} ${at(q)}`).join(''), r.live ? 2.2 : 1.4)
         if (r.active) {
           b +=
             spray(w - 13, r.y + r.h - 9, 9, 9, R, 0.72) +
