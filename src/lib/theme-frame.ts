@@ -35,7 +35,7 @@ export const FRAME_RATE_MAX = 3
 /** The pace while a stream is connecting: it outruns any chat. */
 export const FRAME_LOADING_PACE = 5
 
-const TRAVELS = /^tf-(flow2?(-back)?|lap|turn|glimpse|pop|sweep)$/
+const TRAVELS = /^tf-(flow2?(-back)?|lap|turn|tail|glimpse|pop|sweep)$/
 const METERS = /^tf-vu/
 
 /** The pace's next step towards `goal`, changing by a factor of `most` at most. */

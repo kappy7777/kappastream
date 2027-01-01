@@ -93,6 +93,22 @@ describe('theme frames', () => {
     expect(off).toBeGreaterThan(css.lastIndexOf("'] .tf {"))
   })
 
+  it('a runner’s long tail is drawn in whenever the runner turns', () => {
+    const tails = [...css.matchAll(/data-frame-art='(\w+)'\] \.tf-run > b::(?:before|after) \{([^}]*)\}/g)].filter(
+      ([, , rule]) => parseFloat(rule!.match(/\bheight: (\d+)px/)?.[1] ?? '0') > 50,
+    )
+    expect(tails.map(([, art]) => art).sort()).toEqual(['drift', 'fireworks', 'gliders', 'night'])
+    // The shooting star is only ever seen between two corners.
+    for (const [, art, rule] of tails)
+      if (art !== 'night') expect(rule, art).toMatch(/animation: tf-tail var\(--tf-lap\) linear infinite/)
+    // In step with the lap at any speed the chat or the setting asks for.
+    for (const pace of [0.85, 1.6, FRAME_LOADING_PACE])
+      expect(frameAnimationRate('tf-tail', pace, 1.5)).toBe(frameAnimationRate('tf-lap', pace, 1.5))
+    const drawnIn = css.match(/@keyframes tf-tail \{\s*([^{]*)\{\s*transform: scaleY\(0\.06\)/)?.[1]
+    for (const turn of css.match(/@keyframes tf-turn \{((?:[^{}]*\{[^{}]*\})*)/)![1]!.matchAll(/(3|5|4|8)[\d.]+%/g))
+      expect(drawnIn, turn[0]).toContain(turn[0])
+  })
+
   // Anything else, or a playback rate other than 1 (setAnimationSpeed), has
   // the page draw each step, and the frame stutters along with it.
   it('moves on the compositor: transform and opacity only, never by playback rate', () => {

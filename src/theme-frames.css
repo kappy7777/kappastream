@@ -318,6 +318,33 @@
   }
 }
 
+/* A long tail is straight and would swing out past the frame at a corner: it
+   draws in before the turn and out again no faster than the runner leaves the
+   corner behind. Goes round with tf-lap and tf-turn. */
+@keyframes tf-tail {
+  0%,
+  31.8%,
+  32.2%,
+  49.8%,
+  50.2%,
+  81.8%,
+  82.2%,
+  100% {
+    transform: scaleY(0.06);
+  }
+
+  7%,
+  28.5%,
+  39.2%,
+  46.5%,
+  57.2%,
+  78.5%,
+  89.2%,
+  96.5% {
+    transform: scaleY(1);
+  }
+}
+
 @keyframes tf-flare {
   18% {
     opacity: 1;
@@ -373,6 +400,8 @@
     color-mix(in srgb, var(--accent) 60%, transparent) 40%,
     transparent
   );
+  transform-origin: 50% 0;
+  animation: tf-tail var(--tf-lap) linear infinite;
 }
 
 /* ---- Abyss Current: streams parting at the left edge and meeting at the
@@ -1042,6 +1071,8 @@
   width: calc(var(--tf-f) * 0.32);
   height: 120px;
   background: linear-gradient(180deg, #fff, #ff9d2e 8%, #b34a10 45%, transparent);
+  transform-origin: 50% 0;
+  animation: tf-tail var(--tf-lap) linear infinite;
 }
 
 :root[data-frame-art='fireworks'] .tf-run > b::after {
@@ -1772,6 +1803,12 @@
   width: 2px;
   height: 100px;
   background: linear-gradient(180deg, rgb(255 255 255 / 70%), transparent);
+  transform-origin: 50% 0;
+  animation: tf-tail var(--tf-lap) linear infinite;
+}
+
+:root[data-frame-art='gliders'] .tf-run--2 > b::before {
+  animation-delay: calc(var(--tf-lap) * -0.6);
 }
 
 :root[data-frame-art='gliders'] .tf-run > b::after {
