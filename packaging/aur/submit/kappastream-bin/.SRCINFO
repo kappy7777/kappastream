@@ -19,6 +19,6 @@ pkgbase = kappastream-bin
 	conflicts = kappastream-git
 	options = !debug
 	source = https://github.com/kappy7777/kappastream/releases/download/v1.4.1/kappastream-1.4.1-x86_64.tar.gz
-	sha256sums = 97d15a07430ab8441082c980aec57f1fbaaaecf1b032d622629bbc3651470759
+	sha256sums = a8eaffa17861fbf087b55a523be2ed847a80a6141cbea3817871d90eebb465ba
 
 pkgname = kappastream-bin
