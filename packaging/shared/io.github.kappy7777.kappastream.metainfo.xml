@@ -107,6 +107,19 @@
   </content_rating>
 
   <releases>
+    <release version="1.4.1" date="2027-01-01">
+      <url>https://github.com/kappy7777/kappastream/releases/tag/v1.4.1</url>
+      <description>
+        <p>Pick a purple, white or black tray icon in the settings.
+        Favorites sit in the middle of their row in every theme, and
+        the active one's highlight ends on the theme's line and stays
+        in place when the order changes. Abyss Current's streaks
+        follow its lines, tails of light stay on the video frame at
+        its corners, and Orchid Bloom leaves the corners of the video
+        free. Dependencies were updated past new security
+        advisories.</p>
+      </description>
+    </release>
     <release version="1.4.0" date="2026-12-20">
       <url>https://github.com/kappy7777/kappastream/releases/tag/v1.4.0</url>
       <description>
