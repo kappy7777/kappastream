@@ -27,7 +27,7 @@ pub enum TrayIconStyle {
 /// What the tray shows now. Starts out like the setting's default: the
 /// stored choice is only known once the page has loaded.
 #[cfg(target_os = "linux")]
-static SHOWN: Mutex<TrayIconStyle> = Mutex::new(TrayIconStyle::White);
+static SHOWN: Mutex<TrayIconStyle> = Mutex::new(TrayIconStyle::Purple);
 
 const TRAY_ID: &str = "main-tray";
 const MENU_SHOW: &str = "show";
@@ -93,13 +93,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .on_menu_event(on_menu_event)
         .on_tray_icon_event(on_tray_icon_event);
 
-    #[cfg(target_os = "linux")]
-    {
-        builder = builder.icon(WHITE_ICON);
-    }
-
-    // Other platforms: keep the default Tauri window icon.
-    #[cfg(not(target_os = "linux"))]
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }

@@ -419,9 +419,9 @@ export function isMpvHwdec(v: string | null): v is MpvHwdec {
 }
 
 /** The icon in the system tray, Linux only; the names are the host's. */
-export type TrayIcon = 'white' | 'black' | 'purple'
-export const TRAY_ICONS: readonly TrayIcon[] = ['white', 'black', 'purple']
-const TRAY_ICON_DEFAULT: TrayIcon = 'white'
+export type TrayIcon = 'purple' | 'white' | 'black'
+export const TRAY_ICONS: readonly TrayIcon[] = ['purple', 'white', 'black']
+const TRAY_ICON_DEFAULT: TrayIcon = 'purple'
 
 export const UI_SCALE_MIN = 0.5
 export const UI_SCALE_MAX = 4
