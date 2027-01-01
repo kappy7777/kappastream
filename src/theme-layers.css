@@ -361,3 +361,55 @@
 :root[data-layers] .fav--active:hover > .fav-marker {
   background-color: color-mix(in srgb, var(--accent) 8%, transparent);
 }
+
+/* Coral Tide's waves travel under the rows (art/tide.ts), so its field is seen
+   through a window that is cut along them and goes with them. The field itself
+   is moved back by as much and stands still. */
+:root[data-layers='tide'] .fav-marker {
+  overflow: hidden;
+  background: none;
+  clip-path: none;
+}
+:root[data-layers='tide'] .fav-marker::before {
+  content: none;
+}
+:root[data-layers='tide'] .fav-marker > .fm-t {
+  display: block;
+  inset: 0 0 0 -74px;
+  height: auto;
+  clip-path: var(--fav-field, inset(12px 0 0));
+  will-change: transform;
+  animation: tl-wave 13s linear infinite;
+}
+:root[data-layers='tide'] .fav-marker > .fm-t > u {
+  inset: 0 0 0 74px;
+  background: var(--fav-fill);
+  animation: tl-wave-back 13s linear infinite;
+}
+:root[data-layers='tide'] .fav-marker u::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(270deg, rgb(255 122 102 / 16%), transparent 65%);
+  will-change: opacity;
+  animation: tl-breathe 11s ease-in-out infinite;
+}
+:root[data-layers='tide'] .fav--active:hover u {
+  background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+:root[data-layers-paused] .fav-marker :is(i, u),
+:root[data-layers-paused] .fav-marker u::after {
+  animation-play-state: paused !important;
+}
+
+@keyframes tl-wave {
+  to {
+    transform: translateX(74px);
+  }
+}
+
+@keyframes tl-wave-back {
+  to {
+    transform: translateX(-74px);
+  }
+}

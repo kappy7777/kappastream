@@ -3,11 +3,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { readArt } from './theme-layers/adapt'
 import { boxIn, crop, reachOf, type Reach } from './theme-layers/crop'
-import { MARKER_RISE } from './theme-layers/adapt'
+
 import { outside } from './theme-layers/art/current'
+import { WAVE } from './theme-layers/art/tide'
 import { chain, scene as contour } from './theme-layers/contour'
 import { scene as rain } from './theme-layers/rain'
-import { build, type LayerArt, type LayerScene, type Shape } from './theme-layers/kit'
+import { build, MARKER_RISE, type LayerArt, type LayerScene, type Shape } from './theme-layers/kit'
 import { around, FOOT, FOOT_ICONS, measureLayout, type Box, type ThemeLayout } from './theme-layers/layout'
 import { layerScene } from './theme-layers'
 import type { ThemeMotion } from './settings.svelte'
@@ -558,7 +559,7 @@ describe('the active row’s field', () => {
     [...(art.field ?? '').matchAll(/(-?[\d.]+)px (-?[\d.]+)px/g)].map((m) => [Number(m[1]), Number(m[2]) - MARKER_RISE])
 
   const RAISED = ['bloom', 'caustics', 'chladni', 'coast', 'current', 'drift', 'eclipse', 'plasma', 'sheen']
-  const OWN = ['equalizer', 'fireworks', 'gliders', 'lanterns', 'petals']
+  const OWN = ['contour', 'equalizer', 'fireworks', 'gliders', 'lanterns', 'petals']
 
   for (const name of [...RAISED, ...OWN]) {
     it(`${name}: runs from the line above to its own`, async () => {
@@ -593,6 +594,43 @@ describe('the active row’s field', () => {
   it('is left to the row without an active channel, and where the lines are its edges', async () => {
     expect((await layerScene('drift')!()).draw(at(-1)).field).toBeUndefined()
     expect((await layerScene('night')!()).draw(at(1)).field).toBeUndefined()
+  })
+
+  it('contour: begins at the ridge of the hills above and holds its own', async () => {
+    const field = fieldOf((await layerScene('contour')!()).draw(at(1)))
+    const { h } = layout().side!.rows[1]
+    const ys = field.map(([, y]) => y)
+    expect(Math.min(...ys)).toBeLessThan(-7)
+    expect(Math.min(...ys.filter((y) => y > h / 2))).toBeGreaterThan(h - 4)
+  })
+
+  it('tide: ends on the waves and goes along with them', async () => {
+    const l = at(1)
+    const { w, rows } = l.side!
+    const art = (await layerScene('tide')!()).draw(l)
+    const field = fieldOf(art)
+    // One wave more than the row is long: that much passes by per round.
+    expect(Math.max(...field.map(([x]) => x))).toBe(w + WAVE.w)
+    const bottom = field.slice(field.length / 2).map(([, y]) => y)
+    expect(Math.min(...bottom)).toBeCloseTo(rows[1].h - 1 - 3.6 - 2.5, 0)
+    expect(Math.max(...bottom)).toBeCloseTo(rows[1].h - 1 - 3.6 + 2.5, 0)
+    // The line itself, and no water left where the field ends on it.
+    const d: string[] = []
+    walk(art.rows ?? [], (s) => {
+      if (s.tag === 'path') d.push(s.attrs!.d)
+    })
+    const live = rows.filter((r) => r.live).length
+    expect(d.filter((p) => p.startsWith('M0 ') && !p.endsWith('z'))).toHaveLength(live)
+    expect(d.filter((p) => p.startsWith('M0 ') && p.endsWith('H0z'))).toHaveLength(live - 2)
+    for (const rule of [
+      `inset: 0 0 0 -${WAVE.w}px;`,
+      `inset: 0 0 0 ${WAVE.w}px;`,
+      `animation: tl-wave ${WAVE.T}s linear infinite;`,
+      `animation: tl-wave-back ${WAVE.T}s linear infinite;`,
+      `transform: translateX(${WAVE.w}px);`,
+      `transform: translateX(-${WAVE.w}px);`,
+    ])
+      expect(css).toContain(rule)
   })
 
   it('has the room above the row that the stylesheet gives the marker', () => {

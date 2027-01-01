@@ -68,6 +68,8 @@ export interface ArtTheme {
   /** Where the line under a row runs: its lower edge at a given x. What marks
    *  the active row ends there instead of at the row's own straight edge. */
   seam?: Seam
+  /** How far the seam travels to the right per round, where the line moves. */
+  drift?: number
   draw: (L: ArtLayout) => ArtOut
 }
 

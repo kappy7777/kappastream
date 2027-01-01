@@ -40,6 +40,22 @@ export interface LayerArt {
   after?: (root: ParentNode) => () => void
 }
 
+/** The outline of the active row's field: along its top, then back along its
+ *  bottom, in the rows' px; `top` is where the row itself begins. */
+export interface RowField {
+  top: number
+  points: number[][]
+}
+
+/** How far the active row's marker reaches above its row (theme-layers.css). */
+export const MARKER_RISE = 12
+
+/** The active row's field as the marker's clip-path. */
+export function markerCut(field: RowField | null): string | undefined {
+  if (!field) return undefined
+  return `polygon(${field.points.map(([x, y]) => `${n1(x)}px ${n1(y - field.top + MARKER_RISE)}px`).join(',')})`
+}
+
 export interface LayerScene {
   /** Whether the theme's own scene stays behind the layers. */
   keep?: boolean
@@ -175,12 +191,32 @@ export interface RowEdge {
   active: boolean
 }
 
+/** The wash over the active row, as far as its field reaches. */
+function washOf(w: number, field: RowField, color: string): Shape {
+  const ys = field.points.map(([, y]) => y)
+  const y = Math.floor(Math.min(...ys))
+  const h = Math.ceil(Math.max(...ys)) - y
+  const d = field.points.map(([px, py], i) => `${i ? 'L' : 'M'}${n1(px)} ${n1(py - y)}`).join('')
+  const shade = gradient(
+    'tl-wash',
+    [
+      [0.35, color, 0],
+      [1, color, 1],
+    ],
+    false,
+  )
+  return part('tl-breathe', { x: 0, y, w, h }, timing(11, 0), [
+    svg(w, h, [path(`${d}z`, { fill: 'url(#tl-wash)' })], [shade]),
+  ])
+}
+
 /** The quiet mark of a theme's rows: a hairline under each, a soft glow at the
  *  end of live ones, a wash over the active one. */
 export function markRows(
   l: ThemeLayout,
   colors: { line: string; wash: string },
   live?: (edge: RowEdge) => Shape[],
+  field: RowField | null = null,
 ): Shape[] {
   const side = l.side
   if (!side) return []
@@ -198,7 +234,9 @@ export function markRows(
     } else {
       lines.push(rect(inset, row.y + row.h - 1, side.w - 2 * inset, 0.8, colors.line, row.live ? 0.5 : 0.15))
     }
-    if (row.active) {
+    if (row.active && field) {
+      lights.push(washOf(side.w, field, colors.wash))
+    } else if (row.active) {
       lights.push(
         part(
           'tl-breathe',

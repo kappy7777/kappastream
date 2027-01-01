@@ -3,7 +3,9 @@
 // the active one is the summit; the lines of equal height bend around them.
 
 import type { Box, ThemeLayout } from './layout'
+import { fieldOf, raised } from './art/kit'
 import {
+  markerCut,
   markRows,
   n1,
   part,
@@ -166,25 +168,32 @@ function lineSet(f: Field, set: number, r: Box): Shape[] {
   return [path(thin, stroke(LINE, 1, 0.34)), path(thick, stroke(INDEX_LINE, 1.5, 0.5))]
 }
 
+const ISOLINES = 4
+const LIFT = 7
+const ridge = (t: number): number => Math.exp(-(((t + 0.34) / 0.3) ** 2)) + 0.7 * Math.exp(-(((t - 0.42) / 0.26) ** 2))
+
 /** Two low hills in profile, one isoline above the other. */
 function hill(e: RowEdge): Shape[] {
-  return times(4, (n) => {
-    const lift = (1 - n / 4) * 7 * e.k
+  return times(ISOLINES, (n) => {
+    const lift = (1 - n / ISOLINES) * LIFT * e.k
     let d = ''
-    for (let x = -e.m; x <= e.m + 0.1; x += 3) {
-      const t = x / e.m
-      const a = Math.exp(-(((t + 0.34) / 0.3) ** 2)) + 0.7 * Math.exp(-(((t - 0.42) / 0.26) ** 2))
-      d += `${d ? 'L' : 'M'}${n1(e.cx + x)} ${n1(e.y - lift * a)}`
-    }
+    for (let x = -e.m; x <= e.m + 0.1; x += 3) d += `${d ? 'L' : 'M'}${n1(e.cx + x)} ${n1(e.y - lift * ridge(x / e.m))}`
     const index = n === 0
     return path(d, stroke(index ? INDEX_LINE : LINE, index ? 1.2 : 0.9, (index ? 0.8 : 0.55) * (e.active ? 1.2 : 0.9)))
   })
 }
 
+/** The active row's field begins at the ridge of the hills above it, and its own
+ *  hills stand in it. */
+const crest = raised((t, q) => LIFT * q.k * ridge(t))
+const base = raised((t, q) => (LIFT / ISOLINES) * q.k * ridge(t))
+
 function draw(l: ThemeLayout): LayerArt {
   const f = field(l)
+  const active = fieldOf(l, base, { above: crest })
   return {
-    rows: markRows(l, { line: LINE, wash: 'rgb(159 212 104/.14)' }, hill),
+    rows: markRows(l, { line: LINE, wash: 'rgb(159 212 104/.14)' }, hill, active),
+    field: markerCut(active),
     back: (r) =>
       times(SETS, (k) =>
         part('tl-set', r, timing(CYCLE, CYCLE - (k * CYCLE) / SETS), [

@@ -115,7 +115,11 @@
     drawn.set(el, key)
     el.replaceChildren(...shapes.map((s) => build(s, pictures)))
     shrink(el)
-    // One clock for all parts, also for one that is redrawn later.
+    keepTime(el)
+  }
+
+  /** One clock for all parts, also for one that is redrawn later. */
+  function keepTime(el: Element): void {
     if (typeof el.getAnimations !== 'function') return
     requestAnimationFrame(() => {
       for (const a of el.getAnimations({ subtree: true })) {
@@ -130,11 +134,20 @@
   const slice = (r: Box, art: Shape[], w: number, h: number): Shape =>
     clipBox(r, [part('tl-hold', { x: -r.x, y: -r.y, w, h }, '', art)])
 
-  /** The active row's marker is inside the list, beside the rows' art. */
+  /** The active row's marker is inside the list, beside the rows' art, and
+   *  moves with it where its edge does. */
   function cutMarker(rows: HTMLElement | undefined, field?: string): void {
-    const list = rows?.parentElement?.style
-    if (field) list?.setProperty('--fav-field', field)
-    else list?.removeProperty('--fav-field')
+    const list = rows?.parentElement
+    if (field) list?.style.setProperty('--fav-field', field)
+    else list?.style.removeProperty('--fav-field')
+    const marker = list?.querySelector('.fav-marker')
+    if (!field || !marker || typeof marker.getAnimations !== 'function') return
+    // Both are set: after a pause the rows go on from where they stood, which
+    // is a little off the clock.
+    if (rows && marker.getAnimations({ subtree: true }).some((a) => a.effect?.getTiming().iterations === Infinity)) {
+      keepTime(rows)
+      keepTime(marker)
+    }
   }
 
   function draw(): void {

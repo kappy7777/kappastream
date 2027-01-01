@@ -1,7 +1,23 @@
-import type { ArtOut, ArtTheme, Edge } from './types'
+import type { ArtOut, ArtTheme, Edge, Seam } from './types'
 import { rng, f1, path, strips, tile, scatter, plate, drift, rowsOf, circ } from './kit'
 import type { Box } from '../layout'
+
+/** The waves under the rows: what they travel per round, and its seconds. The
+ *  marker of the active row goes along with them (theme-layers.css). */
+export const WAVE = { w: 74, T: 13 }
+const HALF = WAVE.w / 2
+
+/** The crest `crest` draws: curves of half a wave, up and down in turn. */
+const seam: Seam = (q) => (x) => {
+  if (!q.live) return q.y + 1
+  const n = Math.floor(x / HALF),
+    t = x / HALF - n
+  return q.y - 3.6 * q.k + (n % 2 ? 1 : -1) * 2 * t * (1 - t) * 5 * q.k
+}
+
 export const theme: ArtTheme = {
+  seam,
+  drift: WAVE.w,
   keep: true,
   css: `@keyframes ct-a{0%,100%{transform:translateY(-5px)}50%{transform:translateY(6px)}}`,
   draw(L) {
@@ -11,11 +27,14 @@ export const theme: ArtTheme = {
       W = '#9fe0f5'
     const crest = (w: number, y: number, a: number) => {
       let d = `M0 ${f1(y)}`
-      for (let x = 0; x < w; x += 37) d += `q18.5 ${x % 74 ? a : -a} 37 0`
+      for (let x = 0; x < w; x += HALF) d += `q${HALF / 2} ${x % WAVE.w ? a : -a} ${HALF} 0`
       return d
     }
+    // No water where the active row's field ends on the crest, or begins there.
+    const active = L.side?.rows.findIndex((r) => r.active) ?? -1
+    const dry = (i: number) => active >= 0 && (i === active || i === active - 1)
     const surf = (q: Edge, w: number) =>
-      path(crest(w, q.y - 3.6 * q.k, 5 * q.k) + `V${f1(q.y + 1)}H0z`, B, `opacity="${q.o(0.2)}"`) +
+      (dry(q.i) ? '' : path(crest(w, q.y - 3.6 * q.k, 5 * q.k) + `V${f1(q.y + 1)}H0z`, B, `opacity="${q.o(0.2)}"`)) +
       path(crest(w, q.y - 3.6 * q.k, 5 * q.k), 'none', `stroke="${B}" stroke-width="1.2" stroke-opacity="${q.o(0.85)}"`)
     const foot = (q: Edge) => [
       '',
@@ -63,7 +82,7 @@ export const theme: ArtTheme = {
         bb(L.side, 0.6) +
         `<i style="left:0;top:0;width:${L.side.w}px;height:44px;right:auto;bottom:auto;overflow:hidden">${drift({ ...L.side, h: 44 }, lt, { T: 37, op: 0.35, run })}</i>` +
         lap(L.side, L.side.w, L.side.h)
-      o.rows = rowsOf(L, { line: B, wash: 'rgb(255 122 102/.16)', run, live: foot, flow: { w: 74, T: 13, draw: surf } })
+      o.rows = rowsOf(L, { line: B, run, live: foot, flow: { ...WAVE, draw: surf } })
     }
     if (L.chat)
       o.chat =

@@ -2761,14 +2761,16 @@
   z-index: -1;
   inset: 0 0 0 -3px;
   pointer-events: none;
-  background: linear-gradient(
+  --fav-fill: linear-gradient(
     90deg,
     color-mix(in srgb, var(--accent) 26%, transparent),
     color-mix(in srgb, var(--accent) 5%, transparent)
   );
+  background: var(--fav-fill);
 }
 
-:root[data-motion] .fav-marker::before {
+:root[data-motion] .fav-marker::before,
+:root[data-layers='tide'] .fav-marker u::before {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
@@ -2967,7 +2969,7 @@
 @media (prefers-reduced-motion: reduce) {
   .bar-edge::after,
   .bar-edge u,
-  .fav-marker u {
+  :root:not([data-layers]) .fav-marker u {
     animation: none !important;
   }
 

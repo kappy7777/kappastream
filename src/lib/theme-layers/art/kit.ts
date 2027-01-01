@@ -1,4 +1,5 @@
-import type { Box } from '../layout'
+import type { RowField } from '../kit'
+import type { Box, LayoutRow } from '../layout'
 import type { ArtLayout, Dot, Edge, Rng, Seam, Stop, Tile } from './types'
 
 // drawing kit: a theme gets the measured layout and returns one markup string per place
@@ -110,8 +111,9 @@ const breathe = (body: string, T: number, dl = 0, run = 'running', st = ''): str
 // What a live card wears along its lower edge: `live` gets the edge's middle, half its length and the edge's y
 // and returns still art and two sets that breathe out of step. The other cards have a hairline; the active one
 // a wash and a stronger mark.
-const allEdges = (L: ArtLayout): Edge[] => {
-  const side = L.side
+/** The favorites, as far as their edges need them. */
+type Listed = { side: { w: number; icons: boolean; rows: readonly LayoutRow[] } | null }
+const allEdges = ({ side }: Listed): Edge[] => {
   if (!side) return []
   return side.rows.map((r, i) => {
     const pad = side.icons ? 5 : 10
@@ -151,12 +153,18 @@ const curveAt =
     }
     return (1 - lo) ** 2 * a[1] + 2 * lo * (1 - lo) * c[1] + lo * lo * b[1]
   }
-/** The outline of the active row's field, from the seam of the row above it to
- *  its own; its points run along the top and back along the bottom. */
-const fieldOf = (L: ArtLayout, seam?: Seam): { top: number; points: number[][] } | null => {
+/** The active row's field, from the seam of the row above it to its own. That
+ *  row may have another one for what lies below it (`above`), and a seam that
+ *  moves is drawn `past` the row's end. */
+const fieldOf = (
+  L: Listed,
+  seam?: Seam,
+  { above = seam, past = 0 }: { above?: Seam; past?: number } = {},
+): RowField | null => {
   const at = L.side?.rows.findIndex((r) => r.active) ?? -1
-  if (!L.side || !seam || at < 0) return null
-  const { w, rows } = L.side,
+  if (!L.side || !seam || !above || at < 0) return null
+  const w = L.side.w + past,
+    { rows } = L.side,
     row = rows[at],
     edges = allEdges(L),
     along = (y: (x: number) => number): number[][] => {
@@ -168,13 +176,14 @@ const fieldOf = (L: ArtLayout, seam?: Seam): { top: number; points: number[][] }
         .map(([x, v]) => [f1(x), f1(v)])
         .filter(([, v], i, all) => !(i && i < all.length - 1 && all[i - 1][1] === v && all[i + 1][1] === v))
     },
-    points = [...along(at > 0 ? seam(edges[at - 1]) : () => row.y), ...along(seam(edges[at])).reverse()]
+    points = [...along(at > 0 ? above(edges[at - 1]) : () => row.y), ...along(seam(edges[at])).reverse()]
   return { top: row.y, points }
 }
 const outline = (points: number[][]): string => `M${points.map((p) => p.join(' ')).join('L')}z`
 interface RowStyle {
   line: string
-  wash: string
+  /** Over the active row; without one the marker has its own. */
+  wash?: string
   run?: string
   /** Still, two sets that breathe out of step, and what they refer to. */
   live?: (q: Edge) => string[]
@@ -191,11 +200,11 @@ const rowsOf = (L: ArtLayout, { line: c, wash, run = 'running', live, seam, T = 
   rows.forEach((r) => {
     if (!r.live || !live)
       b += rect(icons ? 8 : 10, r.y + r.h - 1, w - (icons ? 16 : 20), 0.8, c, `opacity="${r.live ? 0.5 : 0.15}"`)
-    if (r.active && !seam)
+    if (r.active && !seam && wash)
       e += `<i style="left:0;top:${f1(r.y)}px;width:${w}px;height:${f1(r.h)}px;background:linear-gradient(270deg,${wash},transparent 65%);animation:kk-bre 11s ease-in-out infinite ${run};will-change:opacity"></i>`
   })
   const field = fieldOf(L, seam)
-  if (field) {
+  if (field && wash) {
     const ys = field.points.map((p) => p[1]),
       y = Math.floor(Math.min(...ys)),
       h = Math.ceil(Math.max(...ys)) - y
