@@ -74,8 +74,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // Linux: use the custom monochrome tray icon.
     #[cfg(target_os = "linux")]
     {
-        const TRAY_ICON: tauri::image::Image<'_> =
-            tauri::include_image!("./icons/tray.png");
+        const TRAY_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray.png");
         builder = builder.icon(TRAY_ICON);
     }
 
