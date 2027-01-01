@@ -1,6 +1,7 @@
 import type { ArtOut, ArtTheme, Rng } from './types'
 import { rng, f1, svg, lg, rect, path, strips } from './kit'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 4 : 2),
   keep: false,
   css: `@keyframes hh-a{0%,100%{opacity:.12}50%{opacity:1}}@keyframes hh-drip{0%,100%{transform:scaleY(.72)}50%{transform:scaleY(1.08)}}@keyframes hh-drip2{0%,100%{transform:scaleY(1.05)}50%{transform:scaleY(.7)}}`,
   draw(L) {
@@ -92,7 +93,7 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r, i) => {
-        const y = r.y + r.h
+        const y = r.edge
         b += rect(0, y - 3, w - 2, 2.6, '#5a340a') + rect(0, y - 3, w - 2, 0.8, A, `opacity="${r.live ? 0.8 : 0.35}"`)
         if (r.live) {
           b += path(film(icons ? 2 : 6, w - 3, y - 3, r.active ? 3.2 : 2.2, -1, R), 'url(#hhg)')

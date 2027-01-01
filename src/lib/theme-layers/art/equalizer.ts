@@ -4,6 +4,7 @@ const seam = (q: Edge) => () => q.y - 0.9
 
 export const theme: ArtTheme = {
   seam,
+  rise: () => 3,
   keep: false,
   css: `@keyframes pe-a{0%,100%{transform:scaleY(.42)}17%{transform:scaleY(.8)}36%{transform:scaleY(.5)}58%{transform:scaleY(.96)}79%{transform:scaleY(.6)}}
 @keyframes pe-b{0%,100%{transform:scaleY(.66)}22%{transform:scaleY(.4)}44%{transform:scaleY(.88)}63%{transform:scaleY(.52)}84%{transform:scaleY(.78)}}
@@ -128,7 +129,7 @@ export const theme: ArtTheme = {
         rank = 0
       const n = rows.filter((r) => r.live).length
       rows.forEach((r) => {
-        const y = r.y + r.h - 4.5
+        const y = r.edge - 4.5
         b += rect(8, y, w - 18, 2.4, '#a7a1c4', 'opacity=".07" rx="1.2"')
         if (r.live) {
           // Counted among the live ones, which need not come first in the list.

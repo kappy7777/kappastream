@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme, Rng } from './types'
 import { rng, f1, svg, box, lg, rep, rect, circ, path, line, strips, tile, scatter, plate } from './kit'
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 3 : 2),
   keep: true,
   foot: true,
   plates: 3,
@@ -158,7 +159,7 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r, i) => {
-        const y = r.y + r.h
+        const y = r.edge
         if (r.active) b += rect(0, r.y, w, r.h, 'url(#xma)')
         b +=
           rect(0, y - 1.2, w, 1.2, '#1a0308', 'opacity=".7"') +

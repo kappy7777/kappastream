@@ -136,10 +136,11 @@
 
   /** The active row's marker is inside the list, beside the rows' art, and
    *  moves with it where its edge does. */
-  function cutMarker(rows: HTMLElement | undefined, field?: string): void {
+  function cutMarker(rows: HTMLElement | undefined, field?: string, low = 0): void {
     const list = rows?.parentElement
     if (field) list?.style.setProperty('--fav-field', field)
     else list?.style.removeProperty('--fav-field')
+    list?.style.setProperty('--fav-low', `${low}px`)
     const marker = list?.querySelector('.fav-marker')
     if (!field || !marker || typeof marker.getAnimations !== 'function') return
     // Both are set: after a pause the rows go on from where they stood, which
@@ -191,7 +192,7 @@
     // A list that does not scroll must not start to because of its art.
     rows?.style.setProperty('--rows-h', l.side?.scrolls ? `${Math.floor(l.side.end)}px` : '100%')
     fill(rows, art.rows ?? [])
-    cutMarker(rows, art.field)
+    cutMarker(rows, art.field, art.low)
     fill(host('chat'), art.chat ?? [])
     fill(host('status'), art.status ?? [])
     const stage = l.stage

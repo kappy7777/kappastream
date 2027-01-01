@@ -4,6 +4,7 @@ const seam = raised((t) => 6 - 4 * (1 - t * t))
 
 export const theme: ArtTheme = {
   seam,
+  rise: (q) => (q.live ? 4 : 0),
   keep: true,
   css: `@keyframes il-rise{0%{transform:translate(0,0)}25%{transform:translate(10px,calc(var(--d)*-.25))}50%{transform:translate(-6px,calc(var(--d)*-.5))}75%{transform:translate(9px,calc(var(--d)*-.75))}100%{transform:translate(0,calc(var(--d)*-1))}}@keyframes il-glow{0%,100%{opacity:.7}50%{opacity:1}}@keyframes il-fl{0%,100%{transform:translateX(-14px)}50%{transform:translateX(16px)}}`,
   draw(L) {
@@ -70,7 +71,7 @@ export const theme: ArtTheme = {
         e = ''
       const lamps = ['', '']
       rows.forEach((r, _i) => {
-        const y = r.y + r.h
+        const y = r.edge
         if (!r.live) b += line(icons ? 8 : 10, y - 1, w - 10, y - 1, '#6a70e0', 0.8, 'opacity=".16"')
         if (r.live) {
           // a string of tiny lanterns, hung from edge to edge

@@ -44,6 +44,7 @@ function layout(over: Partial<ThemeLayout> = {}): ThemeLayout {
       end: 212,
       inner: 577,
       scrolls: false,
+      room: 365,
       tail: 365,
       foot: 0,
     },
@@ -67,6 +68,7 @@ const iconRail = layout({
     end: 84,
     inner: 612,
     scrolls: false,
+    room: 528,
     tail: 528,
     foot: 0,
   },
@@ -581,8 +583,8 @@ describe('the active row’s field', () => {
         }
         // The first row has no line above it.
         const first = active === rows[0]
-        for (const [, y] of top) expect(first ? y === 0 : y >= -MARKER_RISE && y <= 1).toBe(true)
-        for (const [, y] of bottom) expect(y > active.h - 13 && y <= active.h + 1).toBe(true)
+        for (const [, y] of top) expect(first ? y === 0 : y >= -MARKER_RISE && y <= 5).toBe(true)
+        for (const [, y] of bottom) expect(y > active.h - 13 && y <= active.h + 5).toBe(true)
       }
     })
   }
@@ -604,7 +606,7 @@ describe('the active row’s field', () => {
     const field = fieldOf((await layerScene('contour')!()).draw(at(1)))
     const { h } = layout().side!.rows[1]
     const ys = field.map(([, y]) => y)
-    expect(Math.min(...ys)).toBeLessThan(-7)
+    expect(Math.min(...ys)).toBeLessThan(-4)
     expect(Math.min(...ys.filter((y) => y > h / 2))).toBeGreaterThan(h - 4)
   })
 
@@ -616,8 +618,8 @@ describe('the active row’s field', () => {
     // One wave more than the row is long: that much passes by per round.
     expect(Math.max(...field.map(([x]) => x))).toBe(w + WAVE.w)
     const bottom = field.slice(field.length / 2).map(([, y]) => y)
-    expect(Math.min(...bottom)).toBeCloseTo(rows[1].h - 1 - 3.6 - 2.5, 0)
-    expect(Math.max(...bottom)).toBeCloseTo(rows[1].h - 1 - 3.6 + 2.5, 0)
+    expect(Math.min(...bottom)).toBeCloseTo(rows[1].h - 1 - 3.6 + 4 - 2.5, 0)
+    expect(Math.max(...bottom)).toBeCloseTo(rows[1].h - 1 - 3.6 + 4 + 2.5, 0)
     // The line itself, and no water left where the field ends on it.
     const d: string[] = []
     walk(art.rows ?? [], (s) => {
@@ -635,6 +637,53 @@ describe('the active row’s field', () => {
       `transform: translateX(-${WAVE.w}px);`,
     ])
       expect(css).toContain(rule)
+  })
+
+  const mean = (edge: number[][]): number => edge.reduce((sum, [, y]) => sum + y, 0) / edge.length
+
+  for (const name of [...RAISED, ...OWN, 'tide']) {
+    it(`${name}: has the row in its middle`, async () => {
+      const scene = await layerScene(name as ThemeMotion)!()
+      const l = at(1)
+      const { w, rows } = l.side!
+      const field = fieldOf(scene.draw(l))
+      // Straight stretches only have their ends, so each edge is read at even steps.
+      const back = field.findIndex(([x], i) => i > 0 && x === field[i - 1][0])
+      const along = (edge: number[][]): number[][] =>
+        Array.from({ length: 40 }, (_, k) => {
+          const x = ((k + 0.5) * w) / 40
+          const i = Math.max(
+            1,
+            edge.findIndex(([px]) => px >= x),
+          )
+          const [a, b] = [edge[i - 1], edge[i]]
+          return [x, a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1)]
+        })
+      const middle = (mean(along(field.slice(0, back))) + mean(along(field.slice(back).reverse()))) / 2
+      expect(Math.abs(middle - rows[1].h / 2)).toBeLessThan(2.5)
+    })
+  }
+
+  it('lets no line down past a list that ends with its row', async () => {
+    const scene = await layerScene('current')!()
+    const over = layout()
+    over.side!.rows = over.side!.rows.slice(0, 2)
+    const low = (room: number): number | undefined =>
+      scene.draw({ ...over, side: { ...over.side!, end: 122, room } }).low
+    expect(low(0)).toBe(0)
+    const sunk = (room: number): number => {
+      const ys = fieldOf(scene.draw({ ...over, side: { ...over.side!, end: 122, room } })).map(([, y]) => y)
+      return Math.max(...ys)
+    }
+    expect(sunk(300)).toBeGreaterThan(sunk(0) + 2)
+  })
+
+  it('reaches as far below the row as its marker does', async () => {
+    const art = (await layerScene('gliders')!()).draw(at(1))
+    const { h } = layout().side!.rows[1]
+    const deepest = Math.max(...fieldOf(art).map(([, y]) => y)) - h
+    expect(art.low).toBe(Math.max(0, Math.ceil(deepest)))
+    expect(css).toContain('bottom: calc(-1 * var(--fav-low, 0px));')
   })
 
   it('has the room above the row that the stylesheet gives the marker', () => {

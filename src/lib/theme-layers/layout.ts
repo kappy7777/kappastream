@@ -16,6 +16,8 @@ export interface LayoutRow {
   h: number
   live: boolean
   active: boolean
+  /** Where the line under it runs, if not along its lower edge (levelled). */
+  edge?: number
 }
 
 export interface TitleBox extends Box {
@@ -35,6 +37,8 @@ export interface SideBox extends Box {
   inner: number
   /** Whether the rows are taller than the list. */
   scrolls: boolean
+  /** What the list has free under the last row. */
+  room: number
   /** What is free under the last row, at least the foot. */
   tail: number
   /** The bottom of the sidebar, for a scene with a picture under the
@@ -131,6 +135,7 @@ function readSide(root: ParentNode, k: number, keepFoot: boolean): SideBox | nul
     end,
     inner,
     scrolls: list.scrollHeight > list.clientHeight && end > list.clientHeight,
+    room: Math.max(0, box.h - end),
     tail: inner - end,
     foot,
   }

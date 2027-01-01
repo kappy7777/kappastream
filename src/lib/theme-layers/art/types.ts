@@ -3,6 +3,7 @@
 import type { Box, LayoutRow } from '../layout'
 
 export interface ArtRow extends LayoutRow {
+  edge: number
   /** The avatar's circle. */
   av: { x: number; y: number; r: number }
 }
@@ -14,6 +15,7 @@ export interface ArtSide extends Box {
   end: number
   inner: number
   scrolls: boolean
+  room: number
   tail: number
   foot: number
 }
@@ -68,6 +70,9 @@ export interface ArtTheme {
   /** Where the line under a row runs: its lower edge at a given x. What marks
    *  the active row ends there instead of at the row's own straight edge. */
   seam?: Seam
+  /** How far above a row's edge the middle of its line is, if not that of its
+   *  seam. The line is let down by as much. */
+  rise?: (q: Edge) => number
   /** How far the seam travels to the right per round, where the line moves. */
   drift?: number
   draw: (L: ArtLayout) => ArtOut

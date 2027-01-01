@@ -1,6 +1,7 @@
 import type { ArtOut, ArtTheme, Rng } from './types'
 import { rng, f1, svg, box, lg, rep, rect, circ, path, strips } from './kit'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 3 : 2),
   keep: true,
   foot: true,
   css: `@keyframes bf-a{0%,100%{transform:translate(0,0)}20%{transform:translate(16px,-12px)}45%{transform:translate(4px,-26px)}70%{transform:translate(-18px,-10px)}}@keyframes bf-b{0%,100%{transform:translate(0,0)}25%{transform:translate(-20px,8px)}50%{transform:translate(-8px,-16px)}75%{transform:translate(14px,-6px)}}@keyframes bf-g{0%,100%{opacity:.08}12%{opacity:1}34%{opacity:.75}55%{opacity:.08}}@keyframes bf-sway{0%,100%{transform:skewX(-1.4deg)}50%{transform:skewX(1.6deg)}}@keyframes bf-wat{0%,100%{transform:translateX(-12px)}50%{transform:translateX(12px)}}@keyframes bf-lamp{0%,100%{opacity:.7}50%{opacity:1}}`,
@@ -85,7 +86,7 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r, i) => {
-        const y = r.y + r.h - 2,
+        const y = r.edge - 2,
           x1 = r.live ? w - 10 : w * 0.8
         b += path(
           `M0 ${f1(y)}Q${f1(x1 * 0.3)} ${f1(y - 2)} ${f1(x1 * 0.6)} ${f1(y)}T${f1(x1)} ${f1(y - (r.live ? 3 : 0))}`,

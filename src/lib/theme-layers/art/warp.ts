@@ -1,6 +1,7 @@
 import type { ArtOut, ArtTheme } from './types'
 import { rng, f1, svg, lg, rect, circ, line, strips, vid, breathe, edgesOf } from './kit'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 4.5 * q.k : 0),
   keep: true,
   css: `@keyframes sw-go{0%{transform:translateX(0) scaleX(.04);opacity:0}12%{opacity:.62}70%{opacity:.62}100%{transform:translateX(var(--d)) scaleX(1);opacity:0}}@keyframes sw-tw{0%,100%{opacity:.3}50%{opacity:1}}`,
   draw(L) {

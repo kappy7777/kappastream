@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme, Rng, Tile } from './types'
 import { rng, f1, svg, lg, rg, circ, path, strips, tile, scatter, plate, edgesOf, breathe } from './kit'
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live || q.act ? 3 : 0),
   keep: false,
   plates: 3,
   css: `@keyframes sf-gust{0%,100%{transform:translateX(-16px)}35%{transform:translateX(10px)}60%{transform:translateX(20px)}80%{transform:translateX(-4px)}}`,
@@ -155,7 +156,7 @@ export const theme: ArtTheme = {
         }
       })
       rows.forEach((r) => {
-        const y = r.y + r.h
+        const y = r.edge
         b += cap(icons ? 4 : r.live ? 6 : 50, w - (icons ? 4 : 5), y - 0.6, r.active ? 5 : r.live ? 4.2 : 2.6, R)
         if (r.active)
           e += `<i style="left:0;top:${f1(r.y)}px;width:${w}px;height:${f1(r.h - 1)}px;background:linear-gradient(90deg,rgb(10 22 38/.6),rgb(10 22 38/.35)),radial-gradient(ellipse 90% 120% at 100% 50%,rgb(191 224 255/.3),transparent)"></i>`

@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme, Rng } from './types'
 import { rng, f1, svg, lg, rect, path, line, strips, tile, plate } from './kit'
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 3 : 0),
   keep: true,
   foot: true,
   css: `@keyframes tc-fall{from{transform:translateY(0)}to{transform:translateY(var(--d))}}@keyframes tc-a{0%,100%{opacity:1}50%{opacity:.18}}@keyframes tc-b{0%,100%{opacity:.18}50%{opacity:1}}@keyframes tc-cur{0%,100%{opacity:.95}50%{opacity:.3}}`,
@@ -129,9 +130,9 @@ export const theme: ArtTheme = {
             'none',
             `stroke="${H}" stroke-width="1.6" opacity=".9"`,
           )
-          if (!icons) b += path(word(52, y - 6.2, ((w - 70) / 6.2) | 0, 1.15, q), G, 'opacity=".75"')
+          if (!icons) b += path(word(52, r.edge - 6.2, ((w - 70) / 6.2) | 0, 1.15, q), G, 'opacity=".75"')
         } else if (r.live) {
-          if (!icons) b += path(word(52, y - 6.2, ((w - 70) / 6.2) | 0, 1.15, q), G, 'opacity=".42"')
+          if (!icons) b += path(word(52, r.edge - 6.2, ((w - 70) / 6.2) | 0, 1.15, q), G, 'opacity=".42"')
           b += rect(w - 5, r.y + 8, 2, r.h - 16, G, 'opacity=".7"')
         } else {
           for (let x = icons ? 8 : 52; x < w - 12; x += 7) b += rect(x, y - 3, 2.4, 1.4, G, 'opacity=".22"')

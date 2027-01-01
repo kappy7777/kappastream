@@ -349,9 +349,11 @@
 
 /* Where a theme's line under the rows is raised or curved, the field runs from
    the line above to the row's own (fieldOf, lib/theme-layers/art/kit.ts). Its
-   box starts MARKER_RISE above the row to have room for that. */
+   box starts MARKER_RISE above the row to have room for that, and ends where
+   the field does: any lower, and the last row's would make the list scroll. */
 :root[data-layers] .fav-marker {
   top: -12px;
+  bottom: calc(-1 * var(--fav-low, 0px));
   clip-path: var(--fav-field, inset(12px 0 0));
 }
 

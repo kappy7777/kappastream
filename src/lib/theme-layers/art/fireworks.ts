@@ -156,7 +156,7 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r, i) => {
-        const y = r.y + r.h
+        const y = r.edge
         const { x, n, each: q } = pins(w, icons)
         let d = `M${x} ${y - 2}`
         for (let k = 0; k < n; k++) d += `q${f1(q / 2)} ${r.live ? 2 * SAG : 1.2} ${f1(q)} 0`

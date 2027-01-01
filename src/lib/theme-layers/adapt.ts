@@ -5,9 +5,9 @@
 // and distances in keyframes are written out.
 
 import { crop, FIT, num, prop, reachOf, without, type Reach } from './crop'
-import { fieldOf, framesCss, KK_CSS, pictures, resetIds } from './art/kit'
+import { allEdges, fieldOf, framesCss, KK_CSS, pictures, resetIds, riseOf } from './art/kit'
 import type { ArtLayout, ArtTheme } from './art/types'
-import { markerCut, type LayerArt, type LayerScene, type Shape } from './kit'
+import { levelled, markerCut, type LayerArt, type LayerScene, type Shape } from './kit'
 import type { Box, ThemeLayout } from './layout'
 
 const TAGS = new Set(
@@ -187,7 +187,7 @@ const AVATAR = { x: 27, r: 15 }
 const wholeOf = (b: Box): Box => ({ x: 0, y: 0, w: b.w, h: b.h })
 
 /** The layout in the terms the drawing strings use. */
-function artLayout(l: ThemeLayout, native: boolean, paused: boolean): ArtLayout | null {
+function artLayout(l: ThemeLayout, native: boolean, paused: boolean, { rise, seam }: ArtTheme): ArtLayout | null {
   const title = l.title
   // Multi-view has no band around a video: the grid fills its place.
   const stage = l.stage ?? l.video
@@ -195,6 +195,7 @@ function artLayout(l: ThemeLayout, native: boolean, paused: boolean): ArtLayout 
   const gap = (i: number): [number, number] => title.gaps[i] ?? [title.w, title.w]
   const v = { x: l.video.x - stage.x, y: l.video.y - stage.y, w: l.video.w, h: l.video.h }
   const side = l.side
+  const edges = allEdges({ side })
   return {
     W: l.w,
     H: l.h,
@@ -207,7 +208,7 @@ function artLayout(l: ThemeLayout, native: boolean, paused: boolean): ArtLayout 
     stage: { ...stage, v },
     side: side && {
       ...side,
-      rows: side.rows.map((r) => ({
+      rows: levelled(side, (i) => rise?.(edges[i]) ?? (seam ? riseOf(edges[i], seam) : 0)).map((r) => ({
         ...r,
         av: { x: side.icons ? side.w / 2 : AVATAR.x, y: r.y + r.h / 2, r: AVATAR.r },
       })),
@@ -220,7 +221,7 @@ export function adapt(theme: ArtTheme): LayerScene {
     keep: theme.keep,
     foot: theme.foot,
     draw(l: ThemeLayout, native = false, paused = false): LayerArt {
-      const al = artLayout(l, native, paused)
+      const al = artLayout(l, native, paused, theme)
       if (!al) return {}
       resetIds()
       pictures.clear()
@@ -252,7 +253,7 @@ export function adapt(theme: ArtTheme): LayerScene {
         side: bar(out.side, l.side),
         rows: side ? crop(rows, { x: 0, y: 0, w: side.w, h: list }, side.w, side.inner, reach) : [],
         foot: side?.foot ? crop(rows, { x: 0, y: list, w: side.w, h: side.foot }, side.w, side.inner, reach) : [],
-        field: markerCut(fieldOf(al, theme.seam, { past: theme.drift })),
+        ...markerCut(fieldOf(al, theme.seam, { past: theme.drift })),
         chat: bar(out.chat, l.chat),
         status: bar(out.status, l.status),
         stage: (r: Box) => crop(stage, r, whole.w, whole.h, reach),

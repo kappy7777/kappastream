@@ -6,6 +6,9 @@ import {
   clipBox,
   fallPlate,
   gradient,
+  type LayerArt,
+  type LayerScene,
+  levelled,
   n1,
   n2,
   part,
@@ -13,14 +16,12 @@ import {
   radial,
   rect,
   rng,
+  type Rng,
+  type Shape,
   stroke,
   svg,
   times,
   timing,
-  type LayerArt,
-  type LayerScene,
-  type Rng,
-  type Shape,
 } from './kit'
 
 const LIGHT = '#a8e2ff'
@@ -225,8 +226,8 @@ function rows(l: ThemeLayout): Shape[] {
   const r = rng(31)
   const still: Shape[] = []
   const moving: Shape[] = []
-  b.rows.forEach((row, i) => {
-    const y = row.y + row.h
+  levelled(b, () => 1.2).forEach((row, i) => {
+    const y = row.edge
     still.push(rect(8, y - 1.5, b.w - 16, 0.8, LIGHT, row.live ? 0.4 : 0.16))
     if (row.live) {
       still.push(...hanging(12, b.w - 8, y - 0.5, r, b.icons ? 13 : 17, 2))

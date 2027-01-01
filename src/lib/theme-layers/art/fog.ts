@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme, Edge } from './types'
 import { rep, f1, strips, rowsOf, px, fbm } from './kit'
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 3 * q.k : 0),
   keep: true,
   css: `@keyframes gf-b{0%,100%{transform:translateY(6px) scaleY(.94)}50%{transform:translateY(-6px) scaleY(1.05)}}`,
   draw(L) {

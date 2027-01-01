@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme } from './types'
 import { f1, svg, rect, tile, scatter, plate, vid, px } from './kit'
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 1.5 : 0),
   keep: true,
   css: `@keyframes op-a{0%,100%{transform:rotate(-7deg);opacity:.55}50%{transform:rotate(7deg);opacity:1}}@keyframes op-b{0%,100%{transform:rotate(6deg);opacity:1}50%{transform:rotate(-8deg);opacity:.5}}`,
   draw(L) {
@@ -72,7 +73,7 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r, i) => {
-        const y = r.y + r.h
+        const y = r.edge
         if (!r.live) b += rect(icons ? 8 : 10, y - 1, w - (icons ? 16 : 20), 0.8, '#c4a8ff', 'opacity=".14"')
         if (r.live) {
           const q = icons ? 6 : 10

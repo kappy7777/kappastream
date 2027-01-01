@@ -2,7 +2,7 @@
 // shapes and `build` makes the elements, so no markup is ever parsed. The same
 // layout gives the same shapes, so a part is only rebuilt when it changed.
 
-import type { Box, ThemeLayout } from './layout'
+import type { Box, LayoutRow, SideBox, ThemeLayout } from './layout'
 
 export interface Shape {
   tag: string
@@ -24,6 +24,8 @@ export interface LayerArt {
   /** What the active row's marker is cut to, where the theme's lines are not
    *  the rows' own edges: a clip-path in the marker's px (theme-layers.css). */
   field?: string
+  /** How far that reaches below the row, in px. */
+  low?: number
   chat?: Shape[]
   status?: Shape[]
   /** Drawn once per rect around the video, in the stage's own px. */
@@ -40,10 +42,27 @@ export interface LayerArt {
   after?: (root: ParentNode) => () => void
 }
 
+/** The rows, each with the height its line is drawn at. Art that rises above the
+ *  edge it stands on leaves less room over it than under the line before, and
+ *  the text between the two looks low. So a line is let down by its `rise`, the
+ *  height of its middle: in whole px, which keeps hairlines sharp, and a little
+ *  less, as the text itself stands a little above the middle of its row. The
+ *  last row only has that much room where the list goes on below it. */
+export function levelled(
+  side: Pick<SideBox, 'rows' | 'room'>,
+  rise: (i: number) => number,
+): (LayoutRow & { edge: number })[] {
+  return side.rows.map((row, i) => {
+    const sink = i === side.rows.length - 1 && side.room < MARKER_RISE ? 0 : Math.max(0, Math.round(rise(i) - 0.4))
+    return { ...row, edge: row.y + row.h + sink }
+  })
+}
+
 /** The outline of the active row's field: along its top, then back along its
- *  bottom, in the rows' px; `top` is where the row itself begins. */
+ *  bottom, in the rows' px; `top` and `end` are the row's own edges. */
 export interface RowField {
   top: number
+  end: number
   points: number[][]
 }
 
@@ -51,9 +70,12 @@ export interface RowField {
 export const MARKER_RISE = 12
 
 /** The active row's field as the marker's clip-path. */
-export function markerCut(field: RowField | null): string | undefined {
-  if (!field) return undefined
-  return `polygon(${field.points.map(([x, y]) => `${n1(x)}px ${n1(y - field.top + MARKER_RISE)}px`).join(',')})`
+export function markerCut(field: RowField | null): Pick<LayerArt, 'field' | 'low'> {
+  if (!field) return {}
+  return {
+    field: `polygon(${field.points.map(([x, y]) => `${n1(x)}px ${n1(y - field.top + MARKER_RISE)}px`).join(',')})`,
+    low: Math.max(0, Math.ceil(Math.max(...field.points.map(([, y]) => y)) - field.end)),
+  }
 }
 
 export interface LayerScene {
@@ -224,15 +246,16 @@ export function markRows(
   const lines: Shape[] = []
   const lights: Shape[] = []
   side.rows.forEach((row, i) => {
+    const edge = row.edge ?? row.y + row.h
     if (row.live && live) {
       const m = side.w / 2 - (side.icons ? 5 : 10)
       lights.push(
-        part('tl-breathe', { x: 0, y: row.y + row.h - 16, w: side.w, h: 17 }, timing(11, (i % 4) * 3), [
+        part('tl-breathe', { x: 0, y: edge - 16, w: side.w, h: 17 }, timing(11, (i % 4) * 3), [
           svg(side.w, 17, live({ cx: side.w / 2, m, y: 15, k: side.icons ? 0.7 : 1, active: row.active })),
         ]),
       )
     } else {
-      lines.push(rect(inset, row.y + row.h - 1, side.w - 2 * inset, 0.8, colors.line, row.live ? 0.5 : 0.15))
+      lines.push(rect(inset, edge - 1, side.w - 2 * inset, 0.8, colors.line, row.live ? 0.5 : 0.15))
     }
     if (row.active && field) {
       lights.push(washOf(side.w, field, colors.wash))

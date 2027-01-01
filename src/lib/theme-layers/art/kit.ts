@@ -120,7 +120,7 @@ const allEdges = ({ side }: Listed): Edge[] => {
     return {
       cx: side.w / 2,
       m: side.w / 2 - pad,
-      y: r.y + r.h - 1,
+      y: (r.edge ?? r.y + r.h) - 1,
       k: side.icons ? 0.7 : 1,
       act: r.active,
       live: r.live,
@@ -139,6 +139,15 @@ const raised =
   (q) =>
   (x) =>
     q.live ? q.y - up(Math.max(-1, Math.min(1, (x - q.cx) / q.m)), q) : q.y + 1
+/** How far above its row's edge a seam runs, taken over its whole length. */
+const riseOf = (q: Edge, seam: Seam): number => {
+  const w = q.cx * 2,
+    y = seam(q),
+    n = Math.ceil(w / 4)
+  let sum = 0
+  for (let k = 0; k < n; k++) sum += y(((k + 0.5) * w) / n)
+  return q.y + 1 - sum / n
+}
 /** The height of a curve of quadratic pieces, each [x, y] three times, at x. */
 const curveAt =
   (pieces: number[][][]) =>
@@ -177,7 +186,7 @@ const fieldOf = (
         .filter(([, v], i, all) => !(i && i < all.length - 1 && all[i - 1][1] === v && all[i + 1][1] === v))
     },
     points = [...along(at > 0 ? above(edges[at - 1]) : () => row.y), ...along(seam(edges[at])).reverse()]
-  return { top: row.y, points }
+  return { top: row.y, end: row.y + row.h, points }
 }
 const outline = (points: number[][]): string => `M${points.map((p) => p.join(' ')).join('L')}z`
 interface RowStyle {
@@ -199,7 +208,14 @@ const rowsOf = (L: ArtLayout, { line: c, wash, run = 'running', live, seam, T = 
   const g = ['', '']
   rows.forEach((r) => {
     if (!r.live || !live)
-      b += rect(icons ? 8 : 10, r.y + r.h - 1, w - (icons ? 16 : 20), 0.8, c, `opacity="${r.live ? 0.5 : 0.15}"`)
+      b += rect(
+        icons ? 8 : 10,
+        (r.edge ?? r.y + r.h) - 1,
+        w - (icons ? 16 : 20),
+        0.8,
+        c,
+        `opacity="${r.live ? 0.5 : 0.15}"`,
+      )
     if (r.active && !seam && wash)
       e += `<i style="left:0;top:${f1(r.y)}px;width:${w}px;height:${f1(r.h)}px;background:linear-gradient(270deg,${wash},transparent 65%);animation:kk-bre 11s ease-in-out infinite ${run};will-change:opacity"></i>`
   })
@@ -381,6 +397,8 @@ export {
   edgesOf,
   raised,
   curveAt,
+  allEdges,
+  riseOf,
   fieldOf,
   outline,
   pictures,

@@ -2,6 +2,7 @@ import type { ArtOut, ArtTheme, Rng } from './types'
 import { rng, f1, svg, box, rg, rect, strips, tile, scatter, plate, breathe } from './kit'
 import type { Box } from '../layout'
 export const theme: ArtTheme = {
+  rise: (q) => (q.live ? 1 : 0),
   keep: true,
   foot: true,
   css: `@keyframes er-g{0%,100%{opacity:.35}30%{opacity:.8}55%{opacity:.5}78%{opacity:1}}`,
@@ -84,7 +85,7 @@ export const theme: ArtTheme = {
         const y = r.y + r.h
         if (!r.live) b += rect(icons ? 8 : 10, y - 1, w - (icons ? 16 : 20), 0.8, A, 'opacity=".15"')
         else
-          e += `<i style="left:0;top:${f1(r.y)}px;width:${w}px;height:${f1(r.h)}px;overflow:hidden">${edge(w, r.h, icons ? 4 : 8, w - 4, r.h - 1, r.active ? 1.7 : 0.8, 21 + i * 4, 8)}</i>`
+          e += `<i style="left:0;top:${f1(r.edge - r.h)}px;width:${w}px;height:${f1(r.h)}px;overflow:hidden">${edge(w, r.h, icons ? 4 : 8, w - 4, r.h - 1, r.active ? 1.7 : 0.8, 21 + i * 4, 8)}</i>`
         if (r.active)
           e += box(
             0,

@@ -153,13 +153,13 @@ export const theme: ArtTheme = {
           )
         }
         const at = (p: number[]) => `${f1(p[0])} ${f1(p[1])}`,
-          way = branch(w, r.y + r.h, icons, r.live),
-          y = r.y + r.h - 2.5,
+          way = branch(w, r.edge, icons, r.live),
+          y = r.edge - 2.5,
           len = way[1][2][0]
         b += bough(way.map(([p, c, q], i) => `${i ? '' : `M${at(p)}`}Q${at(c)} ${at(q)}`).join(''), r.live ? 2.2 : 1.4)
         if (r.active) {
           b +=
-            spray(w - 13, r.y + r.h - 9, 9, 9, R, 0.72) +
+            spray(w - 13, r.edge - 9, 9, 9, R, 0.72) +
             (icons
               ? ''
               : spray(w * 0.62, y - 0.5, 3, 4, R, 0.46) +

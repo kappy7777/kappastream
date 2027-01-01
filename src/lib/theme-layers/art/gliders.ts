@@ -13,6 +13,7 @@ const seam = (q: Edge): ((x: number) => number) => {
 
 export const theme: ArtTheme = {
   seam,
+  rise: (q) => (q.act && q.live ? 4 : 3),
   keep: true,
   foot: true,
   css: `@keyframes dg-x{from{transform:translateX(0)}to{transform:translateX(var(--x))}}@keyframes dg-bob{0%,100%{transform:translateY(-3px) rotate(-3deg)}50%{transform:translateY(4px) rotate(3deg)}}@keyframes dg-up{0%{transform:translate(0,0) rotate(-74deg)}30%{transform:translate(16px,calc(var(--d)*-.3)) rotate(-92deg)}55%{transform:translate(-10px,calc(var(--d)*-.55)) rotate(-80deg)}80%{transform:translate(12px,calc(var(--d)*-.8)) rotate(-98deg)}100%{transform:translate(0,calc(var(--d)*-1)) rotate(-80deg)}}@keyframes dg-down{0%{transform:translate(0,calc(var(--d)*-1)) rotate(76deg)}30%{transform:translate(-14px,calc(var(--d)*-.7)) rotate(96deg)}60%{transform:translate(12px,calc(var(--d)*-.4)) rotate(78deg)}100%{transform:translate(0,0) rotate(92deg)}}@keyframes dg-turn{to{transform:rotate(360deg)}}@keyframes dg-cl{0%,100%{transform:translateX(-14px)}50%{transform:translateX(16px)}}`,
@@ -99,7 +100,7 @@ export const theme: ArtTheme = {
       let b = '',
         e = ''
       rows.forEach((r, i) => {
-        const way = flight(w, r.y + r.h, icons, r.live),
+        const way = flight(w, r.edge, icons, r.live),
           y = way.a[1],
           at = (p: number[]) => `${f1(p[0])} ${f1(p[1])}`
         b += route(`M${at(way.a)}${r.active ? `Q${at(way.c)} ${at(way.b)}` : `H${way.b[0]}`}`, r.live ? 0.75 : 0.28)

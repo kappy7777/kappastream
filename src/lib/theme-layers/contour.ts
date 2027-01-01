@@ -3,8 +3,9 @@
 // the active one is the summit; the lines of equal height bend around them.
 
 import type { Box, ThemeLayout } from './layout'
-import { fieldOf, raised } from './art/kit'
+import { allEdges, fieldOf, raised } from './art/kit'
 import {
+  levelled,
   markerCut,
   markRows,
   n1,
@@ -190,10 +191,12 @@ const base = raised((t, q) => (LIFT / ISOLINES) * q.k * ridge(t))
 
 function draw(l: ThemeLayout): LayerArt {
   const f = field(l)
-  const active = fieldOf(l, base, { above: crest })
+  const edges = allEdges(l)
+  const side = l.side && { ...l.side, rows: levelled(l.side, (i) => (edges[i].live ? 3.4 * edges[i].k : 0)) }
+  const active = fieldOf({ side }, base, { above: crest })
   return {
-    rows: markRows(l, { line: LINE, wash: 'rgb(159 212 104/.14)' }, hill, active),
-    field: markerCut(active),
+    rows: markRows({ ...l, side }, { line: LINE, wash: 'rgb(159 212 104/.14)' }, hill, active),
+    ...markerCut(active),
     back: (r) =>
       times(SETS, (k) =>
         part('tl-set', r, timing(CYCLE, CYCLE - (k * CYCLE) / SETS), [

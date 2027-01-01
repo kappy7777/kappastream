@@ -11,6 +11,7 @@ const seam = raised((_, q) => 5 * q.k - 1.5)
 
 export const theme: ArtTheme = {
   seam,
+  rise: (q) => (q.live ? 5 * q.k : 0),
   keep: true,
   css: `@keyframes nc-a{0%,100%{transform:translateX(-7px);opacity:.9}50%{transform:translateX(7px);opacity:.35}}@keyframes nc-b{0%,100%{transform:translateX(6px);opacity:.3}50%{transform:translateX(-7px);opacity:.95}}@keyframes nc-w{0%,38%{opacity:0}41%,84%{opacity:1}87%,100%{opacity:0}}`,
   draw(L) {
