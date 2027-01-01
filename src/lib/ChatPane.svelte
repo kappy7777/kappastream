@@ -35,6 +35,7 @@
     isNoticeVisible,
     DELETED_MESSAGE_CLASS,
   } from './irc'
+  import { kickBadgePicture } from './kick-badges.svelte.ts'
   import { parseColorToken } from './custom-themes.svelte'
   import { compositeOver, readableNameColor } from './name-color'
   import { newChatEntryCount, type ChatEntry } from './merged-chat'
@@ -421,7 +422,7 @@
             {/if}
             {#if attribution}{@render attribution(e)}{/if}
             {#each msg.badges as b (b.id + b.version)}
-              {@const effUrl = resolveBadgeImageUrl(b, e.override)}
+              {@const effUrl = resolveBadgeImageUrl(b, e.override) ?? kickBadgePicture(b.art)}
               {#if effUrl && !erroredBadges.has(effUrl)}
                 <img
                   class="badge badge--{b.id}"

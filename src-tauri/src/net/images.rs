@@ -7,6 +7,7 @@
 //!   ksimg://localhost/kick/thumbnail/<channel id>
 //!   ksimg://localhost/kick/video/<uuid>/<frame ms>/<access token>
 //!   ksimg://localhost/kick/badge/<file name>
+//!   ksimg://localhost/kick/public-badge/<file name>
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -42,6 +43,7 @@ enum Picture {
         token: String,
     },
     Badge(String),
+    PublicBadge(String),
 }
 
 impl Picture {
@@ -80,6 +82,7 @@ impl Picture {
                 })
             }
             "badge" if is_badge_file(name) => Some(Self::Badge(name.to_string())),
+            "public-badge" if is_badge_file(name) => Some(Self::PublicBadge(name.to_string())),
             _ => None,
         }
     }
@@ -94,6 +97,9 @@ impl Picture {
                 "https://web.kick.com/api/v1/videos/{id}/thumbnails/{frame}.jpeg?cwt={token}"
             ),
             Self::Badge(file) => format!("https://ext.cdn.kick.com/chat/badges/{file}"),
+            Self::PublicBadge(file) => {
+                format!("https://content.kick.com/public/chat/badges/{file}")
+            }
         }
     }
 
@@ -112,7 +118,7 @@ impl Picture {
             // Who says nothing has a new address for every new picture.
             Self::File(_) => cache_control.map_or(HOUR, max_age).min(DAY),
             Self::Thumbnail(_) => Duration::from_secs(60),
-            Self::Video { .. } | Self::Badge(_) => DAY,
+            Self::Video { .. } | Self::Badge(_) | Self::PublicBadge(_) => DAY,
         }
     }
 }
@@ -371,6 +377,10 @@ mod tests {
             address("ksimg://localhost/kick/badge/34_019f35ce-472b.png").as_deref(),
             Some("https://ext.cdn.kick.com/chat/badges/34_019f35ce-472b.png")
         );
+        assert_eq!(
+            address("ksimg://localhost/kick/public-badge/01a19acd-2f26.png").as_deref(),
+            Some("https://content.kick.com/public/chat/badges/01a19acd-2f26.png")
+        );
     }
 
     #[test]
@@ -400,6 +410,7 @@ mod tests {
             "ksimg://localhost/kick/thumbnail/99999999999999999999999",
             "ksimg://localhost/kick/badge/../x.png",
             "ksimg://localhost/kick/badge/a.svg",
+            "ksimg://localhost/kick/public-badge/../x.png",
             "ksimg://localhost/kick/badge/a.png.html",
             "ksimg://localhost/kick/badge/a%2Fb.png",
             "ksimg://localhost/example.com/a.png",

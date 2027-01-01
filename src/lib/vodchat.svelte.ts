@@ -33,6 +33,7 @@ import type { EmoteRange } from './emotes'
 import { fetchVodCommentPage, type VodCommentNode } from './gql'
 import { platformOf } from './channel-name'
 import { fetchKickHistory, HISTORY_WINDOW_S } from './kick'
+import { refreshKickBadges } from './kick-badges.svelte.ts'
 import { parseKickMessage } from './kick-chat'
 
 // ---------------------------------------------------------------------------
@@ -146,6 +147,7 @@ async function fetchKickComments(
   offset: number,
   signal?: AbortSignal,
 ): Promise<VodCommentPage> {
+  void refreshKickBadges()
   const comments: VodComment[] = []
   for (const row of await fetchKickHistory(videoId, offset, KICK_WINDOWS, signal)) {
     const pm = parseKickMessage(row.message, channel)

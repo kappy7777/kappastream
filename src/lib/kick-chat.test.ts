@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 
 /* Translation of Kick's chat events into the app's own (src/lib/kick-chat.ts). */
@@ -68,38 +68,29 @@ describe('kick chat: messages', () => {
 })
 
 describe('kick chat: badges', () => {
-  it('drops kinds it has no drawing for', () => {
-    const pm = parseKickMessage(withBadges([{ type: 'moderator' }, { type: 'something-new' }]), 'kick:chan1')!
-    expect(pm.badges.map((b) => b.id)).toEqual(['moderator'])
+  const artOf = (type: string, count?: number) =>
+    parseKickMessage(withBadges([{ type, count }]), 'kick:chan1')!.badges.map((b) => b.art)
+
+  it('names the drawing of every standard kind and drops the others', () => {
+    const kinds = ['broadcaster', 'moderator', 'vip', 'og', 'founder', 'subscriber', 'verified', 'staff', 'sidekick']
+    for (const kind of [...kinds, 'bot']) expect(artOf(kind)).toEqual([kind])
+    expect(artOf('something-new')).toEqual([])
   })
 
   it('picks the gifter badge by the number of gifts', () => {
-    const art = (count: number) =>
-      parseKickMessage(withBadges([{ type: 'sub_gifter', count }]), 'kick:chan1')!.badges[0].imageUrl
-    expect(art(1)).toBe('/kick-badges/sub_gifter-1.svg')
-    expect(art(27)).toBe('/kick-badges/sub_gifter-25.svg')
-    expect(art(99999)).toBe('/kick-badges/sub_gifter-5000.svg')
+    expect(artOf('sub_gifter', 1)).toEqual(['sub_gifter-1'])
+    expect(artOf('sub_gifter', 27)).toEqual(['sub_gifter-25'])
+    expect(artOf('sub_gifter', 99999)).toEqual(['sub_gifter-5000'])
   })
 
-  it('has a file for every badge it can name', () => {
-    const kinds = ['broadcaster', 'moderator', 'vip', 'og', 'founder', 'subscriber', 'verified', 'staff', 'sidekick']
-    const named = parseKickMessage(withBadges([...kinds, 'bot'].map((type) => ({ type }))), 'kick:chan1')!.badges
-    const gifts = Array.from(
-      { length: 5000 },
-      (_, i) => parseKickMessage(withBadges([{ type: 'sub_gifter', count: i + 1 }]), 'kick:chan1')!.badges[0].imageUrl,
-    )
-    expect(named).toHaveLength(10)
-    for (const url of new Set([...named.map((b) => b.imageUrl), ...gifts])) {
-      expect(existsSync(`public${url}`), String(url)).toBe(true)
-    }
-  })
-
-  it('ships drawings that cannot run or load anything', () => {
-    for (const file of readdirSync('public/kick-badges')) {
-      const svg = readFileSync(`public/kick-badges/${file}`, 'utf8')
-      expect(svg, file).not.toMatch(/<script|<foreignObject|\son\w+\s*=|javascript:/i)
-      for (const m of svg.matchAll(/(?:href|src)="([^"]*)"/g)) expect(m[1], file).toMatch(/^(#|data:image\/)/)
-    }
+  it('names only drawings the host looks for', () => {
+    const host = readFileSync('src-tauri/src/net/kick_badges.rs', 'utf8')
+    const list = (name: string) => new RegExp(`const ${name}: [^=]*= \\[([^;]*)\\];`).exec(host)![1]
+    const kinds = [...list('BADGES').matchAll(/, "(\w+)"\)/g)].map((m) => m[1])
+    const tiers = list('GIFT_TIERS').match(/\d+/g)!.map(Number)
+    for (const kind of kinds) expect(artOf(kind)).toEqual([kind])
+    const named = new Set(Array.from({ length: 5000 }, (_, i) => artOf('sub_gifter', i + 1)[0]))
+    expect([...named]).toEqual(tiers.map((n) => `sub_gifter-${n}`))
   })
 })
 

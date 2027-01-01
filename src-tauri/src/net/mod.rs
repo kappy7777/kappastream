@@ -8,6 +8,7 @@
 //! | [`client`] | the HTTP clients and the rules they share |
 //! | [`proxy`] | which proxy a connection takes |
 //! | [`twitch`], [`kick`], [`emotes`] | data |
+//! | [`kick_badges`] | the drawings of Kick's standard chat badges |
 //! | [`images`] | every picture on the page |
 //! | [`media`] | video for the page |
 //! | [`gateway`] | video for mpv, and streamlink's connections |
@@ -24,6 +25,7 @@ mod gateway;
 pub(crate) mod hosts;
 pub mod images;
 pub mod kick;
+pub mod kick_badges;
 pub mod kick_realtime;
 pub mod media;
 mod playlist;

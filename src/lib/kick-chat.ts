@@ -13,9 +13,8 @@ import { connect, type Connection, type ConnectionHandlers } from './connection'
 // Messages
 // ---------------------------------------------------------------------------
 
-// A message names a standard badge only by its kind, so Kick's drawings of
-// them ship with the app (scripts/generate-kick-badges.mjs). Unknown kinds are
-// dropped, as on Twitch.
+// A message names a standard badge only by its kind; kick-badges.svelte.ts has
+// the drawings. Unknown kinds are dropped, as on Twitch.
 const BADGE_ART = new Set([
   'broadcaster',
   'moderator',
@@ -35,22 +34,23 @@ const GIFT_TIERS = [
 ]
 
 function badgeArt(type: string, count: number): string | null {
-  if (type === 'sub_gifter') return `/kick-badges/sub_gifter-${GIFT_TIERS.find((n) => count >= n) ?? 1}.svg`
-  return BADGE_ART.has(type) ? `/kick-badges/${type}.svg` : null
+  if (type === 'sub_gifter') return `sub_gifter-${GIFT_TIERS.find((n) => count >= n) ?? 1}`
+  return BADGE_ART.has(type) ? type : null
 }
 
 function badgesOf(message: RawKickMessage): BadgeInfo[] {
   const identity = message.sender?.identity
   const out: BadgeInfo[] = []
   for (const b of identity?.badges ?? []) {
-    const imageUrl = b.type ? badgeArt(b.type, b.count ?? 1) : null
-    if (!b.type || !imageUrl) continue
+    const art = b.type ? badgeArt(b.type, b.count ?? 1) : null
+    if (!b.type || !art) continue
     const label = b.text || b.type
     out.push({
       id: b.type,
       version: String(b.count ?? 1),
       label: b.count ? `${label} (${b.count})` : label,
-      imageUrl,
+      imageUrl: null,
+      art,
     })
   }
   for (const b of identity?.badges_v2 ?? []) {

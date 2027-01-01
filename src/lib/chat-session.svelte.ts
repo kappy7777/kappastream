@@ -46,6 +46,7 @@ import { connect, type Connection, type ConnectionHandlers } from './connection'
 import { fetchChannelBadges } from './channel-data'
 import { platformOf } from './channel-name'
 import { fetchKickChatroom } from './kick'
+import { refreshKickBadges } from './kick-badges.svelte.ts'
 import { kickRoomState, openKickChat, parseKickEvent } from './kick-chat'
 import { noteChatMessage, noteChatRaid } from './chat-pulse.svelte'
 import { t } from './i18n/index.svelte'
@@ -236,7 +237,10 @@ export class ChatSession {
         if (!isCurrent()) return
         this.reconnectAttempts = 0
         this.status = 'connected'
-        if (onKick) void this.loadKickRoom(gen)
+        if (onKick) {
+          void this.loadKickRoom(gen)
+          void refreshKickBadges()
+        }
       },
       onlines: (text) => {
         if (isCurrent()) this.handleLines(text)

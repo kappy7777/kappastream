@@ -195,6 +195,7 @@ pub fn run() {
             opener::open_release_page,
             net::twitch::gql_fetch,
             net::kick::kick_fetch,
+            net::kick_badges::kick_badge_art,
             net::emotes::emotes_fetch,
             net::media::video_source,
             net::twitch_chat::twitch_chat_open,

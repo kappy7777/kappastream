@@ -83,7 +83,8 @@ pub(super) fn images() -> &'static Client {
     shared(&CLIENT, multiplexed)
 }
 
-/// Emote lists: megabytes of JSON that shrink to a tenth.
+/// Emote lists and Kick's website code: megabytes of text that shrink to a
+/// fraction.
 pub(super) fn lists() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     shared(&CLIENT, |builder| multiplexed(builder).gzip(true))

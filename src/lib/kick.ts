@@ -53,19 +53,22 @@ export class KickNotFound extends Error {}
 
 let pausedUntil = 0
 
-async function kickRequest<T>(request: KickRequest, signal?: AbortSignal): Promise<T> {
+async function ask<T>(command: string, args: Record<string, unknown>): Promise<T> {
   if (!settings.kickEnabled) throw new Error('Kick is turned off')
-  if (signal?.aborted) throw new Error('aborted')
   if (Date.now() < pausedUntil) throw new Error('Kick is refusing requests')
-  let raw: string
   try {
-    raw = await invoke<string>('kick_fetch', { request, timeoutMs: TIMEOUT_MS })
+    return await invoke<T>(command, args)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     if (message === 'HTTP 404') throw new KickNotFound(message)
     if (message === 'HTTP 403' || message === 'HTTP 429') pausedUntil = Date.now() + REFUSED_PAUSE_MS
     throw new Error('kick: ' + message, { cause: err })
   }
+}
+
+async function kickRequest<T>(request: KickRequest, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) throw new Error('aborted')
+  const raw = await ask<string>('kick_fetch', { request, timeoutMs: TIMEOUT_MS })
   // A request that resolved after its AbortController fired is stale.
   if (signal?.aborted) throw new Error('aborted')
   try {
@@ -110,11 +113,22 @@ function videoThumbnail(src: string | null | undefined): string {
   return m ? kickPicture(`video/${m[1]}/${m[2]}/${m[3]}`) : ''
 }
 
-/** Level badges come as ready-made pictures. */
+/** Newer badges (levels, events) come as ready-made pictures. */
 export function kickBadgeImage(url: string | null | undefined): string | null {
-  const m = /^https:\/\/ext\.cdn\.kick\.com\/chat\/badges\/([\w-]+\.(?:png|webp|gif))$/.exec(url ?? '')
-  if (m) return kickPicture(`badge/${m[1]}`)
+  const m =
+    /^https:\/\/(ext\.cdn\.kick\.com\/chat|content\.kick\.com\/public\/chat)\/badges\/([\w-]+\.(?:png|webp|gif))$/.exec(
+      url ?? '',
+    )
+  if (m) return kickPicture(`${m[1].startsWith('ext') ? 'badge' : 'public-badge'}/${m[2]}`)
   return fileImage(url) || null
+}
+
+/** Kick's drawings of its standard badges, kind → SVG, and the code files they
+ *  are in. Null while the files in `known` are still the current ones. */
+export function fetchKickBadgeArt(
+  known: string[],
+): Promise<{ files: string[]; drawings: Record<string, string> } | null> {
+  return ask('kick_badge_art', { known })
 }
 
 // ---------------------------------------------------------------------------

@@ -210,6 +210,10 @@ describe('kick: badges', () => {
     expect(kick.kickBadgeImage('https://ext.cdn.kick.com/chat/badges/level-12.png')).toBe(
       'ksimg://localhost/kick/badge/level-12.png',
     )
+    expect(kick.kickBadgeImage('https://content.kick.com/public/chat/badges/01a19acd-2f26.png')).toBe(
+      'ksimg://localhost/kick/public-badge/01a19acd-2f26.png',
+    )
+    expect(kick.kickBadgeImage('https://content.kick.com/chat/badges/a.png')).toBeNull()
     expect(kick.kickBadgeImage('https://elsewhere.example/chat/badges/a.png')).toBeNull()
     expect(kick.kickBadgeImage('https://ext.cdn.kick.com/chat/badges/../../a.png')).toBeNull()
     expect(kick.kickBadgeImage(null)).toBeNull()

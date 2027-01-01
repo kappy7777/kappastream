@@ -90,8 +90,9 @@ export const STORAGE_KEYS = {
   lastSeenVersion: 'app-last-seen-version-v1',
   locale: 'app-locale-v1',
 
-  // ---- Chat badge art (weekly cache)
+  // ---- Chat badge art (weekly caches)
   badgeCache: 'app-badge-cache-v1',
+  kickBadgeCache: 'app-kick-badge-cache-v1',
 
   // ---- Platforms
   kickEnabled: 'app-kick-enabled-v1',

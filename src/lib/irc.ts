@@ -493,6 +493,8 @@ export interface BadgeInfo {
   version: string
   label: string
   imageUrl: string | null
+  /** A Kick badge without an address of its own, see kick-badges.svelte.ts. */
+  art?: string
 }
 
 export interface BadgeMeta {
