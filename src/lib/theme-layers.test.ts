@@ -601,6 +601,20 @@ describe('the active row’s field', () => {
   })
 })
 
+describe('Orchid Bloom', () => {
+  it('has no blossoms on the corners of the picture', async () => {
+    const l = layout({ video: { x: 400, y: 200, w: 320, h: 180 } })
+    const stage = l.stage!
+    const art = (await layerScene('bloom')!()).draw(l)
+    const at: number[] = []
+    walk(art.stage!({ x: 0, y: 0, w: stage.w, h: stage.h }), (s) => {
+      if (/(?:^|;)width:0(?:px)?;/.test(s.style ?? '')) at.push(Number(/left:(-?[\d.]+)px/.exec(s.style!)![1]))
+    })
+    expect(at.length).toBeGreaterThan(0)
+    for (const x of at) expect(x < 0 || x > stage.w).toBe(true)
+  })
+})
+
 describe('Abyss Current', () => {
   const framesOf = (sheet: string | undefined): Map<string, number[][]> =>
     new Map(

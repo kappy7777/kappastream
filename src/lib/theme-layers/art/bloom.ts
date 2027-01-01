@@ -113,16 +113,10 @@ export const theme: ArtTheme = {
       o.status = p(L.status, 0.6) + fan(w + 6, h + 14, 118, -52, 4, 20, 0.55, 25, -6)
     }
     {
-      const { w, h, v } = L.stage,
-        S = strips(L),
-        q = Math.max(S.l, S.t, 18)
-      const l = Math.min(150, q * 1.9)
+      const { w, h } = L.stage,
+        S = strips(L)
       o.stage =
         p(L.stage, 0.95) +
-        fan(v.x + 10, v.y + 10, l, -45, S.l > 18 ? 4 : 3, 30, 0.8, 24, 0) +
-        fan(v.x + v.w - 10, v.y + 10, l, 45, S.l > 18 ? 4 : 3, 30, 0.8, 27, -7) +
-        fan(v.x + v.w - 10, v.y + v.h - 10, l, 135, S.l > 18 ? 4 : 3, 30, 0.8, 23, -13) +
-        fan(v.x + 10, v.y + v.h - 10, l, 225, S.l > 18 ? 4 : 3, 30, 0.8, 29, -18) +
         (S.l > 18
           ? fan(-6, h * 0.5, S.l * 1.1, 90, 3, 34, 0.6, 26, -5) +
             fan(w + 6, h * 0.5, S.r * 1.1, -90, 3, 34, 0.6, 28, -12)
