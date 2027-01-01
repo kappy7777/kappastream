@@ -1127,6 +1127,21 @@
             {#if themeImportStatus}
               <p class="import-status" class:import-status--error={themeImportError}>{themeImportStatus}</p>
             {/if}
+            {#if platformOs === 'linux'}
+              <div class="subgroup-label">{t('settings_trayIcon')}</div>
+              <div class="seg" role="radiogroup" aria-label={t('settings_trayIcon')}>
+                {#each TRAY_ICONS as icon (icon)}
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    class:seg-btn--active={settings.trayIcon === icon}
+                    role="radio"
+                    aria-checked={settings.trayIcon === icon}
+                    onclick={() => settings.setTrayIcon(icon)}>{t(TRAY_ICON_LABELS[icon])}</button
+                  >
+                {/each}
+              </div>
+            {/if}
           {:else if section === 'chat'}
             <h3 class="section-title">{t('settings_chat')}</h3>
             {@render toggleRow('show-chat-label', t('settings_showChat'), '', settings.chatVisible, () =>
@@ -1383,23 +1398,6 @@
               settings.closeToTray,
               () => settings.toggleCloseToTray(),
             )}
-            {#if platformOs === 'linux'}
-              <div class="hwdec-row">
-                <span class="toggle-label" id="tray-icon-label">{t('settings_trayIcon')}</span>
-                <div class="lang-grid" role="radiogroup" aria-labelledby="tray-icon-label">
-                  {#each TRAY_ICONS as icon (icon)}
-                    <button
-                      type="button"
-                      class="lang-btn"
-                      class:lang-btn--active={settings.trayIcon === icon}
-                      role="radio"
-                      aria-checked={settings.trayIcon === icon}
-                      onclick={() => settings.setTrayIcon(icon)}>{t(TRAY_ICON_LABELS[icon])}</button
-                    >
-                  {/each}
-                </div>
-              </div>
-            {/if}
             {@render toggleRow(
               'check-updates-label',
               t('settings_checkUpdates'),
@@ -1917,8 +1915,8 @@
     gap: 4px;
   }
 
-  /* A setting with a few short choices (tray icon, hwdec): label above a
-     wrapped pill radiogroup. */
+  /* Native-engine hwdec picker (shown only while the experimental mpv engine
+     toggle is on and available): label above a wrapped pill radiogroup. */
   .hwdec-row {
     display: flex;
     flex-direction: column;
