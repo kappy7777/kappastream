@@ -71,6 +71,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .on_menu_event(on_menu_event)
         .on_tray_icon_event(on_tray_icon_event);
 
+    // Linux: use the custom monochrome tray icon.
+    #[cfg(target_os = "linux")]
+    {
+        const TRAY_ICON: tauri::image::Image<'_> =
+            tauri::include_image!("./icons/tray.png");
+        builder = builder.icon(TRAY_ICON);
+    }
+
+    // Other platforms: keep the default Tauri window icon.
+    #[cfg(not(target_os = "linux"))]
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
