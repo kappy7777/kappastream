@@ -1127,21 +1127,19 @@
             {#if themeImportStatus}
               <p class="import-status" class:import-status--error={themeImportError}>{themeImportStatus}</p>
             {/if}
-            {#if platformOs === 'linux'}
-              <div class="subgroup-label">{t('settings_trayIcon')}</div>
-              <div class="seg" role="radiogroup" aria-label={t('settings_trayIcon')}>
-                {#each TRAY_ICONS as icon (icon)}
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    class:seg-btn--active={settings.trayIcon === icon}
-                    role="radio"
-                    aria-checked={settings.trayIcon === icon}
-                    onclick={() => settings.setTrayIcon(icon)}>{t(TRAY_ICON_LABELS[icon])}</button
-                  >
-                {/each}
-              </div>
-            {/if}
+            <div class="subgroup-label">{t('settings_trayIcon')}</div>
+            <div class="seg" role="radiogroup" aria-label={t('settings_trayIcon')}>
+              {#each TRAY_ICONS as icon (icon)}
+                <button
+                  type="button"
+                  class="seg-btn"
+                  class:seg-btn--active={settings.trayIcon === icon}
+                  role="radio"
+                  aria-checked={settings.trayIcon === icon}
+                  onclick={() => settings.setTrayIcon(icon)}>{t(TRAY_ICON_LABELS[icon])}</button
+                >
+              {/each}
+            </div>
           {:else if section === 'chat'}
             <h3 class="section-title">{t('settings_chat')}</h3>
             {@render toggleRow('show-chat-label', t('settings_showChat'), '', settings.chatVisible, () =>

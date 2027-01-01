@@ -418,7 +418,7 @@ export function isMpvHwdec(v: string | null): v is MpvHwdec {
   return v !== null && (MPV_HWDEC_VALUES as readonly string[]).includes(v)
 }
 
-/** The icon in the system tray, Linux only; the names are the host's. */
+/** The icon in the system tray; the names are the host's. */
 export type TrayIcon = 'purple' | 'white' | 'black'
 export const TRAY_ICONS: readonly TrayIcon[] = ['purple', 'white', 'black']
 const TRAY_ICON_DEFAULT: TrayIcon = 'purple'

@@ -6,15 +6,12 @@ use tauri::{AppHandle, Manager, Runtime};
 use std::ffi::OsStr;
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
-#[cfg(target_os = "linux")]
 use std::sync::{Mutex, PoisonError};
 
-#[cfg(target_os = "linux")]
 const WHITE_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray-white.png");
-#[cfg(target_os = "linux")]
 const BLACK_ICON: tauri::image::Image<'_> = tauri::include_image!("./icons/tray-black.png");
 
-/// The icons the Linux tray can show, under the names the page stores.
+/// The icons the tray can show, under the names the page stores.
 /// `Purple` is the app icon.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -26,7 +23,6 @@ pub enum TrayIconStyle {
 
 /// What the tray shows now. Starts out like the setting's default: the
 /// stored choice is only known once the page has loaded.
-#[cfg(target_os = "linux")]
 static SHOWN: Mutex<TrayIconStyle> = Mutex::new(TrayIconStyle::Purple);
 
 const TRAY_ID: &str = "main-tray";
@@ -118,29 +114,23 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Change the icon of the Linux tray. The other platforms always show the
-/// app icon.
+/// Change the icon of the tray.
 #[tauri::command]
 pub fn set_tray_icon(app: AppHandle, style: TrayIconStyle) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
-    {
-        let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
-        // Every change writes a new PNG and makes the desktop reload it, so
-        // the page repeating the current choice must not cause one.
-        if *shown == style {
-            return Ok(());
-        }
-        let tray = app.tray_by_id(TRAY_ID).ok_or("no tray icon")?;
-        let icon = match style {
-            TrayIconStyle::White => Some(WHITE_ICON),
-            TrayIconStyle::Black => Some(BLACK_ICON),
-            TrayIconStyle::Purple => app.default_window_icon().cloned(),
-        };
-        tray.set_icon(icon).map_err(|err| err.to_string())?;
-        *shown = style;
+    let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    // On Linux every change writes a new PNG and makes the desktop reload
+    // it, so the page repeating the current choice must not cause one.
+    if *shown == style {
+        return Ok(());
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = (app, style);
+    let tray = app.tray_by_id(TRAY_ID).ok_or("no tray icon")?;
+    let icon = match style {
+        TrayIconStyle::White => Some(WHITE_ICON),
+        TrayIconStyle::Black => Some(BLACK_ICON),
+        TrayIconStyle::Purple => app.default_window_icon().cloned(),
+    };
+    tray.set_icon(icon).map_err(|err| err.to_string())?;
+    *shown = style;
     Ok(())
 }
 
@@ -187,10 +177,10 @@ fn on_tray_icon_event<R: Runtime>(tray: &tauri::tray::TrayIcon<R>, event: TrayIc
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsStr;
+    #[cfg(target_os = "linux")]
     use std::path::Path;
 
     #[test]
@@ -220,6 +210,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn tray_cache_dir_needs_flatpak_id_and_absolute_cache_home() {
         // No FLATPAK_ID: keep the default location (a non-sandboxed
