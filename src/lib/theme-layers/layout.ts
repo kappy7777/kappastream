@@ -110,8 +110,9 @@ function readSide(root: ParentNode, k: number, keepFoot: boolean): SideBox | nul
   const box = list ? boxOf(list, k) : null
   if (!el || !list || !bar || !box) return null
   const rows = [...list.querySelectorAll<HTMLElement>('.fav')].map((row) => ({
-    // offsetTop: a row's glide is a relative offset that must not move the art.
-    y: Math.round(row.offsetTop),
+    // A row's glide is a relative offset, which offsetTop includes: the art is
+    // drawn for where the row ends up.
+    y: Math.round(row.offsetTop - (parseFloat(getComputedStyle(row).top) || 0)),
     h: Math.round(row.offsetHeight),
     live: !row.classList.contains('fav--offline') && !row.classList.contains('fav--error'),
     active: row.classList.contains('fav--active'),

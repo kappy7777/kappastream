@@ -491,7 +491,10 @@ describe('measureLayout', () => {
       ['fav fav--offline', 61],
     ] as const) {
       const el = make(cls, list, 0, 0, 330, 90)
-      Object.defineProperty(el, 'offsetTop', { value: y })
+      // On its way to a new place, which is where the art is drawn for.
+      el.style.position = 'relative'
+      el.style.top = '-40px'
+      Object.defineProperty(el, 'offsetTop', { value: y - 40 })
       Object.defineProperty(el, 'offsetHeight', { value: 60 })
     }
     const l = measureLayout(document, { w: 1920, h: 990 }, 1.5, { x: 345, y: 96, w: 1260, h: 720 })
@@ -500,6 +503,7 @@ describe('measureLayout', () => {
     expect(l.title?.h).toBe(44)
     expect(l.title?.gaps).toHaveLength(2)
     expect(l.side?.head).toBe(40)
+    expect(l.side?.rows.map((r) => r.y)).toEqual([0, 61])
     expect(l.side?.rows.map((r) => [r.live, r.active])).toEqual([
       [true, true],
       [false, false],
