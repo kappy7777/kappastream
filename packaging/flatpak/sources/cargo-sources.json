@@ -2251,14 +2251,14 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/hyper-util/hyper-util-0.1.22.crate",
-        "sha256": "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a",
-        "dest": "cargo/vendor/hyper-util-0.1.22"
+        "url": "https://static.crates.io/crates/hyper-util/hyper-util-0.1.23.crate",
+        "sha256": "3ed6bc133d1596e01ed1c7cffec4c4e3cf6de9ff0e22bd3e805c89977614a2a7",
+        "dest": "cargo/vendor/hyper-util-0.1.23"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a\", \"files\": {}}",
-        "dest": "cargo/vendor/hyper-util-0.1.22",
+        "contents": "{\"package\": \"3ed6bc133d1596e01ed1c7cffec4c4e3cf6de9ff0e22bd3e805c89977614a2a7\", \"files\": {}}",
+        "dest": "cargo/vendor/hyper-util-0.1.23",
         "dest-filename": ".cargo-checksum.json"
     },
     {
