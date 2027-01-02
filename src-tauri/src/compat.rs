@@ -25,16 +25,26 @@
 //! enabled (the previous broad workaround, `WEBKIT_DISABLE_COMPOSITING_MODE=1`,
 //! globally disabled compositing and crippled maximized-window performance).
 //!
-//! ## X11 — `WEBKIT_DISABLE_DMABUF_RENDERER=1`
+//! ## X11 — `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1`
 //!
 //! On X11 with the NVIDIA kernel driver loaded, WebKitGTK's DMA-BUF renderer can
 //! fail to allocate a GBM buffer and print `Failed to create GBM buffer of size
 //! 800x600: Invalid argument`, leaving the webview blank/invisible while the
-//! process keeps running. Setting `WEBKIT_DISABLE_DMABUF_RENDERER=1` makes
-//! WebKitGTK skip the GBM/DMA-BUF renderer path while leaving its compositing
-//! mode enabled — the UI becomes visible and acceleration is otherwise retained.
-//! It does not disable compositing globally and does not imply every NVIDIA or
-//! every WebKitGTK version is affected.
+//! process keeps running. Which variable avoids that depends on the WebKitGTK
+//! the process runs with:
+//!  - from 2.44 on, `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1`: finished frames reach
+//!    the window through shared memory, without a GBM buffer, and the page is
+//!    still composited on the GPU;
+//!  - before 2.44, `WEBKIT_DISABLE_DMABUF_RENDERER=1`: WebKitGTK falls back to
+//!    its X11 path, which composites on the GPU as well.
+//!
+//! 2.44 removed that X11 path and brought the shared-memory switch. Disabling
+//! the DMA-BUF renderer there leaves no accelerated path at all: the page is
+//! painted on the CPU without layers, which costs more and breaks the mpv
+//! engine, whose video shows through the page's layers (WebKit can abort the
+//! page's process once the engine starts).
+//!
+//! It does not imply every NVIDIA or every WebKitGTK version is affected.
 //!
 //! ## AppImage — `GDK_BACKEND=wayland,x11`
 //!
@@ -146,6 +156,10 @@ use std::path::Path;
 
 const NV_EXPLICIT_SYNC_VAR: &str = "__NV_DISABLE_EXPLICIT_SYNC";
 const WEBKIT_DMABUF_VAR: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+const WEBKIT_FORCE_SHM_VAR: &str = "WEBKIT_DMABUF_RENDERER_FORCE_SHM";
+/// The first stable WebKitGTK without an X11 path of its own, and with the
+/// shared-memory switch. See the module doc's X11 section.
+const WEBKIT_WITHOUT_X11_PATH: (u32, u32) = (2, 44);
 const FLATPAK_PULSE_LATENCY_VAR: &str = "PULSE_LATENCY_MSEC";
 const FLATPAK_PULSE_LATENCY_VALUE: &str = "20";
 const GDK_BACKEND_VAR: &str = "GDK_BACKEND";
@@ -237,6 +251,10 @@ struct CompatInputs {
     nv_disable_explicit_sync: Option<String>,
     /// `WEBKIT_DISABLE_DMABUF_RENDERER` env value, if the user supplied one.
     webkit_disable_dmabuf_renderer: Option<String>,
+    /// `WEBKIT_DMABUF_RENDERER_FORCE_SHM` env value, if the user supplied one.
+    webkit_force_shm: Option<String>,
+    /// Major and minor version of the WebKitGTK loaded into the process.
+    webkit_version: (u32, u32),
     /// NVIDIA kernel module / procfs signal.
     nvidia_loaded: bool,
     /// Whether the process runs from a packed AppImage (the Type-2 runtime
@@ -270,13 +288,14 @@ struct CompatInputs {
 
 /// The concrete compatibility actions to apply for a given `CompatInputs`.
 /// At most one NVIDIA workaround is selected for any normal session (Wayland
-/// selects the explicit-sync path, X11 selects the DMA-BUF-renderer path).
+/// selects the explicit-sync path, X11 selects one WebKitGTK variable).
 /// `gdk_backend` is independent of both — AppImage-only and GPU-independent —
 /// and is the one action allowed to overwrite an existing env value.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct CompatActions {
     disable_nvidia_explicit_sync: bool,
-    disable_webkit_dmabuf_renderer: bool,
+    /// WebKitGTK variable to set to `1`, or `None` to leave it alone.
+    webkit_x11_var: Option<&'static str>,
     /// `GDK_BACKEND` value to set, or `None` to leave the environment alone.
     gdk_backend: Option<String>,
     /// System pipewire client to `LD_PRELOAD` via a one-shot re-exec, or
@@ -289,7 +308,7 @@ struct CompatActions {
 ///
 /// - No NVIDIA driver ⇒ nothing (AMD/Intel/unknown GPUs are untouched).
 /// - Wayland + NVIDIA + `__NV_DISABLE_EXPLICIT_SYNC` unset ⇒ explicit-sync path.
-/// - X11 + NVIDIA + `WEBKIT_DISABLE_DMABUF_RENDERER` unset ⇒ DMA-BUF-renderer path.
+/// - X11 + NVIDIA ⇒ the WebKitGTK variable from `select_webkit_x11_var`.
 /// - `Other`/`Unknown` sessions ⇒ nothing.
 /// - Any user-supplied value (incl. `"0"`, `"1"`, arbitrary, or empty) ⇒ preserved
 ///   (the matching action is suppressed).
@@ -310,14 +329,26 @@ fn select_actions(inputs: &CompatInputs) -> CompatActions {
                 actions.disable_nvidia_explicit_sync = true;
             }
         }
-        Session::X11 => {
-            if inputs.webkit_disable_dmabuf_renderer.is_none() {
-                actions.disable_webkit_dmabuf_renderer = true;
-            }
-        }
+        Session::X11 => actions.webkit_x11_var = select_webkit_x11_var(inputs),
         Session::Other | Session::Unknown => {}
     }
     actions
+}
+
+/// The variable that keeps WebKitGTK away from GBM buffers on X11, or `None`
+/// when the user already decided about it. Only valid for NVIDIA on X11; see
+/// the module doc's X11 section for the version split.
+fn select_webkit_x11_var(inputs: &CompatInputs) -> Option<&'static str> {
+    if inputs.webkit_disable_dmabuf_renderer.is_some() {
+        return None;
+    }
+    if inputs.webkit_version < WEBKIT_WITHOUT_X11_PATH {
+        return Some(WEBKIT_DMABUF_VAR);
+    }
+    inputs
+        .webkit_force_shm
+        .is_none()
+        .then_some(WEBKIT_FORCE_SHM_VAR)
 }
 
 /// The `PULSE_LATENCY_MSEC` value to set for a flatpak run, or `None` to
@@ -541,6 +572,19 @@ fn reexec_with_pipewire_preload(system_pipewire: &str) {
     eprintln!("[compat] pipewire swap re-exec failed ({err}); continuing with the bundled client");
 }
 
+/// Version of the WebKitGTK this process loaded, which is the bundled one in an
+/// AppImage.
+fn webkit_version() -> (u32, u32) {
+    // SAFETY: plain getters for compile-time constants of the library; they
+    // neither need GTK to be initialized nor initialize anything.
+    unsafe {
+        (
+            webkit2gtk::ffi::webkit_get_major_version(),
+            webkit2gtk::ffi::webkit_get_minor_version(),
+        )
+    }
+}
+
 /// Gather the real process environment + kernel state into `CompatInputs`.
 fn read_inputs() -> CompatInputs {
     let (pipewire_loaded, pipewire_system) = probe_pipewire();
@@ -554,6 +598,8 @@ fn read_inputs() -> CompatInputs {
         display: std::env::var("DISPLAY").ok(),
         nv_disable_explicit_sync: std::env::var(NV_EXPLICIT_SYNC_VAR).ok(),
         webkit_disable_dmabuf_renderer: std::env::var(WEBKIT_DMABUF_VAR).ok(),
+        webkit_force_shm: std::env::var(WEBKIT_FORCE_SHM_VAR).ok(),
+        webkit_version: webkit_version(),
         nvidia_loaded: nvidia_driver_present(
             Path::new("/proc/driver/nvidia/version"),
             Path::new("/sys/module/nvidia"),
@@ -571,7 +617,7 @@ fn read_inputs() -> CompatInputs {
 ///
 /// MUST be called at the very start of `main()`, before Tauri/GTK/WebKitGTK/EGL
 /// initialize, so `__NV_DISABLE_EXPLICIT_SYNC` is visible to EGL-Wayland when it
-/// first creates a surface, `WEBKIT_DISABLE_DMABUF_RENDERER` is visible to
+/// first creates a surface, the WebKitGTK variable for X11 is visible to
 /// WebKitGTK before it picks its renderer, and the AppImage `GDK_BACKEND`
 /// selection is in place before GTK reads that variable at display-open time.
 /// Calling it from `main()` is early enough because all EGL/Wayland surface
@@ -602,8 +648,8 @@ pub fn configure() {
     if actions.disable_nvidia_explicit_sync {
         std::env::set_var(NV_EXPLICIT_SYNC_VAR, "1");
     }
-    if actions.disable_webkit_dmabuf_renderer {
-        std::env::set_var(WEBKIT_DMABUF_VAR, "1");
+    if let Some(variable) = actions.webkit_x11_var {
+        std::env::set_var(variable, "1");
     }
     if let Some(value) = select_flatpak_pulse_latency(
         std::env::var("FLATPAK_ID").ok().as_deref(),
@@ -647,6 +693,8 @@ mod tests {
             display: display.map(String::from),
             nv_disable_explicit_sync: nv_sync.map(String::from),
             webkit_disable_dmabuf_renderer: webkit.map(String::from),
+            webkit_force_shm: None,
+            webkit_version: WEBKIT_WITHOUT_X11_PATH,
             nvidia_loaded: nvidia,
             appimage: false,
             kappastream_gdk_backend: None,
@@ -679,7 +727,7 @@ mod tests {
     fn actions_wayland_only() -> CompatActions {
         CompatActions {
             disable_nvidia_explicit_sync: true,
-            disable_webkit_dmabuf_renderer: false,
+            webkit_x11_var: None,
             gdk_backend: None,
             pipewire_preload: None,
         }
@@ -688,7 +736,7 @@ mod tests {
     fn actions_x11_only() -> CompatActions {
         CompatActions {
             disable_nvidia_explicit_sync: false,
-            disable_webkit_dmabuf_renderer: true,
+            webkit_x11_var: Some(WEBKIT_FORCE_SHM_VAR),
             gdk_backend: None,
             pipewire_preload: None,
         }
@@ -701,7 +749,7 @@ mod tests {
     fn actions_wayland_appimage() -> CompatActions {
         CompatActions {
             disable_nvidia_explicit_sync: true,
-            disable_webkit_dmabuf_renderer: false,
+            webkit_x11_var: None,
             gdk_backend: Some(APPIMAGE_WAYLAND_GDK_BACKENDS.to_string()),
             pipewire_preload: None,
         }
@@ -723,9 +771,9 @@ mod tests {
         );
     }
 
-    // #2 NVIDIA X11 with unset variables selects only the DMA-BUF-renderer path.
+    // #2 NVIDIA X11 with unset variables selects only the WebKitGTK variable.
     #[test]
-    fn nvidia_x11_unset_selects_dmabuf_only() {
+    fn nvidia_x11_unset_selects_webkit_var_only() {
         assert_eq!(
             select_actions(&compat(Some("x11"), None, Some(":0"), None, None, true)),
             actions_x11_only()
@@ -746,7 +794,7 @@ mod tests {
             )),
             Session::Wayland
         );
-        // And the action set is the Wayland-only one (X11 DMA-BUF not selected).
+        // And the action set is the Wayland-only one (no X11 variable selected).
         assert_eq!(
             select_actions(&compat(
                 Some("wayland"),
@@ -849,6 +897,48 @@ mod tests {
         );
     }
 
+    // The DMA-BUF renderer is only disabled where WebKitGTK still has an X11
+    // path to fall back to; newer versions get the shared-memory switch.
+    #[test]
+    fn webkit_version_decides_the_x11_variable() {
+        for (version, variable) in [
+            ((2, 40), WEBKIT_DMABUF_VAR),
+            ((2, 42), WEBKIT_DMABUF_VAR),
+            ((2, 44), WEBKIT_FORCE_SHM_VAR),
+            ((2, 54), WEBKIT_FORCE_SHM_VAR),
+            ((3, 0), WEBKIT_FORCE_SHM_VAR),
+        ] {
+            let inputs = CompatInputs {
+                webkit_version: version,
+                ..compat(Some("x11"), None, Some(":0"), None, None, true)
+            };
+            assert_eq!(
+                select_actions(&inputs).webkit_x11_var,
+                Some(variable),
+                "{version:?}"
+            );
+        }
+    }
+
+    // A user value for the shared-memory variable is preserved as well.
+    #[test]
+    fn shared_memory_user_value_preserved() {
+        for value in ["0", "1", ""] {
+            let inputs = CompatInputs {
+                webkit_force_shm: Some(value.to_string()),
+                ..compat(Some("x11"), None, Some(":0"), None, None, true)
+            };
+            assert_eq!(select_actions(&inputs), actions_none(), "{value:?}");
+        }
+    }
+
+    // The version comes from the library itself, so it must be callable before
+    // anything is initialized.
+    #[test]
+    fn webkit_version_is_known_without_gtk() {
+        assert!(webkit_version() >= (2, 32), "{:?}", webkit_version());
+    }
+
     // #10 Arbitrary user value for the DMA-BUF variable is preserved.
     #[test]
     fn dmabuf_arbitrary_user_value_preserved() {
@@ -898,12 +988,12 @@ mod tests {
     fn x11_never_selects_explicit_sync() {
         let actions = select_actions(&compat(Some("x11"), None, Some(":0"), None, None, true));
         assert!(!actions.disable_nvidia_explicit_sync);
-        assert!(actions.disable_webkit_dmabuf_renderer);
+        assert_eq!(actions.webkit_x11_var, Some(WEBKIT_FORCE_SHM_VAR));
     }
 
-    // #13 Wayland does not select the X11 DMA-BUF workaround.
+    // #13 Wayland does not select the X11 workaround.
     #[test]
-    fn wayland_never_selects_dmabuf() {
+    fn wayland_never_selects_webkit_x11_var() {
         let actions = select_actions(&compat(
             Some("wayland"),
             Some("wayland-0"),
@@ -913,7 +1003,7 @@ mod tests {
             true,
         ));
         assert!(actions.disable_nvidia_explicit_sync);
-        assert!(!actions.disable_webkit_dmabuf_renderer);
+        assert_eq!(actions.webkit_x11_var, None);
     }
 
     // #14 Empty environment strings are handled deliberately:
@@ -1117,7 +1207,7 @@ mod tests {
             )),
             CompatActions {
                 disable_nvidia_explicit_sync: false,
-                disable_webkit_dmabuf_renderer: false,
+                webkit_x11_var: None,
                 gdk_backend: Some(APPIMAGE_WAYLAND_GDK_BACKENDS.to_string()),
                 pipewire_preload: None,
             }
