@@ -12,6 +12,7 @@
 
 import { invoke } from '@tauri-apps/api/core'
 import { channelLabel, kickKey, kickSlug } from './channel-name'
+import type { ContentLanguage } from './content-languages'
 import type {
   BrowseCategory,
   BrowseStream,
@@ -37,7 +38,7 @@ type KickRequest =
   | { route: 'video'; channelId: number; id: string }
   | { route: 'clips'; slug: string; sort: 'view' | 'date'; period: 'all' | 'week'; cursor?: string }
   | { route: 'clip'; id: string }
-  | { route: 'livestreams'; limit: number; categoryId?: number; after?: string }
+  | { route: 'livestreams'; limit: number; categoryId?: number; languages?: ContentLanguage[]; after?: string }
   | { route: 'categories'; page: number }
   | { route: 'search'; query: string }
   | { route: 'messages'; channelId: number; startTime: number }
@@ -462,14 +463,15 @@ export async function fetchKickLivePage(after?: string): Promise<{ statuses: Kic
   return { statuses, next: data?.pagination?.next_cursor || null }
 }
 
-/** Live channels by viewers, of one category when given. */
+/** Live channels by viewers, of one category or some languages when given. */
 export async function fetchKickStreams(
   limit: number,
-  categoryId?: string,
+  { categoryId, languages = [] }: { categoryId?: string; languages?: ContentLanguage[] } = {},
   signal?: AbortSignal,
 ): Promise<BrowseStream[]> {
   const request: KickRequest = { route: 'livestreams', limit }
   if (categoryId !== undefined) request.categoryId = Number(categoryId)
+  if (languages.length > 0) request.languages = languages
   const data = await kickRequest<RawLivestreams>(request, signal)
   const out: BrowseStream[] = []
   for (const s of data.data?.livestreams ?? []) {

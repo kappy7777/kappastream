@@ -708,6 +708,19 @@ describe('Kick support toggle (default off, opt-in)', () => {
   })
 })
 
+describe('Browse languages (default all)', () => {
+  it.each([
+    [null, []],
+    ['["de","fr"]', ['de', 'fr']],
+    ['junk', []],
+  ])('a stored %s reads as %j', async (stored, expected) => {
+    if (stored !== null) localStorage.setItem('app-browse-languages-v1', stored)
+    vi.resetModules()
+    S = await import('./settings.svelte')
+    expect(S.settings.browseLanguages).toEqual(expected)
+  })
+})
+
 describe('platform rings (default off, only with Kick)', () => {
   const load = async (stored: Record<string, string>) => {
     for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value)

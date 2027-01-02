@@ -3,7 +3,9 @@
   import { onMount } from 'svelte'
   import { fetchCategoryStreams, fetchTopCategories, fetchTopStreams } from './channel-data'
   import type { Platform } from './channel-name'
+  import type { ContentLanguage } from './content-languages'
   import type { BrowseStream, BrowseCategory } from './gql'
+  import LanguageFilter from './LanguageFilter.svelte'
   import PlatformSwitch from './PlatformSwitch.svelte'
   import { platformRing } from './platform-mark'
   import { settings } from './settings.svelte.ts'
@@ -31,7 +33,8 @@
    * Load more button at all.
    *
    * With Kick switched on, a Twitch / Kick choice in the header decides which
-   * platform the page shows.
+   * platform the page shows. The language filter next to it narrows both
+   * stream lists on either platform; the category list stays complete.
    *
    * Selecting a stream funnels through the single `onselect(login)` callback,
    * which App.svelte routes into its existing selectChannel() → connect().
@@ -77,6 +80,7 @@
   }
 
   let platform = $state<Platform>('twitch')
+  const filtered = $derived(settings.browseLanguages.length > 0)
 
   function setPlatform(next: Platform): void {
     if (next === platform) return
@@ -88,22 +92,34 @@
     void loadCategories()
   }
 
+  function setLanguages(next: ContentLanguage[]): void {
+    settings.setBrowseLanguages(next)
+    streams = []
+    void loadStreams()
+    if (!activeCategory) return
+    gameStreams = []
+    void loadGameStreams()
+  }
+
   async function loadStreams(): Promise<void> {
-    // A late answer must not land on the other platform's page.
+    // A late answer must not land on the other platform's page, nor under
+    // another choice of languages (every change stores a new array).
     const from = platform
+    const languages = settings.browseLanguages
+    const isStale = (): boolean => platform !== from || settings.browseLanguages !== languages
     streamsLoading = true
     streamsError = false
     streamsErrorMessage = ''
     try {
-      const list = await fetchTopStreams(from)
-      if (platform !== from) return
+      const list = await fetchTopStreams(from, languages)
+      if (isStale()) return
       streams = list
     } catch (err) {
-      if (platform !== from) return
+      if (isStale()) return
       streamsError = true
       streamsErrorMessage = errorMessage(err)
     } finally {
-      if (platform === from) streamsLoading = false
+      if (!isStale()) streamsLoading = false
     }
   }
 
@@ -130,27 +146,29 @@
   async function loadGameStreams(): Promise<void> {
     if (!activeCategory) return
     const category = activeCategory
+    const languages = settings.browseLanguages
+    // A late answer must not fill a DIFFERENT category's page (open A, go
+    // back, open B quickly), nor show other languages than the chosen ones.
+    // Identity, not a token counter: closing the category view also swaps the
+    // target, and the retry button reuses this same path.
+    const isStale = (): boolean => activeCategory !== category || settings.browseLanguages !== languages
     gameLoading = true
     gameError = false
     gameErrorMessage = ''
     try {
-      const list = await fetchCategoryStreams(platform, category)
-      // A late answer must not fill a DIFFERENT category's page (open A, go
-      // back, open B quickly). Identity, not a token counter: closing the
-      // category view also swaps the target, and the retry button reuses
-      // this same path.
-      if (activeCategory !== category) return
+      const list = await fetchCategoryStreams(platform, category, languages)
+      if (isStale()) return
       gameStreams = list
       // Reset the reveal whenever the list is refetched.
       gameStreamsVisible = initialVisible()
     } catch (err) {
-      if (activeCategory !== category) return
+      if (isStale()) return
       gameError = true
       gameErrorMessage = errorMessage(err)
     } finally {
       // A stale load must not clear the spinner of the load that replaced
       // it — that one clears its own.
-      if (activeCategory === category) gameLoading = false
+      if (!isStale()) gameLoading = false
     }
   }
 
@@ -218,11 +236,14 @@
         <PlatformSwitch value={platform} onchange={setPlatform} />
       {/if}
     </div>
-    <button type="button" class="browse-close" onclick={close} aria-label={t('close')}>
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-        <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-      </svg>
-    </button>
+    <div class="browse-head-right">
+      <LanguageFilter value={settings.browseLanguages} onchange={setLanguages} />
+      <button type="button" class="browse-close" onclick={close} aria-label={t('close')}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
   </header>
 
   <div class="browse-body">
@@ -238,7 +259,7 @@
             <button type="button" class="retry-btn" onclick={() => loadStreams()}>{t('retry')}</button>
           </div>
         {:else if streams.length === 0}
-          <div class="browse-status">{t('browse_noStreams')}</div>
+          <div class="browse-status">{filtered ? t('browse_noStreamsInLanguages') : t('browse_noStreams')}</div>
         {:else}
           <div class="browse-grid browse-grid--streams">
             {#each streams as s (s.id)}
@@ -323,7 +344,7 @@
             <button type="button" class="retry-btn" onclick={() => loadGameStreams()}>{t('retry')}</button>
           </div>
         {:else if gameStreams.length === 0}
-          <div class="browse-status">{t('browse_noGameStreams')}</div>
+          <div class="browse-status">{filtered ? t('browse_noStreamsInLanguages') : t('browse_noGameStreams')}</div>
         {:else}
           <div class="browse-grid browse-grid--streams">
             {#each gameStreams.slice(0, gameStreamsVisible) as s (s.id)}
@@ -402,6 +423,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     padding: 10px 14px;
     border-bottom: 1px solid var(--border);
     flex: 0 0 auto;
@@ -412,6 +434,13 @@
     align-items: center;
     gap: 10px;
     min-width: 0;
+  }
+
+  .browse-head-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
   }
 
   .browse-title {

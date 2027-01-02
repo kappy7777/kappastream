@@ -98,6 +98,9 @@ export const STORAGE_KEYS = {
   kickEnabled: 'app-kick-enabled-v1',
   platformRings: 'app-platform-rings-v1',
 
+  // ---- Browse
+  browseLanguages: 'app-browse-languages-v1',
+
   // ---- LEGACY — migration sources only, never write, do not reuse
   // Superseded by the four chatNotices* toggles above; read while unset.
   legacyChatSubnotices: 'app-chat-subnotices-v1',

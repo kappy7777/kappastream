@@ -36,6 +36,10 @@ pub(crate) fn is_slug_valid(slug: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
+fn is_language_code(s: &str) -> bool {
+    (2..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase())
+}
+
 pub(crate) fn is_uuid(s: &str) -> bool {
     s.len() == 36
         && s.bytes().enumerate().all(|(i, b)| match i {
@@ -141,11 +145,13 @@ pub enum KickRequest {
     Clip {
         id: String,
     },
-    /// Live channels by viewers, optionally of one category. `after` is the
-    /// cursor the previous page ended with.
+    /// Live channels by viewers, optionally of one category or only in some
+    /// languages. `after` is the cursor the previous page ended with.
     Livestreams {
         limit: u8,
         category_id: Option<u64>,
+        #[serde(default)]
+        languages: Vec<String>,
         after: Option<String>,
     },
     /// Categories by viewers, 32 a page.
@@ -237,6 +243,7 @@ impl KickRequest {
             Self::Livestreams {
                 limit,
                 category_id,
+                languages,
                 after,
             } => {
                 let limit = (*limit).clamp(1, 100).to_string();
@@ -244,6 +251,12 @@ impl KickRequest {
                 let mut query = vec![("limit", limit.as_str()), ("sort", "viewer_count_desc")];
                 if let Some(category) = &category {
                     query.push(("category_id", category));
+                }
+                // One parameter per language; Kick refuses a joined list.
+                (languages.len() <= 50).then_some(())?;
+                for language in languages {
+                    is_language_code(language).then_some(())?;
+                    query.push(("language", language));
                 }
                 if let Some(after) = after {
                     (after.len() <= 300).then_some(())?;
@@ -517,6 +530,10 @@ mod tests {
                 "https://web.kick.com/api/v1/livestreams?limit=100&sort=viewer_count_desc&category_id=15",
             ),
             (
+                r#"{"route":"livestreams","limit":30,"languages":["de","fil"]}"#,
+                "https://web.kick.com/api/v1/livestreams?limit=30&sort=viewer_count_desc&language=de&language=fil",
+            ),
+            (
                 r#"{"route":"livestreams","limit":100,"after":"eyJvIjoxMDB9="}"#,
                 "https://web.kick.com/api/v1/livestreams?limit=100&sort=viewer_count_desc&after=eyJvIjoxMDB9%3D",
             ),
@@ -550,6 +567,8 @@ mod tests {
             r#"{"route":"clip","id":"clip_a/b"}"#,
             r#"{"route":"search","query":"   "}"#,
             r#"{"route":"messages","channelId":1,"startTime":0}"#,
+            r#"{"route":"livestreams","limit":30,"languages":["de,fr"]}"#,
+            r#"{"route":"livestreams","limit":30,"languages":["DE"]}"#,
             r#"{"route":"viewers","livestreamIds":[]}"#,
             r#"{"route":"viewers","livestreamIds":[1,2,3,4,5,6,7,8,9,10,11]}"#,
         ] {

@@ -363,6 +363,10 @@ export const en = {
   browse_failedGameStreams: 'Failed to load streams.',
   browse_noGameStreams: 'No live channels in this category right now.',
   browse_untitled: 'Untitled broadcast',
+  browse_languageFilter: 'Stream language',
+  browse_allLanguages: 'All languages',
+  browse_nLanguages: '{n} languages',
+  browse_noStreamsInLanguages: 'No live channels in the selected languages right now.',
 
   // ---- ChannelContent.svelte -----------------------------------------------
   cc_pastBroadcasts: 'Past Broadcasts',

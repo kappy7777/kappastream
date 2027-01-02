@@ -5,6 +5,7 @@
  */
 
 import { platformOf, type Platform } from './channel-name'
+import type { ContentLanguage } from './content-languages'
 import * as gql from './gql'
 import * as kick from './kick'
 
@@ -64,8 +65,12 @@ export function fetchPinnedChatMessages(channel: string, channelId: string): Pro
 
 const STREAMS_LIMIT = 100
 
-export async function fetchTopStreams(platform: Platform): Promise<gql.BrowseStream[]> {
-  return platform === 'kick' ? kick.fetchKickStreams(30) : (await gql.fetchTopStreams()).streams
+/** No languages means every language, here and for a category's streams. */
+export async function fetchTopStreams(
+  platform: Platform,
+  languages: ContentLanguage[] = [],
+): Promise<gql.BrowseStream[]> {
+  return platform === 'kick' ? kick.fetchKickStreams(30, { languages }) : (await gql.fetchTopStreams(languages)).streams
 }
 
 export async function fetchTopCategories(platform: Platform): Promise<gql.BrowseCategory[]> {
@@ -75,10 +80,11 @@ export async function fetchTopCategories(platform: Platform): Promise<gql.Browse
 export async function fetchCategoryStreams(
   platform: Platform,
   category: gql.BrowseCategory,
+  languages: ContentLanguage[] = [],
 ): Promise<gql.BrowseStream[]> {
   return platform === 'kick'
-    ? kick.fetchKickStreams(STREAMS_LIMIT, category.id)
-    : (await gql.fetchGameStreams(category.name)).streams
+    ? kick.fetchKickStreams(STREAMS_LIMIT, { categoryId: category.id, languages })
+    : (await gql.fetchGameStreams(category.name, languages)).streams
 }
 
 /** Kick refuses shorter queries. */

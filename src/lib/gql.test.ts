@@ -389,6 +389,15 @@ describe('gql browse — top streams', () => {
     expect(gql.calls.at(-1) ?? '').not.toContain('after:')
   })
 
+  it('filters by language only when asked to', async () => {
+    gql.handler = async () => ok({ streams: { edges: [] } })
+    await G.fetchTopStreams()
+    expect(lastVars()).not.toHaveProperty('languages')
+    await G.fetchTopStreams(['de', 'fil'])
+    expect(lastVars()).toMatchObject({ first: 30, languages: ['DE', 'TL'] })
+    expect(gql.calls.at(-1)).toContain('broadcasterLanguages: $languages')
+  })
+
   it('throws on transport failure (never an empty page from an error)', async () => {
     gql.handler = async () => {
       throw new Error('HTTP 503')
@@ -489,6 +498,15 @@ describe('gql browse — game streams (drill-in)', () => {
     expect(vars).toMatchObject({ first: 100, name: 'valorant' })
     expect(vars).not.toHaveProperty('after')
     expect(gql.calls.at(-1) ?? '').not.toContain('$after')
+  })
+
+  it('filters by language only when asked to', async () => {
+    gql.handler = async () => ok({ game: { streams: { edges: [] } } })
+    await G.fetchGameStreams('valorant')
+    expect(lastVars()).not.toHaveProperty('languages')
+    await G.fetchGameStreams('valorant', ['de'])
+    expect(lastVars()).toMatchObject({ name: 'valorant', languages: ['DE'] })
+    expect(gql.calls.at(-1)).toContain('broadcasterLanguages: $languages')
   })
 
   it('throws on transport failure', async () => {

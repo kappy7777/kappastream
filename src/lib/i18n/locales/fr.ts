@@ -342,6 +342,10 @@ export const fr: Record<TKey, string> = {
   browse_failedGameStreams: 'Impossible de charger les streams.',
   browse_noGameStreams: 'Aucune chaîne en direct dans cette catégorie pour le moment.',
   browse_untitled: 'Diffusion sans titre',
+  browse_languageFilter: 'Langue du stream',
+  browse_allLanguages: 'Toutes les langues',
+  browse_nLanguages: '{n} langues',
+  browse_noStreamsInLanguages: 'Aucune chaîne en direct dans les langues choisies pour le moment.',
 
   cc_pastBroadcasts: 'Diffusions passées',
   cc_loadingPast: 'Chargement des diffusions passées…',

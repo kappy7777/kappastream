@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { twitchLanguage, type ContentLanguage } from './content-languages'
 
 /*
  * Twitch GQL primary data source.
@@ -427,9 +428,11 @@ export async function fetchChannelStatuses(logins: string[], signal?: AbortSigna
  * to gql.twitch.tv as an anonymous client fails with "IntegrityCheckFailed" —
  * a server-side anti-bot control. We therefore request each list's full page
  * in ONE shot (over-fetching to the query's hard cap) and do a client-side
- * reveal (see browse-reveal.ts); no `after` is ever sent. All optional filter
- * inputs (StreamOptions / GameOptions) are omitted — we rely on the default
- * VIEWER_COUNT sort.
+ * reveal (see browse-reveal.ts); no `after` is ever sent. The only filter input
+ * in use is `options.broadcasterLanguages: [Language!]` on both stream lists;
+ * with the variable left out Twitch answers as if there were no filter. (The
+ * similar `options.languages` has a different type on each of the two lists.)
+ * Sorting stays at the default VIEWER_COUNT.
  * ============================================================================
  */
 
@@ -548,8 +551,8 @@ const SEARCH_QUERY = `
 `
 
 const TOP_STREAMS_QUERY = `
-  query($first: Int!) {
-    streams(first: $first) {
+  query($first: Int!, $languages: [Language!]) {
+    streams(first: $first, options: { broadcasterLanguages: $languages }) {
       edges {
         node {
           id
@@ -589,9 +592,9 @@ const TOP_GAMES_QUERY = `
 `
 
 const GAME_STREAMS_QUERY = `
-  query($name: String!, $first: Int!) {
+  query($name: String!, $first: Int!, $languages: [Language!]) {
     game(name: $name) {
-      streams(first: $first) {
+      streams(first: $first, options: { broadcasterLanguages: $languages }) {
         edges {
           node {
             id
@@ -698,14 +701,18 @@ function parseStreamPage(conn: RawBrowseStreamConnection | null | undefined): St
   return { streams }
 }
 
+function languageVars(languages: ContentLanguage[]): { languages?: string[] } {
+  return languages.length > 0 ? { languages: languages.map(twitchLanguage) } : {}
+}
+
 /**
  * Fetch the top live streams (viewer-descending) — the Browse landing list.
  * Capped at TOP_STREAMS_FIRST (30): the root `streams` query rejects first > 30.
  */
-export async function fetchTopStreams(signal?: AbortSignal): Promise<StreamPage> {
+export async function fetchTopStreams(languages: ContentLanguage[] = [], signal?: AbortSignal): Promise<StreamPage> {
   const data = await gqlRequest<{ streams?: RawBrowseStreamConnection | null }>(
     TOP_STREAMS_QUERY,
-    { first: TOP_STREAMS_FIRST },
+    { first: TOP_STREAMS_FIRST, ...languageVars(languages) },
     signal,
   )
   return parseStreamPage(data?.streams ?? null)
@@ -735,10 +742,14 @@ export async function fetchTopCategories(signal?: AbortSignal): Promise<Category
  * drills into a category from the Browse grid. Over-fetches GAME_STREAMS_FIRST
  * (100) so BrowseView can reveal more client-side.
  */
-export async function fetchGameStreams(gameName: string, signal?: AbortSignal): Promise<StreamPage> {
+export async function fetchGameStreams(
+  gameName: string,
+  languages: ContentLanguage[] = [],
+  signal?: AbortSignal,
+): Promise<StreamPage> {
   const data = await gqlRequest<{ game?: { streams?: RawBrowseStreamConnection | null } | null }>(
     GAME_STREAMS_QUERY,
-    { name: gameName, first: GAME_STREAMS_FIRST },
+    { name: gameName, first: GAME_STREAMS_FIRST, ...languageVars(languages) },
     signal,
   )
   return parseStreamPage(data?.game?.streams ?? null)

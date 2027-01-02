@@ -291,6 +291,34 @@ describe('kick: pinned message', () => {
   })
 })
 
+describe('channel data: streams by language', () => {
+  const category = { id: '15', name: 'Game A', displayName: 'Game A', boxArtUrl: '' }
+
+  it('passes the languages on to Kick', async () => {
+    host.kick = () => ({ data: { livestreams: [] } })
+    await data.fetchTopStreams('kick')
+    await data.fetchTopStreams('kick', ['de', 'fil'])
+    await data.fetchCategoryStreams('kick', category, ['de'])
+    expect(host.requests).toEqual([
+      { route: 'livestreams', limit: 30 },
+      { route: 'livestreams', limit: 30, languages: ['de', 'fil'] },
+      { route: 'livestreams', limit: 100, categoryId: 15, languages: ['de'] },
+    ])
+  })
+
+  it('passes them on to Twitch', async () => {
+    const sent: unknown[] = []
+    host.gql = (body) => {
+      sent.push((JSON.parse(body) as { variables: { languages?: string[] } }).variables.languages)
+      return { data: { streams: { edges: [] }, game: { streams: { edges: [] } } } }
+    }
+    await data.fetchTopStreams('twitch', ['de'])
+    await data.fetchCategoryStreams('twitch', category, ['fr'])
+    expect(sent).toEqual([['DE'], ['FR']])
+    expect(host.requests).toEqual([])
+  })
+})
+
 describe('channel data: search', () => {
   beforeEach(() => {
     const node = { id: '1', login: 'chan1', displayName: 'Chan1', profileImageURL: '', stream: null }

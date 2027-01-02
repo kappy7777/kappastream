@@ -127,6 +127,7 @@ import {
   type CustomThemeId,
 } from './custom-themes.svelte'
 import { appliedFrameArt, appliedMotion } from './applied-motion.svelte'
+import { parseContentLanguages, type ContentLanguage } from './content-languages'
 import { isPipWindow } from './pip-window'
 import { STORAGE_KEYS, type StorageKey, type StorageKeyArg } from './storage-keys'
 import {
@@ -759,6 +760,8 @@ class SettingsStore {
   chatPinned: boolean = $state(readChatPinned())
   kickEnabled: boolean = $state(readKickEnabled())
   platformRings: boolean = $state(readPlatformRings())
+  /** Languages the stream lists in Browse are narrowed to; empty = all. */
+  browseLanguages: ContentLanguage[] = $state.raw(parseContentLanguages(safeRead(STORAGE_KEYS.browseLanguages)))
   mvStatusBarHidden: boolean = $state(readMvStatusBarHidden())
   // Client-side chat mute list (logins). Reactive so adding/removing an entry
   // re-renders messages already in the buffer — same "gate presentation, not
@@ -1181,6 +1184,11 @@ class SettingsStore {
 
   togglePlatformRings(): void {
     this.setPlatformRings(!this.platformRings)
+  }
+
+  setBrowseLanguages(v: ContentLanguage[]): void {
+    this.browseLanguages = v
+    safeWrite(STORAGE_KEYS.browseLanguages, JSON.stringify(v))
   }
 
   setMvStatusBarHidden(v: boolean): void {

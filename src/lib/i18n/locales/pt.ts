@@ -339,6 +339,10 @@ export const pt: Record<TKey, string> = {
   browse_failedGameStreams: 'Não foi possível carregar os streams.',
   browse_noGameStreams: 'Sem canais em direto nesta categoria neste momento.',
   browse_untitled: 'Transmissão sem título',
+  browse_languageFilter: 'Idioma do stream',
+  browse_allLanguages: 'Todos os idiomas',
+  browse_nLanguages: '{n} idiomas',
+  browse_noStreamsInLanguages: 'Sem canais em direto nos idiomas escolhidos neste momento.',
 
   cc_pastBroadcasts: 'Transmissões passadas',
   cc_loadingPast: 'A carregar transmissões passadas…',

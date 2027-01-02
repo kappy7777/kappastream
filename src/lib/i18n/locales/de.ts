@@ -343,6 +343,10 @@ export const de: Record<TKey, string> = {
   browse_failedGameStreams: 'Streams konnten nicht geladen werden.',
   browse_noGameStreams: 'Derzeit keine Live-Kanäle in dieser Kategorie.',
   browse_untitled: 'Unbenannte Übertragung',
+  browse_languageFilter: 'Stream-Sprache',
+  browse_allLanguages: 'Alle Sprachen',
+  browse_nLanguages: '{n} Sprachen',
+  browse_noStreamsInLanguages: 'Derzeit keine Live-Kanäle in den gewählten Sprachen.',
 
   cc_pastBroadcasts: 'Vergangene Übertragungen',
   cc_loadingPast: 'Lade vergangene Übertragungen…',
